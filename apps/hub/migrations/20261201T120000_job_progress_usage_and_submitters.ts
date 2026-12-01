@@ -59,9 +59,9 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn("toolCalls", "jsonb", (col) => col.notNull().defaultTo(emptyCalls))
     .execute();
   // Only a placed run can still report. Other jobs get a progress run ID on placement or resume.
-  // A placement by v0.10.0 during the upgrade can leave the progress run ID missing or stale. Its reports
-  // then cannot refresh lastReportedAt and the job can show statusUnknown until it pauses or ends.
-  // The Hub still records its status and outcome during that window.
+  // A placement by v0.10.0 during the upgrade can leave the progress run ID missing or stale.
+  // When the new Hub handles that run's reports, it records the status and outcome, but the
+  // reports cannot refresh lastReportedAt. The job can show statusUnknown until it pauses or ends.
   await db
     .$extendTables<{
       job: { id: string; runId: string | null; status: string; placedAt: Date | null };
