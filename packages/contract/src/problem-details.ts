@@ -161,7 +161,9 @@ export function withErrorData<TCode extends string, TData>(
   error: ORPCError<TCode, unknown>,
   data: TData,
 ): ORPCError<TCode, TData> {
-  return createORPCErrorFromJson({ ...error.toJSON(), data }, { cause: error.cause });
+  const enriched = createORPCErrorFromJson({ ...error.toJSON(), data }, { cause: error.cause });
+  enriched.stack = error.stack;
+  return enriched;
 }
 
 /** A Hub error carries its Problem Details in the response body. A local validation error has no response. */
