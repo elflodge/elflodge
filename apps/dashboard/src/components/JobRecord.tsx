@@ -9,14 +9,8 @@ import {
 } from "contract";
 import { For, Show, createMemo, latest } from "solid-js";
 
-import {
-  DATE_TIME_SECONDS,
-  TIME_SECONDS,
-  USD_BUDGET,
-  duration,
-  formatCount,
-  formatUsd,
-} from "../format.ts";
+import { duration, spokenDuration } from "../duration.ts";
+import { DATE_TIME_SECONDS, TIME_SECONDS, USD_BUDGET, formatCount, formatUsd } from "../format.ts";
 import type { TimedEvent } from "../job-runs.ts";
 import { orpc } from "../query.ts";
 import { shortIds } from "../short-ids.ts";
@@ -235,7 +229,7 @@ export function JobLimits(props: { job: Job; resumeOffered: boolean; countFrom?:
                     min={0}
                     max={limit}
                     value={Math.min(counted(), limit)}
-                    aria-valuetext={`about ${duration(counted())} of ${duration(limit)} at the report`}
+                    aria-valuetext={`about ${spokenDuration(counted())} of ${spokenDuration(limit)} at the report`}
                   />
                 </div>
                 <dl>
