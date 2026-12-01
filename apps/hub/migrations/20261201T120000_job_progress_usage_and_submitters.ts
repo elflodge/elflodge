@@ -75,6 +75,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .where(sql.ref("placedAt"), "is not", null)
     .where(sql.ref("status"), "in", ["queued", "running"])
     .execute();
+  await schema.dropIndex("job_runnerId_unfinished_idx").execute();
 
   // The stored job end time is the closest timestamp for earlier records. New records use the
   // database clock so a late report counts toward the UTC day when the hub recorded it.
@@ -88,8 +89,6 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .updateTable("usageRecord")
     .set((eb) => ({ recordedAt: eb.ref("endedAt") }))
     .execute();
-
-  await schema.dropIndex("job_runnerId_unfinished_idx").execute();
 
   // Every existing submission used an API key. Preserve its ID and name even for revoked keys,
   // and require future writers to supply the kind. Only unnamed keys may have a null name.
