@@ -1,4 +1,3 @@
-import { ORPCError } from "@orpc/client";
 import { isSchemaIssue } from "@orpc/contract";
 import { useMutation, useQueryClient } from "@tanstack/solid-query";
 import { Link, createFileRoute, useRouter } from "@tanstack/solid-router";
@@ -54,7 +53,13 @@ import { Field, FieldGroup } from "../../../components/Field.tsx";
 import { LabelFields, isEndedAtLabelCount, labelsOf } from "../../../components/LabelFields.tsx";
 import { Notice } from "../../../components/Notice.tsx";
 import { RecordCrumbs } from "../../../components/RecordCrumbs.tsx";
-import { createFormAction, fieldText, issuesRefusal, withoutRefusals } from "../../../form.ts";
+import {
+  createFormAction,
+  fieldText,
+  issuesRefusal,
+  refusalIssues,
+  withoutRefusals,
+} from "../../../form.ts";
 import { formatBytes } from "../../../format-bytes.ts";
 import { USD_BUDGET, formatCount, plural } from "../../../format.ts";
 import { preloadJobLimits, useJobLimits } from "../../../job-limits.ts";
@@ -415,8 +420,8 @@ function SubmitBatch() {
       case "createFailed": {
         const { error } = outcome;
         submission.markFailed(error, id);
-        if (error instanceof ORPCError && Array.isArray(error.data?.issues))
-          setEnding(refusedBy(error.data.issues, "refused"));
+        const issues = refusalIssues(error);
+        if (issues) setEnding(refusedBy(issues, "refused"));
         else setEnding({ ...NO_ENDING, alert: [hubFailureMessage(error)] });
         return;
       }

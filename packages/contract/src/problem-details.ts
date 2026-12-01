@@ -3,17 +3,12 @@ import {
   createORPCErrorFromJson,
   ORPCError,
   ResponseError,
-  onError,
   type ClientContext,
 } from "@orpc/client";
-import { getProcedureContractOrThrow, type SchemaIssue, type RouterContract } from "@orpc/contract";
+import type { RouterContract, SchemaIssue } from "@orpc/contract";
 import { ResponseValidationLinkPlugin } from "@orpc/contract/plugins";
-import {
-  decodeJsonPointerSegment,
-  encodeJsonPointerSegment,
-  SmartCoercionLinkPlugin,
-} from "@orpc/json-schema";
-import { getDynamicPathParams, getOpenAPIMeta, type OpenAPIMeta } from "@orpc/openapi";
+import { encodeJsonPointerSegment, SmartCoercionLinkPlugin } from "@orpc/json-schema";
+import { getDynamicPathParams, type OpenAPIMeta } from "@orpc/openapi";
 import { OpenAPILink, type OpenAPILinkOptions } from "@orpc/openapi/fetch";
 import { parse as parseContentType } from "content-type";
 import statuses from "statuses";
@@ -84,35 +79,6 @@ export function requestProblemsFromIssues(
       detail,
       pointer: tokens.map((token) => "/" + encodeJsonPointerSegment(String(token))).join(""),
     };
-  });
-}
-
-/** Restore the procedure input paths that oRPC's form helpers match. */
-function issuesFromRequestProblems(
-  route: OpenAPIMeta | undefined,
-  entries: RequestProblem[],
-): SchemaIssue[] {
-  const detailed = route?.inputStructure === "detailed";
-  return entries.map((entry) => {
-    const message = entry.detail;
-    if (entry.pointer !== undefined) {
-      const segments = entry.pointer.split("/").slice(1).map(decodeJsonPointerSegment);
-      return { message, path: detailed ? ["body", ...segments] : segments };
-    }
-    if (entry.parameter !== undefined) {
-      const name = entry.parameter;
-      if (!detailed) return { message, path: [name] };
-      const params = route.path && getDynamicPathParams(route.path);
-      return {
-        message,
-        path: [
-          params?.some(({ parameterName }) => parameterName === name) ? "params" : "query",
-          name,
-        ],
-      };
-    }
-    if (entry.header !== undefined && detailed) return { message, path: ["headers", entry.header] };
-    return { message };
   });
 }
 
@@ -224,18 +190,6 @@ export function createProblemDetailsLink<T extends ClientContext>(
         }),
       });
     },
-    // The body decoder has no procedure. The link interceptor knows the call path, so it can
-    // restore the input paths oRPC's form helpers read while leaving the response body intact.
-    interceptors: [
-      ...(options.interceptors ?? []),
-      onError((error, { path }) => {
-        if (!(error instanceof ORPCError)) return;
-        const entries = problemOf(error)?.errors;
-        if (!entries) return;
-        const route = getOpenAPIMeta(getProcedureContractOrThrow(contract, path));
-        throw withErrorData(error, { issues: issuesFromRequestProblems(route, entries) });
-      }),
-    ],
     plugins: [
       ...(options.plugins ?? []),
       new ResponseValidationLinkPlugin(contract),

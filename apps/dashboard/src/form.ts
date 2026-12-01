@@ -2,7 +2,8 @@ import { ORPCError } from "@orpc/client";
 import { isSchemaIssue } from "@orpc/contract";
 import { getIssueMessage } from "@orpc/openapi/helpers";
 import { useRouter } from "@tanstack/solid-router";
-import { PASSWORD_LENGTH } from "contract";
+import { PASSWORD_LENGTH, problemOf } from "contract";
+import { unescapeToken } from "effect/JsonPointer";
 import { action, createOptimistic, onSettled } from "solid-js";
 
 import { hubFailureMessage } from "./api-client.ts";
@@ -37,13 +38,28 @@ export function issuesRefusal(
   return { fields, alert: alerts.join("\n") || undefined };
 }
 
+/** Read Hub locations in the form's input paths so they can share the local validation matcher. */
+export function refusalIssues(error: unknown): readonly unknown[] | undefined {
+  const problems = problemOf(error)?.errors;
+  if (problems) {
+    return problems.map(({ detail: message, pointer, parameter }) => {
+      if (pointer !== undefined)
+        return { message, path: pointer.split("/").slice(1).map(unescapeToken) };
+      if (parameter !== undefined) return { message, path: [parameter] };
+      return { message };
+    });
+  }
+  if (error instanceof ORPCError && Array.isArray(error.data?.issues)) return error.data.issues;
+  return undefined;
+}
+
 /** The refusal `error` makes: its issues at their controls, or the hub's words in the alert. */
 export function formRefusal(
   error: unknown,
   controls: Record<string, readonly string[]>,
 ): FormRefusal {
-  if (error instanceof ORPCError && Array.isArray(error.data?.issues))
-    return issuesRefusal(error.data.issues, controls);
+  const issues = refusalIssues(error);
+  if (issues) return issuesRefusal(issues, controls);
   return { fields: new Map(), alert: hubFailureMessage(error) };
 }
 
