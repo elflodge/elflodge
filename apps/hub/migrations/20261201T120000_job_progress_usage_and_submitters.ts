@@ -7,9 +7,36 @@ export async function up(db: Kysely<unknown>): Promise<void> {
   const emptyCalls = sql`'{}'::jsonb`;
   const emptyUsage = sql`'{"models": {}, "tools": {}}'::jsonb`;
 
-  // Build the job indexes before changing any tables or dropping the old Runner index.
-  // Altering job or dropping its index holds an exclusive lock on job until commit. Building
-  // the new indexes first lets queries keep reading job during the builds.
+  await schema
+    .alterTable("jobProgress")
+    // Hub time of the current run's last report. Until its first report, placement time stands in.
+    // Placement and resume clear it for the next run.
+    .addColumn("lastReportedAt", "timestamptz")
+    // Null before first placement and after resuming an unstarted job, until it is placed again.
+    .addColumn("runId", "uuid")
+    .addColumn("toolCalls", "jsonb", (col) => col.notNull().defaultTo(emptyCalls))
+    .execute();
+  // Only a placed run can still report. Other jobs get a progress run ID on placement or resume.
+  // A placement by v0.10.0 during the upgrade can leave the progress run ID missing or stale.
+  // When the new Hub handles that run's reports, it records the status and outcome, but the
+  // reports cannot refresh lastReportedAt. The job can show statusUnknown until it pauses or ends.
+  await db
+    .$extendTables<{
+      job: { id: string; runId: string | null; status: string; placedAt: Date | null };
+      jobProgress: { jobId: string; runId: string | null };
+    }>()
+    .withSchema("elflodge")
+    .updateTable("jobProgress as p")
+    .from("job as j")
+    .set((eb) => ({ runId: eb.ref("j.runId") }))
+    .whereRef("j.id", "=", "p.jobId")
+    .where("j.status", "in", ["queued", "running"])
+    .where("j.placedAt", "is not", null)
+    .execute();
+
+  // Take the jobProgress lock before building job indexes: a job control reads progress before
+  // updating job. Build before altering job or dropping its old index so reads of job can
+  // continue during the builds. Those later locks last until commit.
   // Both Runner indexes page by job ID. Runner sync also needs paused jobs.
   await schema.createIndex("job_runnerId_id_idx").on("job").columns(["runnerId", "id"]).execute();
   await schema
@@ -47,33 +74,6 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .column("id")
     .where(sql.ref("placedAt"), "is not", null)
     .where(sql.ref("status"), "in", ["queued", "running"])
-    .execute();
-
-  await schema
-    .alterTable("jobProgress")
-    // Hub time of the current run's last report. Until its first report, placement time stands in.
-    // Placement and resume clear it for the next run.
-    .addColumn("lastReportedAt", "timestamptz")
-    // Null until placement authorizes a run to report, including after resuming an unstarted job.
-    .addColumn("runId", "uuid")
-    .addColumn("toolCalls", "jsonb", (col) => col.notNull().defaultTo(emptyCalls))
-    .execute();
-  // Only a placed run can still report. Other jobs get a progress run ID on placement or resume.
-  // A placement by v0.10.0 during the upgrade can leave the progress run ID missing or stale.
-  // When the new Hub handles that run's reports, it records the status and outcome, but the
-  // reports cannot refresh lastReportedAt. The job can show statusUnknown until it pauses or ends.
-  await db
-    .$extendTables<{
-      job: { id: string; runId: string | null; status: string; placedAt: Date | null };
-      jobProgress: { jobId: string; runId: string | null };
-    }>()
-    .withSchema("elflodge")
-    .updateTable("jobProgress as p")
-    .from("job as j")
-    .set((eb) => ({ runId: eb.ref("j.runId") }))
-    .whereRef("j.id", "=", "p.jobId")
-    .where("j.status", "in", ["queued", "running"])
-    .where("j.placedAt", "is not", null)
     .execute();
 
   // The stored job end time is the closest timestamp for earlier records. New records use the
