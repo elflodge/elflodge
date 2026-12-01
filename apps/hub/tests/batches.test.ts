@@ -303,7 +303,7 @@ test("an add with an invalid job adds none, and each refusal names its problems 
     });
   }
 
-  // The wire pointer escapes each token. The client restores even an invalid Label key verbatim.
+  // A slash or tilde in a Label key belongs to one pointer token.
   await expect(
     client.batches.addJobs({
       id: batch.id,
@@ -311,7 +311,6 @@ test("an add with an invalid job adds none, and each refusal names its problems 
     }),
   ).rejects.toMatchObject({
     cause: problemResponse({ errors: [{ pointer: "/jobs/0/labels/team~1~0name" }] }),
-    data: { issues: [{ path: ["jobs", "0", "labels", "team/~name"] }] },
   });
 
   // A label value holds any text of at most 256 characters, but no NUL.

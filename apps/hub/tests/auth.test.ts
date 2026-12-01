@@ -254,7 +254,6 @@ test("a name over the key limit locates the submitted name", async () => {
       status: 400,
       errors: [{ pointer: "/name", detail: expect.any(String) }],
     }),
-    data: { issues: [{ path: ["name"], message: expect.any(String) }] },
   });
 });
 

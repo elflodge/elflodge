@@ -5,10 +5,9 @@ import {
   ResponseError,
   type ClientContext,
 } from "@orpc/client";
-import type { RouterContract, SchemaIssue } from "@orpc/contract";
+import type { RouterContract } from "@orpc/contract";
 import { ResponseValidationLinkPlugin } from "@orpc/contract/plugins";
-import { encodeJsonPointerSegment, SmartCoercionLinkPlugin } from "@orpc/json-schema";
-import { getDynamicPathParams, type OpenAPIMeta } from "@orpc/openapi";
+import { SmartCoercionLinkPlugin } from "@orpc/json-schema";
 import { OpenAPILink, type OpenAPILinkOptions } from "@orpc/openapi/fetch";
 import { parse as parseContentType } from "content-type";
 import statuses from "statuses";
@@ -47,40 +46,6 @@ const requestProblem = z.union([
   issueDetail,
 ]);
 export type RequestProblem = z.infer<typeof requestProblem>;
-
-/** Locate validation issues in the request as it went over HTTP. */
-export function requestProblemsFromIssues(
-  route: OpenAPIMeta,
-  issues: readonly SchemaIssue[],
-): RequestProblem[] {
-  const params = route.path && getDynamicPathParams(route.path);
-  const bodyless = route.method === "GET" || route.method === "HEAD";
-  return issues.map(({ message: detail, path }): RequestProblem => {
-    if (!path) return { detail };
-    const tokens = path.map((segment) => (typeof segment === "object" ? segment.key : segment));
-    if (tokens.some((token) => typeof token === "symbol")) return { detail };
-    const [first, second] = tokens;
-    if (route.inputStructure === "detailed") {
-      if (first === "headers" && typeof second === "string") return { detail, header: second };
-      if ((first === "params" || first === "query") && typeof second === "string")
-        return { detail, parameter: second };
-      if (first !== "body") return { detail };
-      tokens.shift();
-    } else {
-      if (
-        typeof first === "string" &&
-        (bodyless || params?.some(({ parameterName }) => parameterName === first))
-      )
-        return { detail, parameter: first };
-      if (bodyless) return { detail };
-    }
-    if (route.requestBodyHint !== undefined && route.requestBodyHint !== "json") return { detail };
-    return {
-      detail,
-      pointer: tokens.map((token) => "/" + encodeJsonPointerSegment(String(token))).join(""),
-    };
-  });
-}
 
 /** An error as the API answers it: a Problem Details document, which RFC 9457 lets carry more members. */
 export const problemDetailsSchema = z
