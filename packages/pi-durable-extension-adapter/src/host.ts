@@ -1567,7 +1567,7 @@ class AttachedConversation {
     // pi-durable takes the first decision and asks no later hook.
     if (decision && "decline" in decision) {
       if (this.#listens("session_compact_failed")) this.#declined.add(api.taskId);
-      return decision;
+      return { kind: "decline" } as const;
     }
     // Before the note, so an abort while it is written still tells who supplied the summary.
     if (decision && this.#listens("session_compact_failed")) this.#supplied.add(api.taskId);
@@ -1584,7 +1584,7 @@ class AttachedConversation {
       },
       context,
     );
-    return decision && { summary: decision.summary };
+    return decision && ({ kind: "summary", summary: decision.summary } as const);
   }
 
   /**

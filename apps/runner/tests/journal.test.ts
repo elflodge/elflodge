@@ -29,7 +29,7 @@ test("a tool that disappears after it ran can be distinguished from a missing to
         parameters: obj({}),
         execute: async () => {
           registry.uninstall(extension);
-          return { sleep: { until: Date.now() } };
+          return { kind: "sleep", until: Date.now() };
         },
       }),
     ],

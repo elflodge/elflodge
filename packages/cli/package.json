@@ -94,7 +94,7 @@
   "inlinedDependencies": {
     "@better-auth/core": "1.7.28",
     "@better-fetch/fetch": "1.3.3",
-    "@earendil-works/chord": "1.6.0",
+    "@earendil-works/chord": "1.6.1",
     "@effect/platform-node-shared": "4.1.5",
     "@orpc/client": "2.0.0-beta.53",
     "@orpc/contract": "2.0.0-beta.53",

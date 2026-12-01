@@ -864,7 +864,7 @@ test("a run the application continues starts once for the extensions", async () 
         onYield: () => {
           if (continued) return undefined;
           continued = true;
-          return { continue: "Keep going." };
+          return { kind: "continue", continue: "Keep going." };
         },
       }),
     ],

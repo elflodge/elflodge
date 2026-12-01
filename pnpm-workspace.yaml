@@ -144,7 +144,7 @@ catalogs:
   # extension view of pi-ai, the modules whose import registers providers, its path helpers), which
   # any release may move or change, so it takes only the version its tests ran on.
   pi-durable-extension-adapter:
-    "@earendil-works/pi-coding-agent": 1.6.0
+    "@earendil-works/pi-coding-agent": 1.6.1
 
 patchedDependencies:
   # Upstream changes not yet released, applied to the published dist; drop each part once a release

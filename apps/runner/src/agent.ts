@@ -411,7 +411,7 @@ export function openJob(
           beforeCompact: async () => {
             if (!(await budgetSpent())) return undefined;
             overBudget.openUnsafe();
-            return { decline: true };
+            return { kind: "decline" };
           },
         }),
       ],
