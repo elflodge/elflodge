@@ -3,13 +3,14 @@ import path from "node:path";
 import { zstdDecompressSync } from "node:zlib";
 
 import { getOpenAPIMeta } from "@orpc/openapi";
-import { apiContract, requestProblemsFromIssues } from "contract";
+import { apiContract } from "contract";
 import { Effect } from "effect";
 import { sql } from "kysely";
 import { afterAll, assert, beforeAll, expect, inject, test } from "vite-plus/test";
 
 import { sweepUnusedBlobs } from "../src/blobs.ts";
 import { Db, DB_SCHEMA, openDatabase } from "../src/db/database.ts";
+import { requestProblemsFromIssues } from "../src/problem-details.ts";
 import {
   problemResponse,
   blobRef,
@@ -283,7 +284,6 @@ test("an upload whose bytes are not those its digest names stores nothing", asyn
       detail: expect.stringContaining(digestOf("else")),
       errors: [{ parameter: "digest" }],
     }),
-    data: { issues: [{ path: ["params", "digest"] }] },
   });
   expect(await storedOf([claimed, "else"])).toEqual([]);
   await expect(

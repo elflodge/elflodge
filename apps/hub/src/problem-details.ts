@@ -1,4 +1,5 @@
-import { getOpenAPIMeta } from "@orpc/openapi";
+import { encodeJsonPointerSegment } from "@orpc/json-schema";
+import { getDynamicPathParams, getOpenAPIMeta, type OpenAPIMeta } from "@orpc/openapi";
 import {
   DEFAULT_ERROR_STATUS,
   onError,
@@ -8,13 +9,7 @@ import {
 } from "@orpc/server";
 import type { StandardHandlerInterceptor } from "@orpc/server/standard";
 import { getOwn } from "@orpc/shared";
-import {
-  errorStatusMap,
-  requestProblemsFromIssues,
-  problemDetailsSchema,
-  withErrorData,
-  type RequestProblem,
-} from "contract";
+import { errorStatusMap, problemDetailsSchema, withErrorData, type RequestProblem } from "contract";
 import { problemDetails, type ProblemDetails } from "hono-problem-details";
 import { prettifyError } from "zod/mini";
 
@@ -22,6 +17,46 @@ import { InvalidInput } from "./invalid-input.ts";
 
 // The API's errors as RFC 9457 Problem Details (ADR 0023): oRPC's errors through the handler's
 // encoder here, and errors outside oRPC through the same library's handler in the app.
+
+/** Locate validation issues in the HTTP request the caller can correct. */
+export function requestProblemsFromIssues(
+  route: OpenAPIMeta,
+  issues: ValidationError["issues"],
+): RequestProblem[] {
+  const params = route.path && getDynamicPathParams(route.path);
+  const bodyless = route.method === "GET" || route.method === "HEAD";
+
+  // Compact input merges URL parameters into the body or query before validation.
+  function compactSource(first: PropertyKey | undefined) {
+    if (bodyless) return "query";
+    return params?.some(({ parameterName }) => parameterName === first) ? "params" : "body";
+  }
+
+  return issues.map(({ message: detail, path }): RequestProblem => {
+    if (!path) return { detail };
+    const keys = path.map((part) => (typeof part === "object" ? part.key : part));
+    if (keys.some((key) => typeof key === "symbol")) return { detail };
+    const [source, ...fields] =
+      route.inputStructure === "detailed" ? keys : [compactSource(keys[0]), ...keys];
+    const [name] = fields;
+    switch (source) {
+      case "headers":
+        return typeof name === "string" ? { detail, header: name } : { detail };
+      case "query":
+      case "params":
+        return typeof name === "string" ? { detail, parameter: name } : { detail };
+      case "body":
+        if (route.requestBodyHint !== undefined && route.requestBodyHint !== "json")
+          return { detail };
+        return {
+          detail,
+          pointer: fields.map((key) => "/" + encodeJsonPointerSegment(String(key))).join(""),
+        };
+      default:
+        return { detail };
+    }
+  });
+}
 
 export const locateRequestProblems: StandardHandlerInterceptor<object> = onError(
   (error, options) => {
