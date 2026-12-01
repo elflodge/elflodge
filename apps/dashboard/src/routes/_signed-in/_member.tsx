@@ -1,4 +1,4 @@
-import { Outlet, createFileRoute, useLoaderData } from "@tanstack/solid-router";
+import { Outlet, createFileRoute, useRouteContext } from "@tanstack/solid-router";
 import { Show } from "solid-js";
 
 import { FallbackPage } from "../../components/FallbackPage.tsx";
@@ -20,7 +20,7 @@ export const Route = createFileRoute("/_signed-in/_member")({
 });
 
 function Member() {
-  const session = useLoaderData({ from: "/_signed-in" });
+  const session = useRouteContext({ from: "/_signed-in" });
   return (
     <Show
       when={session().membership.status === "member"}

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/solid-query";
-import { Link, createFileRoute, notFound, useLoaderData } from "@tanstack/solid-router";
+import { Link, createFileRoute, notFound, useRouteContext } from "@tanstack/solid-router";
 import { batchRefSchema, jobStatusSchema, problemOf, type Batch } from "contract";
 import { For, Show, createMemo, deep, latest } from "solid-js";
 
@@ -87,7 +87,7 @@ function MissingBatch(props: { id: string }) {
 
 function BatchPage() {
   const params = Route.useParams();
-  const session = useLoaderData({ from: "/_signed-in" });
+  const session = useRouteContext({ from: "/_signed-in" });
   const read = useQuery(() =>
     orpc.batches.get.queryOptions({
       input: { id: params().id },

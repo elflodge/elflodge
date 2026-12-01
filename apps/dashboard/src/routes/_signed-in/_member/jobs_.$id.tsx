@@ -1,5 +1,5 @@
 import { skipToken, useQuery } from "@tanstack/solid-query";
-import { Link, createFileRoute, notFound, useLoaderData } from "@tanstack/solid-router";
+import { Link, createFileRoute, notFound, useRouteContext } from "@tanstack/solid-router";
 import { jobRefSchema, problemOf, type Job } from "contract";
 import {
   Match,
@@ -120,7 +120,7 @@ function MissingJob(props: { id: string; deleted?: boolean; replaced?: boolean }
 
 function JobPage() {
   const params = Route.useParams();
-  const session = useLoaderData({ from: "/_signed-in" });
+  const session = useRouteContext({ from: "/_signed-in" });
   const [deletedHere, setDeletedHere] = createSignal(false);
   const member = () => session().membership.status === "member";
   const jobEvents = useJobEvents(
