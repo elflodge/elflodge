@@ -1,5 +1,6 @@
 import {
   COMMON_ERROR_STATUS_MAP,
+  createORPCErrorFromJson,
   ORPCError,
   ResponseError,
   onError,
@@ -155,6 +156,16 @@ export const errorStatusMap: Record<string, number> = {
   ),
 };
 
+/** Keep the contract's error classification and the underlying cause when adding validation data. */
+export function withErrorData<TCode extends string, TData>(
+  error: ORPCError<TCode, unknown>,
+  data: TData,
+): ORPCError<TCode, TData> {
+  const enriched = createORPCErrorFromJson({ ...error.toJSON(), data }, { cause: error.cause });
+  enriched.stack = error.stack;
+  return enriched;
+}
+
 /** A Hub error carries its Problem Details in the response body. A local validation error has no response. */
 export function problemOf(error: unknown): ProblemDetails | undefined {
   if (!(error instanceof ORPCError) || !(error.cause instanceof ResponseError)) return undefined;
@@ -222,7 +233,7 @@ export function createProblemDetailsLink<T extends ClientContext>(
         const entries = problemOf(error)?.errors;
         if (!entries) return;
         const route = getOpenAPIMeta(getProcedureContractOrThrow(contract, path));
-        error.data = { issues: issuesFromRequestProblems(route, entries) };
+        throw withErrorData(error, { issues: issuesFromRequestProblems(route, entries) });
       }),
     ],
     plugins: [

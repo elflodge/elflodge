@@ -12,6 +12,7 @@ import {
   errorStatusMap,
   requestProblemsFromIssues,
   problemDetailsSchema,
+  withErrorData,
   type RequestProblem,
 } from "contract";
 import { problemDetails, type ProblemDetails } from "hono-problem-details";
@@ -45,7 +46,7 @@ export const locateRequestProblems: StandardHandlerInterceptor<object> = onError
         ({ pointer, parameter, header }) => (pointer ?? parameter ?? header) !== undefined,
       )
     )
-      error.data = { errors: entries };
+      throw withErrorData(error, { errors: entries });
   },
 );
 
