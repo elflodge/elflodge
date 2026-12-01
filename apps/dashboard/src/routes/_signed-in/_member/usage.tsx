@@ -98,7 +98,6 @@ export function refusedReport(error: unknown): error is HubReadError {
 }
 
 function Usage() {
-  // The shell keeps its last completed session while a retry rebuilds route context.
   const session = useRouteContext({ from: "/_signed-in" });
   return (
     <Show
