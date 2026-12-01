@@ -75,7 +75,7 @@ catalog:
   "@ui-sdk/core": 0.1.0-beta.14
   "@ui-sdk/solid": 0.1.0-beta.14
   # At the Vitest version Vite+ bundles, which it takes as a peer.
-  "@vitest/browser-playwright": 5.1.0
+  "@vitest/browser-playwright": 5.1.1
   atomically: ^2.1.1
   auth: 1.7.26
   birpc: ^4.2.0
@@ -131,9 +131,9 @@ catalog:
   # with another alias. Dependabot moves neither: when vite-plus moves, set both from
   # `npm view vite-plus@<version> dependencies` (`vp migrate` would also add release-age
   # exceptions the cooldown rules out).
-  vite: npm:@voidzero-dev/vite-plus-core@8.3.8000
-  vite-plus: 1.7.0
-  vitest: 5.1.0
+  vite: npm:@voidzero-dev/vite-plus-core@8.3.8001
+  vite-plus: 1.8.0
+  vitest: 5.1.1
   wrangler: ^4.165.0
   # A different ws version resolves pi-ai twice through its optional peers and makes pnpm deploy
   # reject the Runner graph. Verify a production deploy before moving the pin.
