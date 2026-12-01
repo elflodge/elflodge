@@ -31,7 +31,7 @@ import { acquireJobModels } from "../src/models.ts";
 // for each job. Every server is a stand-in on this host, and any other address is refused.
 
 const PROVIDER = "groq";
-const MODEL = "llama-3.1-8b-instant";
+const MODEL = "openai/gpt-oss-20b";
 
 /** What a stand-in model server received: the path, the job's input it carried, and its key. */
 interface ModelRequest {
