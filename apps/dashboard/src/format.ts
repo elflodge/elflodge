@@ -5,7 +5,7 @@
  * taken from the browser, so the widths the pages are laid out for hold for every reader. An instant
  * is written in the reader's own time zone, which `Intl` takes from the browser.
  */
-const LANGUAGE = "en-GB";
+export const LANGUAGE = "en-GB";
 
 /** An instant's day and time, such as "18 Nov 2026, 15:41". */
 export const DATE_TIME = new Intl.DateTimeFormat(LANGUAGE, {
@@ -148,22 +148,3 @@ export const USD_BUDGET = new Intl.NumberFormat(LANGUAGE, {
 
 /** A member choosing a new budget must exceed the exact cost the hub reports. */
 export const USD_THRESHOLD = new Intl.NumberFormat(LANGUAGE, { maximumSignificantDigits: 21 });
-
-// Intl.DurationFormat first shipped in Firefox 136. The dashboard supports Firefox 125.
-// https://github.com/mdn/browser-compat-data/blob/main/javascript/builtins/Intl/DurationFormat.json
-const HOURS = new Intl.NumberFormat(LANGUAGE, { style: "unit", unit: "hour" });
-const MINUTES = new Intl.NumberFormat(LANGUAGE, { style: "unit", unit: "minute" });
-const SECONDS = new Intl.NumberFormat(LANGUAGE, { style: "unit", unit: "second" });
-const UNITS = new Intl.ListFormat(LANGUAGE, { type: "unit", style: "narrow" });
-
-/** A length in whole seconds, including the seconds left after whole hours and minutes. */
-export function duration(seconds: number): string {
-  const whole = Math.max(0, Math.floor(seconds));
-  const hours = Math.floor(whole / 3600);
-  const minutes = Math.floor(whole / 60) % 60;
-  const parts = [];
-  if (hours) parts.push(HOURS.format(hours));
-  if (minutes) parts.push(MINUTES.format(minutes));
-  if (whole % 60 || !parts.length) parts.push(SECONDS.format(whole % 60));
-  return UNITS.format(parts);
-}

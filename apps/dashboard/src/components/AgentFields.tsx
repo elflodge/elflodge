@@ -4,8 +4,9 @@ import { Textarea } from "@ui-sdk/solid/textarea";
 import { asError } from "contract";
 
 import type { DraftAgent } from "../batch-draft.ts";
+import { duration } from "../duration.ts";
 import { fieldText } from "../form.ts";
-import { USD_THRESHOLD, duration, formatCount } from "../format.ts";
+import { USD_THRESHOLD, formatCount } from "../format.ts";
 import { useJobLimits } from "../job-limits.ts";
 import { Field } from "./Field.tsx";
 

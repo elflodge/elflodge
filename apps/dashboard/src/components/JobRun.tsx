@@ -1,7 +1,8 @@
 import { JOB_PAUSED, JOB_RESUMED, type Job } from "contract";
 import { Show } from "solid-js";
 
-import { DATE_TIME_SECONDS, TIME_SECONDS, duration, formatCount } from "../format.ts";
+import { duration } from "../duration.ts";
+import { DATE_TIME_SECONDS, TIME_SECONDS, formatCount } from "../format.ts";
 import type { LoadedRun } from "../job-runs.ts";
 import { Instant } from "./Instant.tsx";
 
