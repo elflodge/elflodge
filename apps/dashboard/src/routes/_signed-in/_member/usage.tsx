@@ -4,7 +4,7 @@ import {
   Outlet,
   createFileRoute,
   useChildMatches,
-  useLoaderData,
+  useRouteContext,
   stripSearchParams,
   useRouter,
 } from "@tanstack/solid-router";
@@ -99,7 +99,7 @@ export function refusedReport(error: unknown): error is HubReadError {
 
 function Usage() {
   // The shell keeps its last completed session while a retry rebuilds route context.
-  const session = useLoaderData({ from: "/_signed-in" });
+  const session = useRouteContext({ from: "/_signed-in" });
   return (
     <Show
       when={canReadUsage(session().membership)}

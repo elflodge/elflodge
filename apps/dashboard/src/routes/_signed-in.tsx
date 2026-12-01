@@ -31,20 +31,11 @@ export const Route = createFileRoute("/_signed-in")({
     if (!session) throw redirect({ to: "/sign-in", search: { redirect: location.publicHref } });
     return { user: session.user, membership: session.membership };
   },
-  // Pending routes lose beforeLoad context (TanStack/router#8115). Keep the last completed
-  // session visible and publish each check because membership can change for the same user.
-  // Once Solid Start includes TanStack/router#8964, move the shell and _member from this loader
-  // back to route context together, then remove the loader.
-  shouldReload: true,
-  loader: {
-    staleReloadMode: "blocking",
-    handler: ({ context: { user, membership } }) => ({ user, membership }),
-  },
   component: SignedIn,
 });
 
 function SignedIn() {
-  const session = Route.useLoaderData();
+  const session = Route.useRouteContext();
   const memberOrganization = () => {
     const { membership } = session();
     return membership.status === "member" ? membership.organization : undefined;
