@@ -490,7 +490,8 @@
   justify-self: start;
 }
 .page.is-alone > [data-slot="alert"],
-.fields > [data-slot="alert"] {
+.fields > [data-slot="alert"],
+.dialog-b > [data-slot="alert"] {
   margin: 0;
 }
 .field {
