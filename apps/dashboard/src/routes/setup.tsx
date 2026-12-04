@@ -1,9 +1,10 @@
-import { Input } from "~/components/ui/input";
-import { Button } from "~/components/ui/button";
 import { ORPCError } from "@orpc/client";
 import { Link, createFileRoute, redirect, useLocation, useNavigate } from "@tanstack/solid-router";
 import { FieldControl } from "@ui-sdk/solid/field";
 import { Show, createSignal } from "solid-js";
+
+import { Button } from "~/components/ui/button";
+import { Input, inputClass } from "~/components/ui/input";
 
 import { api, failureDetailSuffix, hubFailureDetail, readFromHub } from "../api-client.ts";
 import { authClient } from "../auth-client.ts";
@@ -136,6 +137,7 @@ function Setup() {
             </Field>
             <Field label="Password" error={field("password")}>
               <FieldControl
+                class={inputClass}
                 name="password"
                 type="password"
                 autocomplete="new-password"

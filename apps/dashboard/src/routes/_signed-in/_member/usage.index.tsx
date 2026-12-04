@@ -1,8 +1,9 @@
-import { Empty } from "~/components/ui/empty";
 import { useQuery } from "@tanstack/solid-query";
 import { Link, createFileRoute } from "@tanstack/solid-router";
 import { parseUsagePeriod, problemOf } from "contract";
 import { Show } from "solid-js";
+
+import { Empty } from "~/components/ui/empty";
 
 import { hubFailureDetail, readFromHub } from "../../../api-client.ts";
 import { FailedReadNotice, ReadErrorPage } from "../../../components/FailedReadNotice.tsx";
@@ -115,10 +116,10 @@ function Report() {
       <Show
         when={query.data.jobEnds > 0}
         fallback={
-          <Empty >
+          <Empty>
             <h2>{empty()}</h2>
             <Show when={range() !== "30d"}>
-              <p >
+              <p>
                 <Link
                   class="stands-alone"
                   to="/usage"

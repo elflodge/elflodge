@@ -1,8 +1,9 @@
-import { Checkbox } from "~/components/ui/checkbox";
-import { Button } from "~/components/ui/button";
 import { createFileRoute } from "@tanstack/solid-router";
 import { FieldControl } from "@ui-sdk/solid/field";
 import { Show, createSignal } from "solid-js";
+
+import { Button } from "~/components/ui/button";
+import { inputClass } from "~/components/ui/input";
 
 import { hubFailureMessage } from "../../api-client.ts";
 import { authClient, hasAuthCode } from "../../auth-client.ts";
@@ -72,6 +73,7 @@ function ChangePassword() {
           error={currentRefused() ? WRONG_CURRENT_PASSWORD : undefined}
         >
           <FieldControl
+            class={inputClass}
             name="current-password"
             type="password"
             autocomplete="current-password"
@@ -84,6 +86,7 @@ function ChangePassword() {
         </Field>
         <Field label="New password">
           <FieldControl
+            class={inputClass}
             name="new-password"
             type="password"
             autocomplete="new-password"
@@ -93,6 +96,7 @@ function ChangePassword() {
         </Field>
         <Field label="Confirm new password">
           <FieldControl
+            class={inputClass}
             name="confirm-password"
             type="password"
             autocomplete="new-password"
@@ -102,7 +106,7 @@ function ChangePassword() {
         <label class="check">
           {/* Checked by default: a changed password may mean the old one leaked, and the other
               sessions were signed in with it. */}
-          <Checkbox name="revoke-other-sessions" defaultChecked />
+          <input type="checkbox" name="revoke-other-sessions" defaultChecked />
           Sign out of other sessions
         </label>
         <Show when={result()}>

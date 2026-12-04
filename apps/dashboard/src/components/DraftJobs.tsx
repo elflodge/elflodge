@@ -1,5 +1,3 @@
-import { AlertDialogContent, AlertDialogTitle, AlertDialogFooter } from "~/components/ui/alert-dialog";
-import { buttonVariants, Button } from "~/components/ui/button";
 import type { JSX } from "@solidjs/web";
 import { announce, prepareAnnouncements } from "@ui-sdk/core";
 import {
@@ -11,6 +9,15 @@ import {
 } from "@ui-sdk/solid/alert-dialog";
 import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/solid/file-input";
 import { For, Show, createSignal, flush } from "solid-js";
+
+import {
+  AlertDialogContent,
+  AlertDialogTitle,
+  AlertDialogFooter,
+} from "~/components/ui/alert-dialog";
+import { buttonVariants, Button } from "~/components/ui/button";
+import { inputClass } from "~/components/ui/input";
+import { textareaClass } from "~/components/ui/textarea";
 
 import {
   type DraftJob,
@@ -191,12 +198,18 @@ export function DraftJobs(props: {
                 // UI SDK's Button, so that, disabled while the form is pending, it keeps the focus it
                 // has, as the group's other buttons do; the part's own trigger would lose it.
                 render={(trigger, state) => (
-                  <Button variant="outline" {...trigger} disabled={state.disabled} focusableWhenDisabled />
+                  <Button
+                    variant="outline"
+                    {...trigger}
+                    disabled={state.disabled}
+                    focusableWhenDisabled
+                  />
                 )}
               >
                 Add files
               </FileInputTrigger>
-              <Button variant="outline"
+              <Button
+                variant="outline"
                 ref={(element) => {
                   addJobButton = element;
                 }}
@@ -207,7 +220,8 @@ export function DraftJobs(props: {
                 Add a job
               </Button>
               <Show when={props.rows.length}>
-                <Button variant="outline"
+                <Button
+                  variant="outline"
                   ref={(element) => {
                     removeAllButton = element;
                   }}
@@ -281,6 +295,7 @@ export function DraftJobs(props: {
                           </td>
                           <td role="cell" class="is-id" data-l="Custom ID">
                             <input
+                              class={inputClass}
                               id={rowControlId(first.key, "customId")}
                               name={`jobs[${index()}][customId]`}
                               aria-label={`Custom ID of job ${number()}`}
@@ -306,6 +321,7 @@ export function DraftJobs(props: {
                             fallback={
                               <td role="cell" data-l="Input">
                                 <textarea
+                                  class={textareaClass}
                                   id={rowControlId(first.key, "input")}
                                   name={`jobs[${index()}][input]`}
                                   aria-label={`Input of job ${number()}`}
@@ -355,7 +371,8 @@ export function DraftJobs(props: {
                             )}
                           </Show>
                           <td role="cell" class="is-act">
-                            <Button variant="outline"
+                            <Button
+                              variant="outline"
                               aria-label={`Remove job ${number()}`}
                               disabled={props.pending}
                               focusableWhenDisabled
@@ -428,7 +445,9 @@ function RemoveAllDialog(props: {
           {props.mayHaveBatch ? " A Batch the hub may already have keeps its jobs." : ""}
         </AlertDialogDescription>
         <AlertDialogFooter>
-          <AlertDialogClose class={buttonVariants({ variant: "outline" })}>{plural(props.jobs, "Keep it", "Keep them")}</AlertDialogClose>
+          <AlertDialogClose class={buttonVariants({ variant: "outline" })}>
+            {plural(props.jobs, "Keep it", "Keep them")}
+          </AlertDialogClose>
           <AlertDialogClose value="confirm" class={buttonVariants({ variant: "destructive" })}>
             Remove {jobs()}
           </AlertDialogClose>

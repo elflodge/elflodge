@@ -1,12 +1,9 @@
-import { DialogContent, DialogTitle, DialogFooter } from "~/components/ui/dialog";
-import { buttonVariants, Button } from "~/components/ui/button";
 import type { JSX } from "@solidjs/web";
-import {
-  Dialog,
-  DialogClose,
-  type DialogController,
-} from "@ui-sdk/solid/dialog";
+import { Dialog, DialogClose, type DialogController } from "@ui-sdk/solid/dialog";
 import { Show, createSignal, onCleanup, onFlush, untrack } from "solid-js";
+
+import { buttonVariants, Button } from "~/components/ui/button";
+import { DialogContent, DialogTitle, DialogFooter } from "~/components/ui/dialog";
 
 import { hubWriteFailureMessage, isWriteRefusal } from "../api-client.ts";
 import {
@@ -226,7 +223,12 @@ function OpenForm<A, T>(
                   stays there. */}
               <DialogClose
                 render={(close) => (
-                  <Button variant="outline" {...close} disabled={props.pending()} focusableWhenDisabled>
+                  <Button
+                    variant="outline"
+                    {...close}
+                    disabled={props.pending()}
+                    focusableWhenDisabled
+                  >
                     {props.dismissLabel ?? "Cancel"}
                   </Button>
                 )}

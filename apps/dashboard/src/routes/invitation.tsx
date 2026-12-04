@@ -1,5 +1,3 @@
-import { Input } from "~/components/ui/input";
-import { Button } from "~/components/ui/button";
 import type { JSX } from "@solidjs/web";
 import { focusManager, useQuery, useQueryClient } from "@tanstack/solid-query";
 import { Link, createFileRoute, useLocation, useNavigate, useRouter } from "@tanstack/solid-router";
@@ -16,6 +14,9 @@ import {
   latest,
   onSettled,
 } from "solid-js";
+
+import { Button } from "~/components/ui/button";
+import { Input, inputClass } from "~/components/ui/input";
 
 import {
   api,
@@ -374,6 +375,7 @@ function AcceptInvitation(props: {
               </Field>
               <Field label="Password" error={passwordError()}>
                 <FieldControl
+                  class={inputClass}
                   name="password"
                   type="password"
                   autocomplete="new-password"

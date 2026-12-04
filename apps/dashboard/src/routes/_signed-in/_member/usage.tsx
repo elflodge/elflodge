@@ -1,6 +1,3 @@
-import { Input } from "~/components/ui/input";
-import { Button } from "~/components/ui/button";
-import { NativeSelect } from "~/components/ui/native-select";
 import { useQuery } from "@tanstack/solid-query";
 import {
   Link,
@@ -22,6 +19,10 @@ import {
 } from "contract";
 import { For, Show, createMemo, createSignal, createEffect, deep, latest } from "solid-js";
 import * as z from "zod/mini";
+
+import { Button } from "~/components/ui/button";
+import { Input, inputClass } from "~/components/ui/input";
+import { NativeSelect } from "~/components/ui/native-select";
 
 import { HubReadError, hubFailureMessage } from "../../../api-client.ts";
 import { Field } from "../../../components/Field.tsx";
@@ -308,6 +309,7 @@ function ReportForm(props: { report?: UsageReport; error?: unknown }) {
                 error={field(name)}
               >
                 <FieldControl
+                  class={inputClass}
                   type="date"
                   name={name}
                   required={name === "from"}

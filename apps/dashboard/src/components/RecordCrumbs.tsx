@@ -1,6 +1,12 @@
-import { Breadcrumb, BreadcrumbList, BreadcrumbItem, BreadcrumbSeparator } from "~/components/ui/breadcrumb";
 import { Link } from "@tanstack/solid-router";
 import { Show } from "solid-js";
+
+import {
+  Breadcrumb,
+  BreadcrumbList,
+  BreadcrumbItem,
+  BreadcrumbSeparator,
+} from "~/components/ui/breadcrumb";
 
 import { listPages } from "../list-pages.ts";
 

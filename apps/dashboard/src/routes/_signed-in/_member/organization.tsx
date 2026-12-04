@@ -1,4 +1,3 @@
-import { buttonVariants } from "~/components/ui/button";
 import type { JSX } from "@solidjs/web";
 import { focusManager, noop, useMutation, useQuery, useQueryClient } from "@tanstack/solid-query";
 import { Link, createFileRoute, useRouter } from "@tanstack/solid-router";
@@ -15,6 +14,8 @@ import {
   latest,
   onFlush,
 } from "solid-js";
+
+import { buttonVariants } from "~/components/ui/button";
 
 import {
   HUB_DEADLINE_MS,
@@ -567,7 +568,9 @@ function OrganizationPage(props: { organizationId: string }) {
         <div class="org-name">
           <strong>{org()?.name}</strong>
           <Show when={canInviteOrRename()}>
-            <DialogTrigger class={buttonVariants({ variant: "outline" })} controller={renameDialog}>Rename</DialogTrigger>
+            <DialogTrigger class={buttonVariants({ variant: "outline" })} controller={renameDialog}>
+              Rename
+            </DialogTrigger>
           </Show>
         </div>
       </Show>
@@ -653,7 +656,8 @@ function OrganizationPage(props: { organizationId: string }) {
                       <td role="cell" class="is-act">
                         <div class="controls">
                           <Show when={canChange()}>
-                            <DialogTrigger class={buttonVariants({ variant: "outline" })}
+                            <DialogTrigger
+                              class={buttonVariants({ variant: "outline" })}
                               controller={changeRoleDialog}
                               payload={row()}
                               aria-label={

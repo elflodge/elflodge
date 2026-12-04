@@ -1,9 +1,10 @@
-import { buttonVariants, Button } from "~/components/ui/button";
-import { Empty } from "~/components/ui/empty";
-import { Skeleton } from "~/components/ui/skeleton";
 import { Link } from "@tanstack/solid-router";
 import { JOB_PAUSED, JOB_RECOVERED, JOB_RESUMED, JOB_SUCCEEDED, type Job } from "contract";
 import { For, Show, createEffect, createMemo, createSignal, flush } from "solid-js";
+
+import { buttonVariants, Button } from "~/components/ui/button";
+import { Empty } from "~/components/ui/empty";
+import { Skeleton } from "~/components/ui/skeleton";
 
 import { failureDetailSuffix, hubFailureDetail } from "../api-client.ts";
 import { focusIfLost } from "../form.ts";
@@ -127,7 +128,8 @@ function PageEdge(props: {
               {errorDetail()}
             </Notice>
           </Show>
-          <Button variant="outline"
+          <Button
+            variant="outline"
             id={`events-${props.direction}-button`}
             disabled={props.events.isReadingPage()}
             focusableWhenDisabled
@@ -299,7 +301,8 @@ export function JobTimeline(props: {
           readAt={events.failure()?.readAt}
         />
         <Show when={!rows().length && events.failure()?.follower}>
-          <Button variant="outline"
+          <Button
+            variant="outline"
             disabled={events.isReadingPage()}
             focusableWhenDisabled
             onClick={(e) => jump(false, e.currentTarget)}
@@ -327,7 +330,7 @@ export function JobTimeline(props: {
           !events.pageError("later")
         }
       >
-        <Empty >
+        <Empty>
           <h3>
             {props.job.status === "cancelled" && !props.job.startedAt
               ? "No Events: it ended before it started."
@@ -350,7 +353,8 @@ export function JobTimeline(props: {
       <Show when={rows().length}>
         <nav class="jump-row" aria-label="Go to a moment of the job">
           <span>Go to</span>
-          <Button variant="outline"
+          <Button
+            variant="outline"
             disabled={events.isReadingPage()}
             focusableWhenDisabled
             onClick={(e) => jump(true, e.currentTarget)}
@@ -370,7 +374,8 @@ export function JobTimeline(props: {
           <JumpGroup name="sub-agent" multiple="sub-agents" rows={subAgents()} content />
           <JumpGroup name="compaction" multiple="compactions" rows={compactions()} content />
           <JumpGroup name="error" multiple="errors" rows={errors()} />
-          <Button variant="outline"
+          <Button
+            variant="outline"
             disabled={events.isReadingPage()}
             focusableWhenDisabled
             onClick={(e) => jump(false, e.currentTarget)}
@@ -464,7 +469,8 @@ export function JobTimeline(props: {
               </Show>
               .
             </span>
-            <button class={buttonVariants({ variant: "outline" })}
+            <button
+              class={buttonVariants({ variant: "outline" })}
               type="button"
               onClick={() => {
                 const firstNew = firstShownNumber(unread());

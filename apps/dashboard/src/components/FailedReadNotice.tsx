@@ -1,7 +1,8 @@
-import { Button } from "~/components/ui/button";
 import type { JSX } from "@solidjs/web";
 import { useRouter, type ErrorComponentProps } from "@tanstack/solid-router";
 import { Show } from "solid-js";
+
+import { Button } from "~/components/ui/button";
 
 import { failureDetailSuffix, HubReadError } from "../api-client.ts";
 import { focusIfLost } from "../form.ts";

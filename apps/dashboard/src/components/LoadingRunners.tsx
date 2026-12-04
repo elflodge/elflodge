@@ -1,5 +1,5 @@
-import { Skeleton } from "~/components/ui/skeleton";
 import { buttonVariants } from "~/components/ui/button";
+import { Skeleton } from "~/components/ui/skeleton";
 export function LoadingRunners() {
   return (
     <>

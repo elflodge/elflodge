@@ -1,18 +1,19 @@
-import { AlertDialogContent, AlertDialogTitle, AlertDialogFooter } from "~/components/ui/alert-dialog";
-import { buttonVariants } from "~/components/ui/button";
 import type { JSX } from "@solidjs/web";
 import { useBlocker, useRouter } from "@tanstack/solid-router";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-} from "@ui-sdk/solid/alert-dialog";
+import { AlertDialog, AlertDialogClose, AlertDialogDescription } from "@ui-sdk/solid/alert-dialog";
 import { problemOf } from "contract";
 import { For, Show, createOptimistic, createSignal } from "solid-js";
 // Not crypto.randomUUID, which is undefined outside a secure context: the dashboard may be served
 // over plain HTTP on a private network (docs/deploy.md, "Runners on other machines",
 // "A private network").
 import { v4 as uuid } from "uuid";
+
+import {
+  AlertDialogContent,
+  AlertDialogTitle,
+  AlertDialogFooter,
+} from "~/components/ui/alert-dialog";
+import { buttonVariants } from "~/components/ui/button";
 
 import { plural } from "../format.ts";
 import { isLeavingDocument } from "../member-document.ts";

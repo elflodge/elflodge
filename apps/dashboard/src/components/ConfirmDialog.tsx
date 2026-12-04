@@ -1,5 +1,3 @@
-import { AlertDialogContent, AlertDialogTitle, AlertDialogFooter } from "~/components/ui/alert-dialog";
-import { buttonVariants, Button } from "~/components/ui/button";
 import type { JSX } from "@solidjs/web";
 import {
   AlertDialog,
@@ -8,6 +6,13 @@ import {
   type AlertDialogController,
 } from "@ui-sdk/solid/alert-dialog";
 import { Show, createMemo } from "solid-js";
+
+import {
+  AlertDialogContent,
+  AlertDialogTitle,
+  AlertDialogFooter,
+} from "~/components/ui/alert-dialog";
+import { buttonVariants, Button } from "~/components/ui/button";
 
 import { hubWriteFailureMessage, isWriteRefusal } from "../api-client.ts";
 import { untilFlushed } from "../query.ts";
@@ -119,7 +124,9 @@ export function ConfirmDialog<T>(props: {
                           </Show>
                         </div>
                         <AlertDialogFooter>
-                          <AlertDialogClose class={buttonVariants({ variant: "outline" })}>{props.keep ?? "Keep it"}</AlertDialogClose>
+                          <AlertDialogClose class={buttonVariants({ variant: "outline" })}>
+                            {props.keep ?? "Keep it"}
+                          </AlertDialogClose>
                           {/* Disabled, the confirming button keeps the focus a read withdrawing the
                             action finds on it, and refuses presses. */}
                           <Button

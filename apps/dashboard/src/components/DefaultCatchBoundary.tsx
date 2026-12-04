@@ -1,7 +1,8 @@
-import { Button } from "~/components/ui/button";
 import { useRouter } from "@tanstack/solid-router";
 import type { ErrorComponentProps } from "@tanstack/solid-router";
 import { asError } from "contract";
+
+import { Button } from "~/components/ui/button";
 
 import { FallbackPage } from "./FallbackPage.tsx";
 import { Notice } from "./Notice.tsx";

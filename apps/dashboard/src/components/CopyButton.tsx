@@ -1,7 +1,8 @@
-import { buttonVariants } from "~/components/ui/button";
 import { announce, prepareAnnouncements } from "@ui-sdk/core";
 import { asError } from "contract";
 import { createSignal } from "solid-js";
+
+import { buttonVariants } from "~/components/ui/button";
 
 /**
  * A button that copies `text`, such as a command or a key shown beside it, then says it did. Where
@@ -43,7 +44,8 @@ export function CopyButton(props: {
 
   return (
     <p class="copy">
-      <button class={buttonVariants({ variant: "outline" })}
+      <button
+        class={buttonVariants({ variant: "outline" })}
         type="button"
         aria-label={props.accessibleLabel}
         aria-describedby={props.describedBy}

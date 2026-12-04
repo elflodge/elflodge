@@ -1,5 +1,5 @@
-import tailwindcss from "@tailwindcss/vite";
 import solid from "@solidjs/vite-plugin";
+import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/solid-start/plugin/vite";
 import { createFixture, type FileTree } from "fs-fixture";
 import type { BrowserContext } from "playwright";

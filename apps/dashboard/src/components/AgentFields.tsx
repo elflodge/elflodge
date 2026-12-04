@@ -1,7 +1,9 @@
-import { Textarea } from "~/components/ui/textarea";
 import type { JSX } from "@solidjs/web";
 import { FieldControl } from "@ui-sdk/solid/field";
 import { asError } from "contract";
+
+import { inputClass } from "~/components/ui/input";
+import { Textarea } from "~/components/ui/textarea";
 
 import type { DraftAgent } from "../batch-draft.ts";
 import { duration } from "../duration.ts";
@@ -156,6 +158,7 @@ export function AgentFields(props: {
         error={props.refused(agentFields.modelBudgetUsd)}
       >
         <FieldControl
+          class={inputClass}
           name={agentFields.modelBudgetUsd}
           type="number"
           min="0"
@@ -170,6 +173,7 @@ export function AgentFields(props: {
         error={props.refused(agentFields.runTimeoutSeconds)}
       >
         <FieldControl
+          class={inputClass}
           name={agentFields.runTimeoutSeconds}
           type="number"
           min="1"

@@ -1,8 +1,9 @@
-import { Skeleton } from "~/components/ui/skeleton";
 import type { JSX } from "@solidjs/web";
 import { Link } from "@tanstack/solid-router";
 import type { UsageGroupBy, UsageReport } from "contract";
 import { For, Repeat, Show, createMemo } from "solid-js";
+
+import { Skeleton } from "~/components/ui/skeleton";
 
 import { formatCount, formatUsd, plural, UTC_DAY, UTC_WEEKDAY } from "../format.ts";
 import { shortIds } from "../short-ids.ts";

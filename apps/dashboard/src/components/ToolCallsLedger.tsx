@@ -1,6 +1,14 @@
-import { Table, TableHeader, TableHead, TableRow, TableBody, TableCell } from "~/components/ui/table";
 import type { ToolCalls } from "contract";
 import { For, Show } from "solid-js";
+
+import {
+  Table,
+  TableHeader,
+  TableHead,
+  TableRow,
+  TableBody,
+  TableCell,
+} from "~/components/ui/table";
 
 import { formatCount } from "../format.ts";
 

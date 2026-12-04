@@ -1,8 +1,9 @@
-import { buttonVariants, Button } from "~/components/ui/button";
 import { useMutation, useQueryClient } from "@tanstack/solid-query";
 import { AlertDialogTrigger, createAlertDialogController } from "@ui-sdk/solid/alert-dialog";
 import type { Batch } from "contract";
 import { Show, createSignal, flush, onFlush } from "solid-js";
+
+import { buttonVariants, Button } from "~/components/ui/button";
 
 import { hubWriteFailureMessage } from "../api-client.ts";
 import { unfinishedJobs } from "../batch.ts";
@@ -139,7 +140,8 @@ export function BatchControls(props: { batch: Batch }) {
         >
           {/* Kept while its request runs, after a read removed its note, it is described by the
               status then. */}
-          <Button variant="outline"
+          <Button
+            variant="outline"
             aria-describedby={
               !cancellationStarted() && props.batch.status === "active"
                 ? "pause-note"
@@ -158,7 +160,8 @@ export function BatchControls(props: { batch: Batch }) {
             (!cancellationStarted() && props.batch.status === "paused") || controls.resume.isPending
           }
         >
-          <Button variant="outline"
+          <Button
+            variant="outline"
             aria-describedby={
               !cancellationStarted() && props.batch.status !== "active"
                 ? "resume-note"

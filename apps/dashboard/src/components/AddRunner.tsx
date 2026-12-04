@@ -1,11 +1,6 @@
-import { DialogContent, DialogTitle, DialogFooter } from "~/components/ui/dialog";
-import { buttonVariants, Button } from "~/components/ui/button";
 import { useQueryClient } from "@tanstack/solid-query";
-import {
-  Dialog,
-  DialogClose,
-  DialogTrigger,
-} from "@ui-sdk/solid/dialog";
+import { Button as SdkButton } from "@ui-sdk/solid/button";
+import { Dialog, DialogClose, DialogTrigger } from "@ui-sdk/solid/dialog";
 import type { Runner } from "contract";
 import {
   For,
@@ -16,6 +11,9 @@ import {
   createUniqueId,
   untrack,
 } from "solid-js";
+
+import { buttonVariants, Button } from "~/components/ui/button";
+import { DialogContent, DialogTitle, DialogFooter } from "~/components/ui/dialog";
 
 import { version } from "../../package.json";
 import { api, hubWriteFailureMessage, secretAnswerFailure } from "../api-client.ts";
@@ -162,7 +160,8 @@ function Instructions(
         <Show
           when={key()}
           fallback={
-            <Button variant="outline"
+            <Button
+              variant="outline"
               onClick={createKey}
               pendingAnnouncement="Working…"
               disabled={!props.managesKeys}
@@ -191,7 +190,9 @@ function Instructions(
                       its request is pending and while its refusal shows, so focus stays with the
                       request and its answer. A reader who lost permission cannot press it again. */}
                   <Show when={props.managesKeys || state.pending || !!state.error}>
-                    <button class={buttonVariants({ variant: "outline" })} {...button}>Create a registration key</button>
+                    <button class={buttonVariants({ variant: "outline" })} {...button}>
+                      Create a registration key
+                    </button>
                   </Show>
                   <Show when={state.pending}>
                     <p class="note">Working…</p>
@@ -250,7 +251,7 @@ function Instructions(
             place of <mark class="placeholder">{HUB_PLACEHOLDER}</mark>, put the address the
             Runner's machine reaches it at;{" "}
           </Show>
-          <Button variant="outline"
+          <SdkButton
             disabled={props.pending}
             render={(link) => (
               <a
@@ -260,12 +261,12 @@ function Instructions(
             )}
           >
             Runners on other machines
-          </Button>{" "}
+          </SdkButton>{" "}
           says how to open the hub to one.
         </p>
         <p>
           Its jobs run on OpenRouter's free models. To use another model, follow{" "}
-          <Button variant="outline"
+          <SdkButton
             disabled={props.pending}
             render={(link) => (
               <a
@@ -275,7 +276,7 @@ function Instructions(
             )}
           >
             the Runner's README
-          </Button>
+          </SdkButton>
           .
         </p>
         <div role="status" aria-atomic="true" class={props.readFailed ? "vh" : "waiting-line"}>

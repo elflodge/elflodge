@@ -1,3 +1,5 @@
+/* UI SDK's layer first, as its docs ask, with the rules its closed parts need before they mount. */
+@import "@ui-sdk/core/layer.css";
 @layer ui-sdk, theme, base, dashboard, components, utilities;
 @import "tailwindcss" source("../");
 @import "./solid-ui.css";
@@ -5,12 +7,23 @@
 @import "./elements.css" layer(dashboard);
 @import "./components.css" layer(dashboard);
 
-/* UI SDK keeps a closing part on the page until every transition inside it has ended. A press on
-   a dialog's Close starts its button's colour transition, which would keep a one-time key in the
-   page after focus has returned. Nothing inside a closing part needs to animate; important, as an
-   important declaration in an earlier layer outranks the utilities that set those transitions. */
+/* Where a control is full size: at narrow widths, or with a coarse pointer at any width. */
+@custom-variant touch {
+  @media (width <= 640px) {
+    @slot;
+  }
+  @media (pointer: coarse) {
+    @slot;
+  }
+}
+
+/* UI SDK keeps a closing part on the page until every transition and animation inside it has
+   ended. A press on a dialog's Close starts its button's colour transition, which would keep a
+   one-time key in the page after focus has returned. Nothing inside a closing part needs to move;
+   important, as an important declaration in an earlier layer outranks the utilities that set them. */
 @layer dashboard {
   [data-ending-style] * {
     transition: none !important;
+    animation: none !important;
   }
 }

@@ -1,5 +1,3 @@
-import { Checkbox } from "~/components/ui/checkbox";
-import { buttonVariants, Button } from "~/components/ui/button";
 import type { JSX } from "@solidjs/web";
 import type { QueryKey } from "@tanstack/solid-query";
 import { Link } from "@tanstack/solid-router";
@@ -13,6 +11,8 @@ import {
   useContext,
 } from "solid-js";
 import * as z from "zod/mini";
+
+import { buttonVariants, Button } from "~/components/ui/button";
 
 import { focusIfLost, focusAfterLinkDrops } from "../form.ts";
 import { formatCount } from "../format.ts";
@@ -49,8 +49,8 @@ export function StatusFilters<T extends string>(props: {
       <For each={props.statuses}>
         {(status) => (
           <label class="check">
-            <Checkbox
-              
+            <input
+              type="checkbox"
               name="status"
               value={status}
               defaultChecked={props.selected?.includes(status) ?? false}
@@ -152,7 +152,10 @@ export function ListFilters<T extends Record<string, unknown>>(props: {
     <div class="filters">
       <button
         type="button"
-        class={buttonVariants({ variant: "outline", class: "filter-toggle min-[761px]:hidden" })}
+        class={buttonVariants({
+          variant: "outline",
+          class: "filter-toggle [@media(width>760px)]:hidden",
+        })}
         aria-expanded={open() ? "true" : "false"}
         aria-controls={id()}
         onClick={toggle}

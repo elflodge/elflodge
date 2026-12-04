@@ -1,4 +1,3 @@
-import { buttonVariants, Button } from "~/components/ui/button";
 import { useMutation, useQueryClient } from "@tanstack/solid-query";
 import { createFocusRecovery } from "@ui-sdk/core";
 import { AlertDialogTrigger, createAlertDialogController } from "@ui-sdk/solid/alert-dialog";
@@ -6,6 +5,9 @@ import { DialogTrigger, createDialogController } from "@ui-sdk/solid/dialog";
 import { FieldControl } from "@ui-sdk/solid/field";
 import { FINAL_JOB_STATUSES, type Job } from "contract";
 import { Show, createSignal, flush, onCleanup, onFlush } from "solid-js";
+
+import { buttonVariants, Button } from "~/components/ui/button";
+import { inputClass } from "~/components/ui/input";
 
 import { hubWriteFailureMessage } from "../api-client.ts";
 import { fieldText, focusIfLost, formRefusal } from "../form.ts";
@@ -257,7 +259,8 @@ export function JobControls(props: {
         {/* Disabled, each control keeps the focus while another runs, as the one running does, and
             stays while its own request runs, whatever a read says meanwhile. */}
         <Show when={(active() && waiting() !== "cancel") || controls.pause.isPending}>
-          <Button variant="outline"
+          <Button
+            variant="outline"
             disabled={pending() || waiting() === "pause"}
             focusableWhenDisabled
             aria-describedby={waiting() === "pause" ? "job-status" : undefined}
@@ -271,7 +274,8 @@ export function JobControls(props: {
           <Show
             when={resumeNeedsBudget()}
             fallback={
-              <Button variant="outline"
+              <Button
+                variant="outline"
                 ref={keepResumeFocus()}
                 disabled={pending()}
                 focusableWhenDisabled
@@ -283,7 +287,8 @@ export function JobControls(props: {
               </Button>
             }
           >
-            <DialogTrigger class={buttonVariants({ variant: "outline" })}
+            <DialogTrigger
+              class={buttonVariants({ variant: "outline" })}
               ref={keepResumeFocus()}
               controller={budget}
               disabled={pending()}
@@ -366,6 +371,7 @@ export function JobControls(props: {
             error={fields.refused("modelBudgetUsd")}
           >
             <FieldControl
+              class={inputClass}
               name="modelBudgetUsd"
               type="number"
               required

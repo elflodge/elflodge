@@ -10,8 +10,7 @@ html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   scrollbar-color: var(--c-ink-3) var(--c-ground-2);
-  accent-color: var(--brand-shape);
-  caret-color: var(--brand-lamp);
+  accent-color: var(--primary);
 }
 body {
   margin: 0;
@@ -116,9 +115,8 @@ pre code {
   font-size: 1em;
 }
 
-/* ---- Lists ---- */
-ul,
-ol {
+/* ---- Lists: a Solid UI part, such as a breadcrumb, sets its own ---- */
+:is(ul, ol):not([data-slot]) {
   margin: 0;
   padding-left: 1.2em;
 }
@@ -199,64 +197,13 @@ dd {
   }
 }
 
-/* ---- Controls: 32px with a fine pointer, 44px at narrow widths or with a coarse pointer ---- */
-input,
-select,
-textarea {
-  font: inherit;
-  color: var(--c-ink);
-  background: var(--c-paper);
-  border: var(--rule) solid var(--c-field-edge);
-  border-radius: var(--radius);
-  outline: 2px solid transparent;
-  outline-offset: -3px;
-  min-width: 0;
-}
-input:not([type="checkbox"], [type="radio"], [type="file"]),
-select {
-  min-height: var(--control);
-  padding: 0 var(--space-2);
-}
-textarea {
-  padding: var(--space-2);
-  resize: vertical;
-  min-height: 6rem;
-  line-height: var(--leading);
-  width: 100%;
-}
-input[readonly],
-textarea[readonly] {
-  background: transparent;
-  border-color: var(--c-rule);
-}
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible {
-  outline-color: var(--c-focus);
-  outline-offset: -2px;
-}
-input::placeholder,
-textarea::placeholder {
-  color: var(--c-ink-2);
-  opacity: 1;
-}
+/* ---- Controls: Solid UI's classes draw buttons, text fields and selects (components/ui). A native
+   checkbox or radio takes the theme's primary colour from accent-color above. ---- */
 input[type="checkbox"],
 input[type="radio"] {
   width: 1rem;
   height: 1rem;
   margin: 0;
-}
-input:disabled,
-select:disabled,
-textarea:disabled {
-  background: var(--c-ground-2);
-  color: var(--c-ink-2);
-  border-color: var(--c-rule);
-  cursor: not-allowed;
-}
-:is(input, select, textarea)[aria-invalid="true"] {
-  border-color: var(--c-failed);
-  background: var(--c-failed-wash);
 }
 label {
   cursor: default;
@@ -285,16 +232,9 @@ summary::marker {
 }
 
 @media (max-width: 640px), (pointer: coarse) {
-  button,
-  a.group\/button,
-  input:not([type="checkbox"], [type="radio"], [type="file"]),
-  select {
-    min-height: var(--control-touch);
-  }
   summary {
     padding-block: calc((var(--control-touch) - 1lh) / 2);
   }
-
 }
 
 @media (prefers-reduced-motion: reduce) {

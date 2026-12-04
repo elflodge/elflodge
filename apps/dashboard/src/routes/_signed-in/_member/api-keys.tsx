@@ -1,7 +1,3 @@
-import { Input } from "~/components/ui/input";
-import { NativeSelect } from "~/components/ui/native-select";
-import { Empty } from "~/components/ui/empty";
-import { buttonVariants } from "~/components/ui/button";
 import { parseFormData } from "@orpc/openapi/helpers";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query";
 import { createFileRoute } from "@tanstack/solid-router";
@@ -25,6 +21,11 @@ import {
   latest,
   onFlush,
 } from "solid-js";
+
+import { buttonVariants } from "~/components/ui/button";
+import { Empty } from "~/components/ui/empty";
+import { Input } from "~/components/ui/input";
+import { NativeSelect } from "~/components/ui/native-select";
 
 import { api, hubFailureDetail, readFromHub, secretAnswerFailure } from "../../../api-client.ts";
 import { ConfirmDialog } from "../../../components/ConfirmDialog.tsx";
@@ -224,7 +225,7 @@ function KeyList() {
       <Show
         when={list().length}
         fallback={
-          <Empty >
+          <Empty>
             <h2>No API keys yet</h2>
             <p>
               A program, a script or a Runner calls the hub with a key. Create one with Create key.

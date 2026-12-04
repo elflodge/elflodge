@@ -1,6 +1,3 @@
-import { Progress } from "~/components/ui/progress";
-import { Input } from "~/components/ui/input";
-import { buttonVariants, Button } from "~/components/ui/button";
 import { isSchemaIssue } from "@orpc/contract";
 import { useMutation, useQueryClient } from "@tanstack/solid-query";
 import { Link, createFileRoute, useRouter } from "@tanstack/solid-router";
@@ -21,6 +18,10 @@ import {
   onCleanup,
   onSettled,
 } from "solid-js";
+
+import { buttonVariants, Button } from "~/components/ui/button";
+import { Input, inputClass } from "~/components/ui/input";
+import { Progress } from "~/components/ui/progress";
 
 import { hubFailureMessage } from "../../../api-client.ts";
 import {
@@ -568,6 +569,7 @@ function SubmitBatch() {
             error={refused(breakerFields.canary)}
           >
             <FieldControl
+              class={inputClass}
               name={breakerFields.canary}
               type="number"
               min="0"
@@ -585,6 +587,7 @@ function SubmitBatch() {
             error={refused(breakerFields.maxFailurePercent)}
           >
             <FieldControl
+              class={inputClass}
               name={breakerFields.maxFailurePercent}
               type="number"
               min="0"
@@ -710,7 +713,11 @@ function SubmitBatch() {
             Submit Batch
           </Button>
           <Show when={progress()?.step === "reading" || progress()?.step === "uploading"}>
-            <button class={buttonVariants({ variant: "outline" })} type="button" onClick={stopPreparing}>
+            <button
+              class={buttonVariants({ variant: "outline" })}
+              type="button"
+              onClick={stopPreparing}
+            >
               Stop
             </button>
           </Show>
@@ -894,7 +901,12 @@ function Sending(props: { progress: SendProgress | undefined }) {
       <Show when={uploading()} keyed>
         {(upload) => (
           <>
-            <Progress class="max-w-40" value={upload.uploadedBytes} max={upload.bytes} aria-label={words()} />
+            <Progress
+              class="max-w-40"
+              value={upload.uploadedBytes}
+              max={upload.bytes}
+              aria-label={words()}
+            />
             <p class="note">
               {[
                 `Uploaded ${formatCount(upload.uploaded)} of ${formatCount(upload.files)} ${plural(upload.files, "file", "files")}, ${formatBytes(upload.uploadedBytes)} of ${formatBytes(upload.bytes)}.`,

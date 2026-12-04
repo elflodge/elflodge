@@ -1,8 +1,9 @@
-import { Skeleton } from "~/components/ui/skeleton";
 import { useQuery } from "@tanstack/solid-query";
 import { Link, createFileRoute, notFound, useRouteContext } from "@tanstack/solid-router";
 import { batchRefSchema, jobStatusSchema, problemOf, type Batch } from "contract";
 import { For, Show, createMemo, deep, latest } from "solid-js";
+
+import { Skeleton } from "~/components/ui/skeleton";
 
 import { HubReadError, hubFailureDetail } from "../../../api-client.ts";
 import { totalJobs } from "../../../batch.ts";

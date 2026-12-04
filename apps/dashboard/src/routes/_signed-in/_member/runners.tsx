@@ -1,5 +1,3 @@
-import { buttonVariants } from "~/components/ui/button";
-import { Empty } from "~/components/ui/empty";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query";
 import { createFileRoute } from "@tanstack/solid-router";
 import {
@@ -9,6 +7,9 @@ import {
 } from "@ui-sdk/solid/alert-dialog";
 import { type Runner, type RunnerCapabilities, problemOf } from "contract";
 import { For, Show, createMemo, createSignal, deep, flush, latest } from "solid-js";
+
+import { buttonVariants } from "~/components/ui/button";
+import { Empty } from "~/components/ui/empty";
 
 import { api, hubFailureDetail, readFromHub } from "../../../api-client.ts";
 import { AddRunner } from "../../../components/AddRunner.tsx";
@@ -153,7 +154,7 @@ function Runners() {
         <Show
           when={list().length}
           fallback={
-            <Empty >
+            <Empty>
               <h2>No Runners yet</h2>
               <p>
                 A Runner runs jobs. Add one with the command Add Runner gives, and it is listed here

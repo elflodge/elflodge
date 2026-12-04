@@ -1,4 +1,3 @@
-import { Skeleton } from "~/components/ui/skeleton";
 import { skipToken, useQuery } from "@tanstack/solid-query";
 import { Link, createFileRoute, notFound, useRouteContext } from "@tanstack/solid-router";
 import { jobRefSchema, problemOf, type Job } from "contract";
@@ -13,6 +12,8 @@ import {
   mapArray,
   onSettled,
 } from "solid-js";
+
+import { Skeleton } from "~/components/ui/skeleton";
 
 import { HubReadError, hubFailureDetail } from "../../../api-client.ts";
 import { FailedReadNotice, ReadErrorPage } from "../../../components/FailedReadNotice.tsx";

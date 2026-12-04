@@ -1,5 +1,3 @@
-import { Input } from "~/components/ui/input";
-import { buttonVariants } from "~/components/ui/button";
 import {
   Link,
   Outlet,
@@ -10,6 +8,9 @@ import {
 import { batchStatusSchema, LABEL_KEY_PATTERN, MAX_LABEL_NAME_LENGTH } from "contract";
 import { createSignal } from "solid-js";
 import * as z from "zod/mini";
+
+import { buttonVariants } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
 
 import { BATCH_STATUS_WORDS } from "../../../batch.ts";
 import { Field } from "../../../components/Field.tsx";
