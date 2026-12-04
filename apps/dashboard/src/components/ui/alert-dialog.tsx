@@ -43,15 +43,15 @@ const AlertDialogContent = <T,>(props: AlertDialogContentProps<T>) => {
   );
 };
 // On a phone the buttons stack in reading order, rather than Solid UI's reversed column, so what is
-// above comes first to Tab too, the keeping or cancelling button first. A button that names a record
-// wraps inside the dialog.
+// above comes first to Tab too, the keeping or cancelling button first. Only the last button, which
+// may name a record, shrinks and wraps anywhere inside the dialog; the others keep their words whole.
 type AlertDialogFooterProps = ComponentProps<"div">;
 const AlertDialogFooter = (props: AlertDialogFooterProps) => (
   <div
     data-slot="alert-dialog-footer"
     {...props}
     class={cn(
-      "-mx-4 -mb-4 rounded-b-xl border-t bg-muted/50 p-4 flex flex-col gap-2 sm:flex-row sm:justify-end *:h-auto *:min-w-0 *:shrink *:py-1.5 *:whitespace-normal *:wrap-anywhere",
+      "-mx-4 -mb-4 rounded-b-xl border-t bg-muted/50 p-4 flex flex-col gap-2 sm:flex-row sm:justify-end *:h-auto *:min-h-8 *:py-1 *:whitespace-normal *:last:min-w-0 *:last:shrink *:last:wrap-anywhere",
       props.class,
     )}
   />
