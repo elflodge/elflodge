@@ -1,15 +1,6 @@
 import type { ToolCalls } from "contract";
 import { For, Show } from "solid-js";
 
-import {
-  Table,
-  TableHeader,
-  TableHead,
-  TableRow,
-  TableBody,
-  TableCell,
-} from "~/components/ui/table";
-
 import { formatCount } from "../format.ts";
 
 /**
@@ -25,29 +16,29 @@ export function ToolCallsLedger(props: { calls: ToolCalls | undefined }) {
     <Show when={names().length > 0}>
       <details>
         <summary>Show tool calls</summary>
-        <Table class="ledger">
+        <table class="ledger">
           <caption class="vh">Tool calls by tool</caption>
-          <TableHeader>
-            <TableRow>
-              <TableHead scope="col">Tool</TableHead>
-              <TableHead scope="col" class="num">
+          <thead>
+            <tr>
+              <th scope="col">Tool</th>
+              <th scope="col" class="num">
                 Calls
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
             <For each={names()}>
               {(name) => (
-                <TableRow>
+                <tr>
                   <th scope="row">
                     <code>{name}</code>
                   </th>
-                  <TableCell class="num">{formatCount(props.calls?.[name] ?? 0)}</TableCell>
-                </TableRow>
+                  <td class="num">{formatCount(props.calls?.[name] ?? 0)}</td>
+                </tr>
               )}
             </For>
-          </TableBody>
-        </Table>
+          </tbody>
+        </table>
         <p class="note">These are calls: one web search call can run several searches.</p>
       </details>
     </Show>

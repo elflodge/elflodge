@@ -102,15 +102,22 @@
   --submitter: 10.5rem; /* the submitter’s name and kind */
 }
 
-/* Solid UI's field edges and focus ring are fainter than 3:1 against the ground. A field's edge is
+/* Where Solid UI's neutral theme falls short of the contrast the dashboard keeps. A field's edge is
    all that shows where it is, and the ring all that shows where focus is, so both reach 3:1 in each
-   theme: the edge against the ground and a dialog's, the ring at the half strength Solid UI draws it. */
+   theme: the edge against the ground and a dialog's, the ring at the half strength Solid UI draws it.
+   In light, muted text reaches 4.5:1 on the muted ground too, and a destructive button's words on
+   its own tint. */
 :root {
   --input: oklch(0.64 0 0);
   --ring: oklch(0.205 0 0);
+  --muted-foreground: oklch(0.54 0 0);
+  --destructive: oklch(0.53 0.245 27.325);
+  /* Solid UI's own dark values for the two that only light changes, as this block follows its theme. */
   @variant dark {
     --input: oklch(1 0 0 / 35%);
     --ring: oklch(0.87 0 0);
+    --muted-foreground: oklch(0.708 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
   }
 }
 

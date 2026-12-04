@@ -115,10 +115,12 @@ pre code {
   font-size: 1em;
 }
 
-/* ---- Lists: a Solid UI part, such as a breadcrumb, sets its own ---- */
-:is(ul, ol):not([data-slot]) {
+/* ---- Lists: markers and an indent, which Tailwind's reset removes. A Solid UI part, such as a
+   breadcrumb, sets its own; a named part's class overrides these, as they weigh nothing. ---- */
+:where(ul:not([data-slot]), ol:not([data-slot])) {
   margin: 0;
   padding-left: 1.2em;
+  list-style: revert;
 }
 
 /* ---- A table is ruled: a hairline per row, heads small and quiet, a double rule above a total. ---- */

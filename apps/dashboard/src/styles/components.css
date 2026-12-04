@@ -2000,7 +2000,8 @@ p mark.placeholder {
   border-inline-start: var(--rule) solid var(--c-field-edge);
 }
 .seg label:has(:checked) {
-  background: var(--muted);
+  background: var(--primary);
+  color: var(--primary-foreground);
   font-weight: var(--weight-strong);
 }
 .seg label:has(:focus-visible) {
