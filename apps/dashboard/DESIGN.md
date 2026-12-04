@@ -575,7 +575,7 @@ The disclosure starts at 760px to leave room for the six Jobs status checks on o
   Filters (2 applied)
 </button>
 <form id="jobs-filters" class="filters-form" aria-label="Filter the jobs">
-  <!-- Filter rows -->
+  {/* Filter rows */}
 </form>
 ```
 
