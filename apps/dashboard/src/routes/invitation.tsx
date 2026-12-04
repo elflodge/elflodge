@@ -395,7 +395,7 @@ function AcceptInvitation(props: {
             <Button
               type="submit"
               variant="default"
-              class="h-auto max-w-full py-1.5 whitespace-normal wrap-anywhere"
+              class="h-auto min-h-8 max-w-full py-1 whitespace-normal wrap-anywhere"
               disabled={pending()}
               focusableWhenDisabled
             >

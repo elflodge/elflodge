@@ -32,7 +32,7 @@
   border-bottom: var(--rule) solid var(--border);
   background: var(--c-ground);
 }
-/* The bar is a known place: its links are not underlined. The account menu's are: it is in the bar's element, not in the bar. */
+/* The bar is a known place: its links are not underlined. The menus' links are drawn as ghost buttons. */
 .topbar > a {
   text-decoration: none;
 }

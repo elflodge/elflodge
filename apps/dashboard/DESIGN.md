@@ -60,7 +60,7 @@ With no class at all:
 - **Links** are underlined at rest in a quieter tint of their colour, and at full strength under the pointer or the keyboard. Focus shows in two ways: a link, a `summary` or anything else the dashboard draws takes a 2px outline in the ink, and a Solid UI control takes its ring.
 - **Tables** are ruled: a hairline under each row, a one-line row 30px tall, small quiet column heads, a double rule above a `tfoot`.
 - **`dl`** is ruled facts, name and value on one line; below 480px the value goes under its name.
-- **Controls** are Solid UI's (Buttons, Fields). A native checkbox or radio is 16px and takes the theme's primary colour.
+- **Controls** are Solid UI's (Buttons, Fields). A native checkbox is 16px and takes the theme's primary colour; a choice of roles uses Solid UI's `RadioGroupItem`, whose dot stays visible in forced colours.
 - **`details`** has its `summary` in the link colour.
 - Lists keep their markers and indent, which Tailwind's reset removes; a named part or a Solid UI part sets its own.
 
@@ -600,7 +600,7 @@ content. Plain-text identifiers, addresses and the names of inviters and key cre
 An invitation's Copy link says its result through UI SDK's announcer rather than a live region in
 the row, which would keep the row out of what an open confirmation makes inert.
 
-A dialog offering roles labels UI SDK’s `RadioGroup` with a `Field`. The group stays read-only while the Hub answers so the selection still shows what was sent. Each `.role-choice` field names the radio by its role and describes its permissions on the next line.
+A dialog offering roles labels UI SDK’s `RadioGroup` with a `Field`, each radio Solid UI's `RadioGroupItem`. The group stays read-only while the Hub answers so the selection still shows what was sent. Each `.role-choice` field names the radio by its role and describes its permissions on the next line.
 
 ### Batches list
 
