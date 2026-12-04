@@ -236,14 +236,15 @@ test("a key listed while another's revocation is pending cannot take over its di
   await expect.element(dialog.getByText("Working…")).toBeVisible();
 
   // Two reads while it is pending, as on returning to the tab: first no keys, then a key created
-  // meanwhile. Its Revoke can be pressed only because its row rendered after the dialog opened,
-  // beside the notice, and so is not inert as what the dialog found on opening is.
+  // meanwhile. The backdrop blocks pointer presses. A new trigger beside the live region
+  // may still receive keyboard focus while the original confirmation is pending.
   hub.apiKeys.list.answers([]);
   readAgain();
   await expect.element(page.getByRole("heading", { name: "No API keys yet" })).toBeVisible();
   hub.apiKeys.list.answers([arriving]);
   readAgain();
-  await page.getByRole("button", { name: /^Revoke arriving key / }).click();
+  await focus(page.getByRole("button", { name: /^Revoke arriving key / }));
+  await userEvent.keyboard("{Enter}");
   await expect.element(dialog.getByRole("heading")).toHaveTextContent(heading);
   await expect.element(dialog.getByText("Working…")).toBeVisible();
 

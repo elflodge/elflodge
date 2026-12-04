@@ -2,13 +2,18 @@ import type { JSX } from "@solidjs/web";
 import {
   AlertDialog,
   AlertDialogClose,
-  AlertDialogContent,
   AlertDialogDescription,
-  AlertDialogTitle,
   type AlertDialogController,
 } from "@ui-sdk/solid/alert-dialog";
-import { Button } from "@ui-sdk/solid/button";
 import { Show, createMemo } from "solid-js";
+
+import {
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogTitle,
+  AlertDialogFooter,
+} from "~/components/ui/alert-dialog";
+import { Button } from "~/components/ui/button";
 
 import { hubWriteFailureMessage, isWriteRefusal } from "../api-client.ts";
 import { untilFlushed } from "../query.ts";
@@ -75,7 +80,7 @@ export function ConfirmDialog<T>(props: {
           <Show when={state.payload} keyed>
             {(record) => (
               <>
-                <AlertDialogTitle class="dialog-h">{props.heading(record)}</AlertDialogTitle>
+                <AlertDialogTitle class="wrap-anywhere">{props.heading(record)}</AlertDialogTitle>
                 <AlertDialogClose
                   value="confirm"
                   action={async () => {
@@ -119,19 +124,19 @@ export function ConfirmDialog<T>(props: {
                             {(message) => <Notice role="alert">{message}</Notice>}
                           </Show>
                         </div>
-                        <div class="dialog-f">
-                          <AlertDialogClose>{props.keep ?? "Keep it"}</AlertDialogClose>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>{props.keep ?? "Keep it"}</AlertDialogCancel>
                           {/* Disabled, the confirming button keeps the focus a read withdrawing the
                             action finds on it, and refuses presses. */}
                           <Button
                             {...button}
-                            class="danger is-fill"
+                            variant="destructive"
                             disabled={!!props.withdrawn?.(record)}
                             focusableWhenDisabled
                           >
                             {props.confirm(record)}
                           </Button>
-                        </div>
+                        </AlertDialogFooter>
                       </>
                     );
                   }}

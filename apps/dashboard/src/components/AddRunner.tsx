@@ -1,12 +1,6 @@
 import { useQueryClient } from "@tanstack/solid-query";
-import { Button } from "@ui-sdk/solid/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogTitle,
-  DialogTrigger,
-} from "@ui-sdk/solid/dialog";
+import { Button as SdkButton } from "@ui-sdk/solid/button";
+import { Dialog, DialogClose, DialogTrigger } from "@ui-sdk/solid/dialog";
 import type { Runner } from "contract";
 import {
   For,
@@ -17,6 +11,9 @@ import {
   createUniqueId,
   untrack,
 } from "solid-js";
+
+import { buttonVariants, Button } from "~/components/ui/button";
+import { DialogContent, DialogTitle, DialogFooter } from "~/components/ui/dialog";
 
 import { version } from "../../package.json";
 import { api, hubWriteFailureMessage, secretAnswerFailure } from "../api-client.ts";
@@ -103,8 +100,8 @@ export function AddRunner(props: AddRunnerProps) {
   const [pending, setPending] = createSignal(false);
   return (
     <Dialog dismissible={!pending()} closeOnOutsidePress={false} container={document.body}>
-      <DialogTrigger class="primary">Add Runner</DialogTrigger>
-      <DialogContent class="is-wide" initialFocus="content">
+      <DialogTrigger class={buttonVariants({ variant: "default" })}>Add Runner</DialogTrigger>
+      <DialogContent class="sm:max-w-2xl" initialFocus="content">
         {() => <Instructions {...props} pending={pending()} onPendingChange={setPending} />}
       </DialogContent>
     </Dialog>
@@ -157,13 +154,14 @@ function Instructions(
 
   return (
     <>
-      <DialogTitle class="dialog-h">Add Runner</DialogTitle>
+      <DialogTitle class="wrap-anywhere">Add Runner</DialogTitle>
       <div class="dialog-b">
         <p>Run this on the machine that will run jobs. It needs Docker.</p>
         <Show
           when={key()}
           fallback={
             <Button
+              variant="outline"
               onClick={createKey}
               pendingAnnouncement="Working…"
               disabled={!props.managesKeys}
@@ -192,7 +190,9 @@ function Instructions(
                       its request is pending and while its refusal shows, so focus stays with the
                       request and its answer. A reader who lost permission cannot press it again. */}
                   <Show when={props.managesKeys || state.pending || !!state.error}>
-                    <button {...button}>Create a registration key</button>
+                    <button class={buttonVariants({ variant: "outline" })} {...button}>
+                      Create a registration key
+                    </button>
                   </Show>
                   <Show when={state.pending}>
                     <p class="note">Working…</p>
@@ -251,7 +251,7 @@ function Instructions(
             place of <mark class="placeholder">{HUB_PLACEHOLDER}</mark>, put the address the
             Runner's machine reaches it at;{" "}
           </Show>
-          <Button
+          <SdkButton
             disabled={props.pending}
             render={(link) => (
               <a
@@ -261,12 +261,12 @@ function Instructions(
             )}
           >
             Runners on other machines
-          </Button>{" "}
+          </SdkButton>{" "}
           says how to open the hub to one.
         </p>
         <p>
           Its jobs run on OpenRouter's free models. To use another model, follow{" "}
-          <Button
+          <SdkButton
             disabled={props.pending}
             render={(link) => (
               <a
@@ -276,7 +276,7 @@ function Instructions(
             )}
           >
             the Runner's README
-          </Button>
+          </SdkButton>
           .
         </p>
         <div role="status" aria-atomic="true" class={props.readFailed ? "vh" : "waiting-line"}>
@@ -310,15 +310,15 @@ function Instructions(
           </Show>
         </div>
       </div>
-      <div class="dialog-f">
+      <DialogFooter>
         <DialogClose
           render={(close) => (
-            <Button {...close} disabled={props.pending} focusableWhenDisabled>
+            <Button variant="outline" {...close} disabled={props.pending} focusableWhenDisabled>
               Close
             </Button>
           )}
         />
-      </div>
+      </DialogFooter>
     </>
   );
 }

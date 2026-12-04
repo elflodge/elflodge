@@ -1,9 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { focusManager, useQuery, useQueryClient } from "@tanstack/solid-query";
 import { Link, createFileRoute, useLocation, useNavigate, useRouter } from "@tanstack/solid-router";
-import { Button } from "@ui-sdk/solid/button";
 import { FieldControl } from "@ui-sdk/solid/field";
-import { Input } from "@ui-sdk/solid/input";
 import { INVITATION_HEADER, PASSWORD_LENGTH, problemOf } from "contract";
 import {
   Match,
@@ -16,6 +14,9 @@ import {
   latest,
   onSettled,
 } from "solid-js";
+
+import { Button } from "~/components/ui/button";
+import { Input, inputClass } from "~/components/ui/input";
 
 import {
   api,
@@ -149,7 +150,7 @@ function ReadInvitation(props: { invitationId: string }) {
             The invitation could not be read{failureDetailSuffix(hubFailureDetail(preview.error))}
           </Notice>
           <p>
-            <Button class="primary" onClick={() => preview.refetch()}>
+            <Button variant="default" onClick={() => preview.refetch()}>
               Try again
             </Button>
           </p>
@@ -337,7 +338,7 @@ function AcceptInvitation(props: {
             <Show when={error()} keyed>
               {(message) => <Notice role="alert">{message}</Notice>}
             </Show>
-            <Button type="submit" disabled={pending()} focusableWhenDisabled>
+            <Button variant="outline" type="submit" disabled={pending()} focusableWhenDisabled>
               Sign out to use it
             </Button>
           </form>
@@ -374,6 +375,7 @@ function AcceptInvitation(props: {
               </Field>
               <Field label="Password" error={passwordError()}>
                 <FieldControl
+                  class={inputClass}
                   name="password"
                   type="password"
                   autocomplete="new-password"
@@ -389,7 +391,14 @@ function AcceptInvitation(props: {
             <Show when={error()} keyed>
               {(message) => <Notice role="alert">{message}</Notice>}
             </Show>
-            <Button type="submit" class="primary" disabled={pending()} focusableWhenDisabled>
+            {/* It names the Organization, so it wraps rather than widen the page. */}
+            <Button
+              type="submit"
+              variant="default"
+              class="h-auto min-h-8 max-w-full py-1 whitespace-normal wrap-anywhere"
+              disabled={pending()}
+              focusableWhenDisabled
+            >
               {session() ? join() : "Create account and join"}
             </Button>
           </form>

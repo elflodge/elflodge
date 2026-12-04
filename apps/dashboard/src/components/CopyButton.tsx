@@ -2,6 +2,8 @@ import { announce, prepareAnnouncements } from "@ui-sdk/core";
 import { asError } from "contract";
 import { createSignal } from "solid-js";
 
+import { buttonVariants } from "~/components/ui/button";
+
 /**
  * A button that copies `text`, such as a command or a key shown beside it, then says it did. Where
  * the browser does not allow it, as on a page served over plain HTTP from another machine, it says
@@ -43,6 +45,7 @@ export function CopyButton(props: {
   return (
     <p class="copy">
       <button
+        class={buttonVariants({ variant: "outline" })}
         type="button"
         aria-label={props.accessibleLabel}
         aria-describedby={props.describedBy}

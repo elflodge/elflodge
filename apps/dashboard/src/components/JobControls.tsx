@@ -1,11 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/solid-query";
 import { createFocusRecovery } from "@ui-sdk/core";
 import { AlertDialogTrigger, createAlertDialogController } from "@ui-sdk/solid/alert-dialog";
-import { Button } from "@ui-sdk/solid/button";
 import { DialogTrigger, createDialogController } from "@ui-sdk/solid/dialog";
 import { FieldControl } from "@ui-sdk/solid/field";
 import { FINAL_JOB_STATUSES, type Job } from "contract";
 import { Show, createSignal, flush, onCleanup, onFlush } from "solid-js";
+
+import { buttonVariants, Button } from "~/components/ui/button";
+import { inputClass } from "~/components/ui/input";
 
 import { hubWriteFailureMessage } from "../api-client.ts";
 import { fieldText, focusIfLost, formRefusal } from "../form.ts";
@@ -258,6 +260,7 @@ export function JobControls(props: {
             stays while its own request runs, whatever a read says meanwhile. */}
         <Show when={(active() && waiting() !== "cancel") || controls.pause.isPending}>
           <Button
+            variant="outline"
             disabled={pending() || waiting() === "pause"}
             focusableWhenDisabled
             aria-describedby={waiting() === "pause" ? "job-status" : undefined}
@@ -272,6 +275,7 @@ export function JobControls(props: {
             when={resumeNeedsBudget()}
             fallback={
               <Button
+                variant="outline"
                 ref={keepResumeFocus()}
                 disabled={pending()}
                 focusableWhenDisabled
@@ -284,6 +288,7 @@ export function JobControls(props: {
             }
           >
             <DialogTrigger
+              class={buttonVariants({ variant: "outline" })}
               ref={keepResumeFocus()}
               controller={budget}
               disabled={pending()}
@@ -298,7 +303,7 @@ export function JobControls(props: {
           <AlertDialogTrigger
             controller={confirm}
             payload="cancel"
-            class="danger"
+            class={buttonVariants({ variant: "destructive" })}
             aria-label="Cancel the job"
             aria-describedby={waiting() === "cancel" ? "job-status" : "cancel-note"}
             disabled={pending() || waiting() === "cancel"}
@@ -311,7 +316,7 @@ export function JobControls(props: {
           <AlertDialogTrigger
             controller={confirm}
             payload="delete"
-            class="danger"
+            class={buttonVariants({ variant: "destructive" })}
             aria-label="Delete the job"
             aria-describedby="delete-note"
             disabled={pending()}
@@ -366,6 +371,7 @@ export function JobControls(props: {
             error={fields.refused("modelBudgetUsd")}
           >
             <FieldControl
+              class={inputClass}
               name="modelBudgetUsd"
               type="number"
               required

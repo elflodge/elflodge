@@ -2,9 +2,11 @@ import type { JSX } from "@solidjs/web";
 import { useMutation } from "@tanstack/solid-query";
 import type { DialogController } from "@ui-sdk/solid/dialog";
 import { Field as SDKField, FieldDescription, FieldLabel } from "@ui-sdk/solid/field";
-import { Input } from "@ui-sdk/solid/input";
-import { Radio, RadioGroup, RadioIndicator } from "@ui-sdk/solid/radio";
+import { RadioGroup } from "@ui-sdk/solid/radio";
 import { For, Show, createMemo, createSignal, createUniqueId, untrack } from "solid-js";
+
+import { Input } from "~/components/ui/input";
+import { RadioGroupItem } from "~/components/ui/radio-group";
 
 import { HUB_DEADLINE_MS } from "../api-client.ts";
 import { authClient, hasAuthCode, isAuthAccessError } from "../auth-client.ts";
@@ -64,9 +66,7 @@ function RoleChoices(props: {
         >
           {(role) => (
             <SDKField class="role-choice">
-              <Radio value={role}>
-                <RadioIndicator />
-              </Radio>
+              <RadioGroupItem value={role} />
               <div>
                 <FieldLabel>{ROLE_LABEL[role]}</FieldLabel>
                 <FieldDescription class="note">

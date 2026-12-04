@@ -1,9 +1,10 @@
 import { createFileRoute, redirect, useRouter } from "@tanstack/solid-router";
-import { Button } from "@ui-sdk/solid/button";
 import { FieldControl } from "@ui-sdk/solid/field";
-import { Input } from "@ui-sdk/solid/input";
 import { Show, createSignal } from "solid-js";
 import * as z from "zod/mini";
+
+import { Button } from "~/components/ui/button";
+import { Input, inputClass } from "~/components/ui/input";
 
 import { api, hubFailureMessage, readFromHub } from "../api-client.ts";
 import { authClient } from "../auth-client.ts";
@@ -78,12 +79,18 @@ function SignIn() {
           <Input name="email" type="email" autocomplete="username" required />
         </Field>
         <Field label="Password">
-          <FieldControl name="password" type="password" autocomplete="current-password" required />
+          <FieldControl
+            class={inputClass}
+            name="password"
+            type="password"
+            autocomplete="current-password"
+            required
+          />
         </Field>
         <Show when={error()} keyed>
           {(message) => <Notice role="alert">{message}</Notice>}
         </Show>
-        <Button type="submit" class="primary" disabled={pending()} focusableWhenDisabled>
+        <Button type="submit" variant="default" disabled={pending()} focusableWhenDisabled>
           Sign in
         </Button>
       </form>

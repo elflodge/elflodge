@@ -8,7 +8,6 @@ import {
 } from "@ui-sdk/solid/alert-dialog";
 import { DialogTrigger, createDialogController, type DialogController } from "@ui-sdk/solid/dialog";
 import { FieldControl } from "@ui-sdk/solid/field";
-import { Input } from "@ui-sdk/solid/input";
 import type { ApiKey } from "contract";
 import { GRANTABLE_KEY_PERMISSIONS, MAX_API_KEY_NAME_LENGTH, problemOf } from "contract";
 import {
@@ -22,6 +21,11 @@ import {
   latest,
   onFlush,
 } from "solid-js";
+
+import { buttonVariants } from "~/components/ui/button";
+import { Empty } from "~/components/ui/empty";
+import { Input } from "~/components/ui/input";
+import { NativeSelect } from "~/components/ui/native-select";
 
 import { api, hubFailureDetail, readFromHub, secretAnswerFailure } from "../../../api-client.ts";
 import { ConfirmDialog } from "../../../components/ConfirmDialog.tsx";
@@ -104,7 +108,7 @@ function ApiKeys() {
         <h1>API keys</h1>
         <Show when={context().managesKeys}>
           <div class="controls">
-            <DialogTrigger controller={createKey} class="primary">
+            <DialogTrigger controller={createKey} class={buttonVariants({ variant: "default" })}>
               Create key
             </DialogTrigger>
           </div>
@@ -221,12 +225,12 @@ function KeyList() {
       <Show
         when={list().length}
         fallback={
-          <div class="empty">
+          <Empty>
             <h2>No API keys yet</h2>
             <p>
               A program, a script or a Runner calls the hub with a key. Create one with Create key.
             </p>
-          </div>
+          </Empty>
         }
       >
         <KeyTable keys={list()} confirmRevoke={confirmRevoke} />
@@ -381,7 +385,7 @@ function CreateKey(props: { controller: DialogController }) {
             </For>
           </FieldGroup>
           <Field label="Expires" error={fields.refused("expiresIn")}>
-            <FieldControl render={(part) => <select {...part} />} name="expiresIn">
+            <FieldControl render={(part) => <NativeSelect {...part} />} name="expiresIn">
               <For each={EXPIRIES}>
                 {(expiry, index) => <option value={String(index())}>{expiry.label}</option>}
               </For>
@@ -459,7 +463,7 @@ function KeyTable(props: { keys: ApiKey[]; confirmRevoke: AlertDialogController<
                   <AlertDialogTrigger
                     controller={props.confirmRevoke}
                     payload={{ id: key().id, name: key().name, start: key().start }}
-                    class="danger"
+                    class={buttonVariants({ variant: "destructive" })}
                     aria-label={`Revoke ${keyLabel(key())}`}
                   >
                     Revoke

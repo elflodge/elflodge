@@ -10,8 +10,7 @@ html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   scrollbar-color: var(--c-ink-3) var(--c-ground-2);
-  accent-color: var(--brand-shape);
-  caret-color: var(--brand-lamp);
+  accent-color: var(--primary);
 }
 body {
   margin: 0;
@@ -116,11 +115,12 @@ pre code {
   font-size: 1em;
 }
 
-/* ---- Lists ---- */
-ul,
-ol {
+/* ---- Lists: markers and an indent, which Tailwind's reset removes. A Solid UI part, such as a
+   breadcrumb, sets its own; a named part's class overrides these, as they weigh nothing. ---- */
+:where(ul:not([data-slot]), ol:not([data-slot])) {
   margin: 0;
   padding-left: 1.2em;
+  list-style: revert;
 }
 
 /* ---- A table is ruled: a hairline per row, heads small and quiet, a double rule above a total. ---- */
@@ -199,98 +199,13 @@ dd {
   }
 }
 
-/* ---- Controls: 32px with a fine pointer, 44px at narrow widths or with a coarse pointer ---- */
-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-1);
-  min-height: var(--control);
-  padding: 0 var(--space-3);
-  font: inherit;
-  font-weight: var(--weight-medium);
-  color: var(--c-ink);
-  background: var(--c-paper);
-  border: var(--rule) solid var(--c-field-edge);
-  border-radius: var(--radius);
-  cursor: pointer;
-  white-space: nowrap;
-}
-@media (hover: hover) {
-  button:hover:not(:disabled, [aria-disabled="true"]) {
-    background: var(--c-ground-2);
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  button:active:not(:disabled, [aria-disabled="true"]) {
-    transform: translateY(1px);
-  }
-}
-button:disabled,
-button[aria-disabled="true"] {
-  background: var(--c-ground-2);
-  color: var(--c-ink-2);
-  border-color: var(--c-rule);
-  cursor: not-allowed;
-}
-
-input,
-select,
-textarea {
-  font: inherit;
-  color: var(--c-ink);
-  background: var(--c-paper);
-  border: var(--rule) solid var(--c-field-edge);
-  border-radius: var(--radius);
-  outline: 2px solid transparent;
-  outline-offset: -3px;
-  min-width: 0;
-}
-input:not([type="checkbox"], [type="radio"], [type="file"]),
-select {
-  min-height: var(--control);
-  padding: 0 var(--space-2);
-}
-textarea {
-  padding: var(--space-2);
-  resize: vertical;
-  min-height: 6rem;
-  line-height: var(--leading);
-  width: 100%;
-}
-input[readonly],
-textarea[readonly] {
-  background: transparent;
-  border-color: var(--c-rule);
-}
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible {
-  outline-color: var(--c-focus);
-  outline-offset: -2px;
-}
-input::placeholder,
-textarea::placeholder {
-  color: var(--c-ink-2);
-  opacity: 1;
-}
+/* ---- Controls: Solid UI's classes draw buttons, text fields and selects (components/ui). A native
+   checkbox or radio takes the theme's primary colour from accent-color above. ---- */
 input[type="checkbox"],
 input[type="radio"] {
   width: 1rem;
   height: 1rem;
   margin: 0;
-}
-input:disabled,
-select:disabled,
-textarea:disabled {
-  background: var(--c-ground-2);
-  color: var(--c-ink-2);
-  border-color: var(--c-rule);
-  cursor: not-allowed;
-}
-:is(input, select, textarea)[aria-invalid="true"] {
-  border-color: var(--c-failed);
-  background: var(--c-failed-wash);
 }
 label {
   cursor: default;
@@ -318,62 +233,9 @@ summary::marker {
   color: var(--c-ink-2);
 }
 
-progress {
-  width: 10rem;
-  height: 0.5rem;
-  accent-color: var(--brand-shape);
-  vertical-align: middle;
-}
-
-/* UI SDK opens its dialog content as a popover in the top layer. */
-[data-slot="alert-dialog-content"],
-[data-slot="dialog-content"] {
-  text-align: start;
-  white-space: normal;
-  font-size: var(--text-sm);
-  background: var(--c-paper);
-  color: var(--c-ink);
-  border: var(--rule) solid var(--c-field-edge);
-  border-radius: var(--radius);
-  padding: 0;
-  /* A plain form's width at least, as a dialog that holds one short field would be narrower. */
-  min-width: min(24rem, calc(100vw - 2 * var(--gutter)));
-  max-width: min(44rem, calc(100vw - 2 * var(--gutter)));
-  box-shadow: var(--shadow-dialog);
-  /* UI SDK resets its popover's size and position. Restore the browser's centred modal box
-     and leave room above and below it when the content needs to scroll. */
-  inset: 0;
-  margin: auto;
-  width: fit-content;
-  height: fit-content;
-  max-height: calc(100% - 6px - 2em);
-  overflow: auto;
-}
-[data-slot="alert-dialog-content"]::backdrop,
-[data-slot="dialog-content"]::backdrop {
-  background: var(--c-scrim);
-}
-/* UI SDK opens its popover content in the top layer, and resets the browser's drawing of it. */
-[data-slot="popover-content"] {
-  background: var(--c-paper);
-  color: var(--c-ink);
-  border: var(--rule) solid var(--c-field-edge);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-pop);
-  padding: var(--space-3);
-}
-
 @media (max-width: 640px), (pointer: coarse) {
-  button,
-  input:not([type="checkbox"], [type="radio"], [type="file"]),
-  select {
-    min-height: var(--control-touch);
-  }
   summary {
     padding-block: calc((var(--control-touch) - 1lh) / 2);
-  }
-  button {
-    padding: 0 var(--space-4);
   }
 }
 

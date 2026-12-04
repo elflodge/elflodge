@@ -1,8 +1,9 @@
-import { Button } from "@ui-sdk/solid/button";
 import { Field } from "@ui-sdk/solid/field";
-import { Input } from "@ui-sdk/solid/input";
 import { LABEL_KEY_PATTERN, MAX_LABELS, MAX_LABEL_NAME_LENGTH } from "contract";
 import { For, Show, createSignal, flush } from "solid-js";
+
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
 
 import { fieldText, focusNextRemove } from "../form.ts";
 import { FieldGroup, RefusalDescription } from "./Field.tsx";
@@ -137,6 +138,7 @@ export function LabelFields(props: {
                     </Field>
                     <td role="cell" class="is-act">
                       <Button
+                        variant="outline"
                         aria-label={`Remove Label ${index() + 1}`}
                         disabled={props.pending}
                         focusableWhenDisabled
@@ -154,6 +156,7 @@ export function LabelFields(props: {
       </Show>
       <div class="controls">
         <Button
+          variant="outline"
           ref={(element) => {
             addButton = element;
           }}

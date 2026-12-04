@@ -1,4 +1,5 @@
 import solid from "@solidjs/vite-plugin";
+import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/solid-start/plugin/vite";
 import { createFixture, type FileTree } from "fs-fixture";
 import type { BrowserContext } from "playwright";
@@ -27,6 +28,7 @@ const BROWSER_CONTEXT = {
 };
 
 export default defineConfig({
+  resolve: { tsconfigPaths: true },
   run: {
     tasks: {
       // A task, which Vite Task caches, where a `package.json` script would run every time.
@@ -47,7 +49,8 @@ export default defineConfig({
       },
       {
         extends: false,
-        plugins: [solid()],
+        resolve: { tsconfigPaths: true },
+        plugins: [tailwindcss(), solid()],
         // As for the app below: UI SDK's installation guide asks for it.
         optimizeDeps: { exclude: ["@ui-sdk/core"] },
         test: {
@@ -165,6 +168,7 @@ export default defineConfig({
     host: "127.0.0.1",
   },
   plugins: [
+    tailwindcss(),
     tanstackStart({
       // The hub serves a static shell (ADR 0043). Cloudflare's single-page-application handling
       // serves `index.html` for an unmatched navigation, so Start must write the shell at that path.

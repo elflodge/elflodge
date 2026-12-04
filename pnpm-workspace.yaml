@@ -44,7 +44,7 @@ catalog:
   "@earendil-works/pi-schema": ^1.6.1
   "@effect/platform-node-shared": ^4.1.5
   "@effect/vitest": 4.1.5
-  "@fontsource-variable/instrument-sans": ^5.3.0
+  "@fontsource-variable/geist": ^5.3.0
   "@fontsource-variable/jetbrains-mono": ^5.3.0
   "@hono/node-server": ^2.1.9
   "@noble/hashes": ^2.4.0
@@ -61,6 +61,7 @@ catalog:
   "@solidjs/web": ^2.0.3
   "@standard-schema/utils": ^0.3.0
   "@standard-server/core": ~0.16.0
+  "@tailwindcss/vite": ^4.3.5
   "@tanstack/solid-query": 6.0.0-rc.6
   "@tanstack/solid-router": 2.0.0-rc.12
   "@tanstack/solid-start": 2.0.0-rc.12
@@ -72,8 +73,8 @@ catalog:
   "@types/proper-lockfile": ^4.1.4
   "@types/statuses": ^2.0.6
   "@types/ws": ^8.18.2
-  "@ui-sdk/core": 0.1.0-beta.14
-  "@ui-sdk/solid": 0.1.0-beta.14
+  "@ui-sdk/core": 0.1.0-beta.24
+  "@ui-sdk/solid": 0.1.0-beta.24
   # At the Vitest version Vite+ bundles, which it takes as a peer.
   "@vitest/browser-playwright": 5.1.1
   atomically: ^2.1.1
@@ -83,6 +84,8 @@ catalog:
   canonicalize: ^5.1.0
   chunk-data: ^0.1.0
   cidr-tools: ^13.0.4
+  class-variance-authority: ^0.7.1
+  clsx: ^2.1.1
   content-type: ^3.1.1
   crossws: ^0.4.17
   effect: ^4.1.5
@@ -113,9 +116,12 @@ catalog:
   solid-js: ^2.0.3
   statuses: ^2.0.2
   sync-message-port: ^1.2.0
+  tailwind-merge: ^3.7.3
+  tailwindcss: ^4.3.5
   testcontainers: ^12.2.2
   tiny-merge-patch: ^1.0.0
   trpc-cli: ^0.17.1
+  tw-animate-css: ^1.4.0
   # Exactly the version Pi pins, so installs share Pi's copy; a range would resolve to a newer one
   # beside it. Follow Pi when it moves: Dependabot leaves it alone, and the adapter's tests fail
   # while the two differ.

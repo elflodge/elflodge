@@ -1,7 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import type { QueryKey } from "@tanstack/solid-query";
 import { Link } from "@tanstack/solid-router";
-import { Button } from "@ui-sdk/solid/button";
 import {
   For,
   Show,
@@ -12,6 +11,8 @@ import {
   useContext,
 } from "solid-js";
 import * as z from "zod/mini";
+
+import { buttonVariants, Button } from "~/components/ui/button";
 
 import { focusIfLost, focusAfterLinkDrops } from "../form.ts";
 import { formatCount } from "../format.ts";
@@ -149,9 +150,14 @@ export function ListFilters<T extends Record<string, unknown>>(props: {
 
   return (
     <div class="filters">
+      {/* Hidden where the filters show inline, at the 760px of their rules in components.css, which
+          cannot hide it themselves: Solid UI's classes sit in a later layer. */}
       <button
         type="button"
-        class="filter-toggle"
+        class={buttonVariants({
+          variant: "outline",
+          class: "filter-toggle [@media(width>760px)]:hidden",
+        })}
         aria-expanded={open() ? "true" : "false"}
         aria-controls={id()}
         onClick={toggle}
@@ -173,7 +179,7 @@ export function ListFilters<T extends Record<string, unknown>>(props: {
         <div class="filters-row">
           {props.children}
           <span class="filter-act">
-            <Button type="submit" disabled={pending()} focusableWhenDisabled>
+            <Button variant="outline" type="submit" disabled={pending()} focusableWhenDisabled>
               Apply
             </Button>
             <Show when={props.applied > 0}>

@@ -1,18 +1,20 @@
 import type { JSX } from "@solidjs/web";
 import { useBlocker, useRouter } from "@tanstack/solid-router";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogTitle,
-} from "@ui-sdk/solid/alert-dialog";
+import { AlertDialog, AlertDialogDescription } from "@ui-sdk/solid/alert-dialog";
 import { problemOf } from "contract";
 import { For, Show, createOptimistic, createSignal } from "solid-js";
 // Not crypto.randomUUID, which is undefined outside a secure context: the dashboard may be served
 // over plain HTTP on a private network (docs/deploy.md, "Runners on other machines",
 // "A private network").
 import { v4 as uuid } from "uuid";
+
+import {
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogTitle,
+  AlertDialogFooter,
+} from "~/components/ui/alert-dialog";
 
 import { plural } from "../format.ts";
 import { isLeavingDocument } from "../member-document.ts";
@@ -240,7 +242,7 @@ export function LeaveDialog(props: {
       }}
     >
       <AlertDialogContent>
-        <AlertDialogTitle class="dialog-h">
+        <AlertDialogTitle class="wrap-anywhere">
           {props.submission.mayHaveRecord() ? "Leave this page?" : "Leave without submitting?"}
         </AlertDialogTitle>
         {/* A create sent while the question is open changes what it says. */}
@@ -250,12 +252,12 @@ export function LeaveDialog(props: {
             : `The ${props.record} has not been submitted.`}
           {props.submission.holdsDraft() ? ` Leaving this page loses ${props.loses}.` : ""}
         </AlertDialogDescription>
-        <div class="dialog-f">
-          <AlertDialogClose>Stay</AlertDialogClose>
-          <AlertDialogClose value="leave" class="danger is-fill">
+        <AlertDialogFooter>
+          <AlertDialogCancel>Stay</AlertDialogCancel>
+          <AlertDialogAction value="leave" variant="destructive">
             Leave the page
-          </AlertDialogClose>
-        </div>
+          </AlertDialogAction>
+        </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
   );

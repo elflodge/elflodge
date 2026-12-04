@@ -7,10 +7,13 @@ import {
   useLocation,
 } from "@tanstack/solid-router";
 import { FieldControl } from "@ui-sdk/solid/field";
-import { Input } from "@ui-sdk/solid/input";
 import { BATCH_ID_PATTERN, jobIdSchema, jobStatusSchema, type Runner } from "contract";
 import { For, createMemo, createSignal, deep, latest } from "solid-js";
 import * as z from "zod/mini";
+
+import { buttonVariants } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { NativeSelect } from "~/components/ui/native-select";
 
 import { Field } from "../../../components/Field.tsx";
 import { STATUS_WORDS } from "../../../components/JobStatus.tsx";
@@ -82,7 +85,7 @@ function Jobs() {
         <div class="head">
           <h1>Jobs</h1>
           <div class="controls">
-            <Link class="button primary" to="/jobs/new">
+            <Link class={buttonVariants({ variant: "default" })} to="/jobs/new">
               Submit a job
             </Link>
           </div>
@@ -130,7 +133,7 @@ function Filters(props: { filters: z.infer<typeof jobsFiltersSchema>; runners: R
             selected={props.filters.status}
           />
           <Field class="filter-field" label="Status unknown">
-            <FieldControl render={(part) => <select {...part} />} name="statusUnknown">
+            <FieldControl render={(part) => <NativeSelect {...part} />} name="statusUnknown">
               <option value="" defaultSelected={props.filters.statusUnknown === undefined}>
                 Any
               </option>
@@ -155,7 +158,7 @@ function Filters(props: { filters: z.infer<typeof jobsFiltersSchema>; runners: R
       </Field>
       <Field class="filter-field" label="Runner">
         <FieldControl
-          render={(part) => <select {...part} />}
+          render={(part) => <NativeSelect {...part} />}
           name="runnerId"
           onChange={(event) => setDraftRunner(event.currentTarget.value)}
         >

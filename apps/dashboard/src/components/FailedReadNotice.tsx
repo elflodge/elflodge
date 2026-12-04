@@ -1,7 +1,8 @@
 import type { JSX } from "@solidjs/web";
 import { useRouter, type ErrorComponentProps } from "@tanstack/solid-router";
-import { Button } from "@ui-sdk/solid/button";
 import { Show } from "solid-js";
+
+import { Button } from "~/components/ui/button";
 
 import { failureDetailSuffix, HubReadError } from "../api-client.ts";
 import { focusIfLost } from "../form.ts";
@@ -67,7 +68,7 @@ export function ReadErrorPage(
       </p>
       <FailedReadNotice what={failure.what} detail={failure.detail} failedAt={failure.failedAt} />
       <p>
-        <Button class="primary" onClick={retry}>
+        <Button variant="default" onClick={retry}>
           Try again
         </Button>
       </p>

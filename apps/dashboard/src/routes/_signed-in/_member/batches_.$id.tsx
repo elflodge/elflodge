@@ -3,6 +3,8 @@ import { Link, createFileRoute, notFound, useRouteContext } from "@tanstack/soli
 import { batchRefSchema, jobStatusSchema, problemOf, type Batch } from "contract";
 import { For, Show, createMemo, deep, latest } from "solid-js";
 
+import { Skeleton } from "~/components/ui/skeleton";
+
 import { HubReadError, hubFailureDetail } from "../../../api-client.ts";
 import { totalJobs } from "../../../batch.ts";
 import { BatchControls } from "../../../components/BatchControls.tsx";
@@ -49,13 +51,13 @@ export const Route = createFileRoute("/_signed-in/_member/batches_/$id")({
       <div class="head">
         <h1 class="subject">
           <span class="kind">Batch</span>
-          <span class="sk is-title" />
+          <Skeleton class="my-1 h-5 w-48" />
         </h1>
       </div>
       <div aria-busy="true">
-        <span class="sk" />
-        <span class="sk is-part" />
-        <span class="sk is-short" />
+        <Skeleton class="h-3" />
+        <Skeleton class="h-3 w-[70%]" />
+        <Skeleton class="h-3 w-24" />
       </div>
       <p class="vh" role="status">
         Loading the Batch

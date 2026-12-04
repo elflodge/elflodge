@@ -2,6 +2,8 @@ import { size } from "effect/Iterable";
 import { linesIterator } from "effect/String";
 import { Show, createMemo, createSignal, createUniqueId, flush, onSettled } from "solid-js";
 
+import { buttonVariants } from "~/components/ui/button";
+
 import { formatCount } from "../format.ts";
 
 export function countLines(text: string) {
@@ -68,6 +70,7 @@ export function TextPreview(props: {
       <Show when={limitExceeded()} keyed>
         {(limit) => (
           <button
+            class={buttonVariants({ variant: "outline" })}
             type="button"
             aria-controls={id}
             aria-expanded={expanded() ? "true" : "false"}
