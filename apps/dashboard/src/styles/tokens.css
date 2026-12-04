@@ -21,7 +21,6 @@
   --c-ink-3: var(--muted-foreground);
   --c-link: var(--foreground);
   --c-underline: color-mix(in oklab, currentColor 45%, transparent);
-  --c-on-shape: var(--background);
   --c-rule: var(--border);
   --c-rule-strong: var(--muted-foreground);
   --c-field-edge: var(--muted-foreground);
@@ -29,9 +28,6 @@
   --c-selection: var(--secondary);
   --c-lamp-ink: light-dark(#844124, #ffa470);
   --c-lamp-wash: color-mix(in oklab, var(--background), var(--brand-lamp) 12%);
-  --c-failed-wash: color-mix(in oklab, var(--background), var(--destructive) 10%);
-  --c-scrim: rgb(0 0 0 / 50%);
-  --shadow-dialog: 0 12px 40px rgb(0 0 0 / 20%);
 
   /* ---- Outcomes. Each has its own drawn mark as well; colour never carries it alone. ---- */
   --c-succeeded: var(--brand-shape); /* what was done */
@@ -41,7 +37,7 @@
   --c-unknown: light-dark(
     #76570a,
     #ebc76c
-  ); /* a status the hub cannot confirm, as mark and as words: at least 4.66:1 light, 5.70:1 dark */
+  ); /* a status the hub cannot confirm, as mark and as words: at least 6.14:1 light, 9.30:1 dark, on the page and the muted ground */
 
   /* ---- Type. Two faces: the sans for the interface and sentences, the mono for data. ---- */
   --font-sans: "Geist Variable", system-ui, sans-serif;

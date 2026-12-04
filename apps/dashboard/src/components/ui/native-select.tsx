@@ -1,26 +1,21 @@
 // Inline SVG icons from Lucide (https://lucide.dev), ISC License, Copyright (c) Lucide Icons and Contributors.
 import { type ComponentProps } from "@solidjs/web";
-import { merge, omit } from "solid-js";
+import { omit } from "solid-js";
 
 import { cn } from "~/lib/utils";
 
-type NativeSelectProps = Omit<ComponentProps<"select">, "size"> & {
-  size?: "sm" | "default";
-};
+type NativeSelectProps = ComponentProps<"select">;
 
-const NativeSelect = (rawProps: NativeSelectProps) => {
-  const local = merge({ size: "default" as const }, rawProps);
-  const others = omit(rawProps, "class", "size");
+const NativeSelect = (props: NativeSelectProps) => {
+  const others = omit(props, "class");
   return (
     <div
-      class={cn("group/native-select relative w-fit has-[select:disabled]:opacity-50", local.class)}
-      data-size={local.size}
+      class={cn("group/native-select relative w-fit has-[select:disabled]:opacity-50", props.class)}
       data-slot="native-select-wrapper"
     >
       <select
         data-slot="native-select"
-        data-size={local.size}
-        class="h-8 touch:min-h-11 w-full min-w-0 appearance-none rounded-lg border border-input bg-transparent py-1 pr-8 pl-2.5 text-sm transition-colors select-none selection:bg-primary selection:text-primary-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-[size=sm]:h-7 data-[size=sm]:rounded-[min(var(--radius-md),10px)] data-[size=sm]:py-0.5 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 outline-none disabled:pointer-events-none disabled:cursor-not-allowed"
+        class="h-8 touch:min-h-11 w-full min-w-0 appearance-none rounded-lg border border-input bg-transparent py-1 pr-8 pl-2.5 text-sm transition-colors select-none selection:bg-primary selection:text-primary-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 outline-none disabled:pointer-events-none disabled:cursor-not-allowed"
         {...others}
       />
       <svg
