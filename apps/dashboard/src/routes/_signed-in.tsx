@@ -100,7 +100,7 @@ function SignedIn() {
           </span>
           <span class="menu-anchor" ref={setMenuAnchor} />
           <Popover controller={menu}>
-            <PopoverTrigger class={buttonVariants({ variant: "ghost" })}>
+            <PopoverTrigger class={buttonVariants({ variant: "ghost", class: "min-w-0 shrink" })}>
               <span class="member-name" title={session().user.name}>
                 {session().user.name}
               </span>

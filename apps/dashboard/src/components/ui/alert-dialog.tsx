@@ -3,8 +3,11 @@ import {
   AlertDialogBackdrop as SdkAlertDialogBackdrop,
   AlertDialogContent as SdkAlertDialogContent,
   AlertDialogTitle as SdkAlertDialogTitle,
+  AlertDialogClose as SdkAlertDialogClose,
 } from "@ui-sdk/solid/alert-dialog";
+import { omit } from "solid-js";
 
+import { Button, type ButtonProps } from "~/components/ui/button";
 import { cn } from "~/lib/utils";
 
 type AlertDialogOverlayProps = Omit<ComponentProps<typeof SdkAlertDialogBackdrop>, "class"> & {
@@ -39,13 +42,15 @@ const AlertDialogContent = <T,>(props: AlertDialogContentProps<T>) => {
     </>
   );
 };
+// The keeping button comes first in reading order on a phone too, rather than Solid UI's reversed
+// column, as it takes the focus first. A button that names a record wraps inside the dialog.
 type AlertDialogFooterProps = ComponentProps<"div">;
 const AlertDialogFooter = (props: AlertDialogFooterProps) => (
   <div
     data-slot="alert-dialog-footer"
     {...props}
     class={cn(
-      "-mx-4 -mb-4 rounded-b-xl border-t bg-muted/50 p-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end",
+      "-mx-4 -mb-4 rounded-b-xl border-t bg-muted/50 p-4 flex flex-col gap-2 sm:flex-row sm:justify-end *:h-auto *:min-w-0 *:shrink *:py-1.5 *:whitespace-normal *:wrap-anywhere",
       props.class,
     )}
   />
@@ -56,4 +61,36 @@ type AlertDialogTitleProps = Omit<ComponentProps<typeof SdkAlertDialogTitle>, "c
 const AlertDialogTitle = (props: AlertDialogTitleProps) => (
   <SdkAlertDialogTitle {...props} class={cn("text-base font-medium", props.class)} />
 );
-export { AlertDialogContent, AlertDialogFooter, AlertDialogTitle };
+type AlertDialogActionProps = Omit<ComponentProps<typeof SdkAlertDialogClose>, "class"> &
+  Pick<ButtonProps, "variant" | "class">;
+const AlertDialogAction = (props: AlertDialogActionProps) => {
+  const others = omit(props, "variant");
+  return (
+    <SdkAlertDialogClose
+      render={(partProps) => <Button {...partProps} variant={props.variant ?? "default"} />}
+      value="confirm"
+      {...others}
+      class={cn("", props.class)}
+    />
+  );
+};
+type AlertDialogCancelProps = Omit<ComponentProps<typeof SdkAlertDialogClose>, "class"> &
+  Pick<ButtonProps, "variant" | "class">;
+const AlertDialogCancel = (props: AlertDialogCancelProps) => {
+  const others = omit(props, "variant");
+  return (
+    <SdkAlertDialogClose
+      render={(partProps) => <Button {...partProps} variant={props.variant ?? "outline"} />}
+      value="cancel"
+      {...others}
+      class={cn("", props.class)}
+    />
+  );
+};
+export {
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  AlertDialogTitle,
+};

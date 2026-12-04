@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { useBlocker, useRouter } from "@tanstack/solid-router";
-import { AlertDialog, AlertDialogClose, AlertDialogDescription } from "@ui-sdk/solid/alert-dialog";
+import { AlertDialog, AlertDialogDescription } from "@ui-sdk/solid/alert-dialog";
 import { problemOf } from "contract";
 import { For, Show, createOptimistic, createSignal } from "solid-js";
 // Not crypto.randomUUID, which is undefined outside a secure context: the dashboard may be served
@@ -9,11 +9,12 @@ import { For, Show, createOptimistic, createSignal } from "solid-js";
 import { v4 as uuid } from "uuid";
 
 import {
+  AlertDialogAction,
+  AlertDialogCancel,
   AlertDialogContent,
   AlertDialogTitle,
   AlertDialogFooter,
 } from "~/components/ui/alert-dialog";
-import { buttonVariants } from "~/components/ui/button";
 
 import { plural } from "../format.ts";
 import { isLeavingDocument } from "../member-document.ts";
@@ -252,10 +253,10 @@ export function LeaveDialog(props: {
           {props.submission.holdsDraft() ? ` Leaving this page loses ${props.loses}.` : ""}
         </AlertDialogDescription>
         <AlertDialogFooter>
-          <AlertDialogClose class={buttonVariants({ variant: "outline" })}>Stay</AlertDialogClose>
-          <AlertDialogClose value="leave" class={buttonVariants({ variant: "destructive" })}>
+          <AlertDialogCancel>Stay</AlertDialogCancel>
+          <AlertDialogAction value="leave" variant="destructive">
             Leave the page
-          </AlertDialogClose>
+          </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

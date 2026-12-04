@@ -150,6 +150,8 @@ export function ListFilters<T extends Record<string, unknown>>(props: {
 
   return (
     <div class="filters">
+      {/* Hidden where the filters show inline, at the 760px of their rules in components.css, which
+          cannot hide it themselves: Solid UI's classes sit in a later layer. */}
       <button
         type="button"
         class={buttonVariants({

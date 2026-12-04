@@ -23,7 +23,7 @@
   --c-underline: color-mix(in oklab, currentColor 45%, transparent);
   --c-rule: var(--border);
   --c-rule-strong: var(--muted-foreground);
-  --c-field-edge: var(--muted-foreground);
+  --c-field-edge: var(--input);
   --c-focus: var(--foreground);
   --c-selection: var(--secondary);
   --c-lamp-ink: light-dark(#844124, #ffa470);
@@ -102,12 +102,12 @@
    all that shows where it is, and the ring all that shows where focus is, so both reach 3:1 in each
    theme: the edge against the ground and a dialog's, the ring at the half strength Solid UI draws it.
    In light, muted text reaches 4.5:1 on the muted ground too, and a destructive button's words on
-   its own tint. */
+   its own tint, at rest and under the pointer. */
 :root {
   --input: oklch(0.64 0 0);
   --ring: oklch(0.205 0 0);
   --muted-foreground: oklch(0.54 0 0);
-  --destructive: oklch(0.53 0.245 27.325);
+  --destructive: oklch(0.48 0.245 27.325);
   /* Solid UI's own dark values for the two that only light changes, as this block follows its theme. */
   @variant dark {
     --input: oklch(1 0 0 / 35%);

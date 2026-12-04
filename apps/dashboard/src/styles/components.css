@@ -132,9 +132,6 @@
   min-width: 0;
 }
 /* The member's name opens the account menu, which the chevron after it says. A long name is cut at its end. */
-.topbar-end > button {
-  min-width: 0;
-}
 .member-name {
   min-width: 0;
   max-width: 14rem;
@@ -299,10 +296,6 @@
   padding-top: min(12vh, 6rem);
   overflow-wrap: anywhere;
 }
-.page.is-alone .fields > button {
-  max-width: 100%;
-  white-space: normal;
-}
 .page.is-alone > h1 {
   padding-bottom: var(--space-2);
   border-bottom: var(--rule-heavy) solid var(--c-rule-strong);
@@ -353,6 +346,12 @@
 /* A page without the shell already spaces what it holds. */
 .page.is-alone > .prose + .prose {
   margin-top: 0;
+}
+
+/* ---------- Notice: Solid UI's alert in the page's flow, with room under it and a readable width ---------- */
+[data-slot="alert"] {
+  margin-bottom: var(--space-4);
+  max-width: 60rem;
 }
 
 /* ---------- Notes and field errors: small lines explaining a part or a refused field ---------- */
@@ -1679,21 +1678,9 @@ p mark.placeholder {
   min-height: var(--control);
   cursor: pointer;
 }
+/* The radio stands above the label's cover, so a press on it reaches it. */
 .role-choice [data-slot="radio"] {
-  position: relative;
   z-index: 1;
-  flex: none;
-  width: 1rem;
-  height: 1rem;
-  min-height: 0;
-  padding: 0;
-  border-radius: 50%;
-}
-.role-choice [data-slot="radio-indicator"] {
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 50%;
-  border: 0.25rem solid currentColor;
 }
 /* The whole option selects its radio, including the separate permission description. */
 .role-choice label::after {
@@ -2039,8 +2026,7 @@ p mark.placeholder {
   align-items: start;
 }
 .events-edge-note > p,
-.events-edge-note > div > p,
-.events-edge-note [data-slot="alert"] {
+.events-edge-note > div > p {
   padding-block: calc((var(--edge-control) - 1lh) / 2);
 }
 .events-edge-note [data-slot="alert"] {

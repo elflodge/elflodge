@@ -2,7 +2,6 @@ import type { JSX } from "@solidjs/web";
 import { announce, prepareAnnouncements } from "@ui-sdk/core";
 import {
   AlertDialog,
-  AlertDialogClose,
   AlertDialogDescription,
   createConfirm,
   type AlertDialogController,
@@ -11,11 +10,13 @@ import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/solid/fi
 import { For, Show, createSignal, flush } from "solid-js";
 
 import {
+  AlertDialogAction,
+  AlertDialogCancel,
   AlertDialogContent,
   AlertDialogTitle,
   AlertDialogFooter,
 } from "~/components/ui/alert-dialog";
-import { buttonVariants, Button } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
 import { inputClass } from "~/components/ui/input";
 import { textareaClass } from "~/components/ui/textarea";
 
@@ -445,12 +446,8 @@ function RemoveAllDialog(props: {
           {props.mayHaveBatch ? " A Batch the hub may already have keeps its jobs." : ""}
         </AlertDialogDescription>
         <AlertDialogFooter>
-          <AlertDialogClose class={buttonVariants({ variant: "outline" })}>
-            {plural(props.jobs, "Keep it", "Keep them")}
-          </AlertDialogClose>
-          <AlertDialogClose value="confirm" class={buttonVariants({ variant: "destructive" })}>
-            Remove {jobs()}
-          </AlertDialogClose>
+          <AlertDialogCancel>{plural(props.jobs, "Keep it", "Keep them")}</AlertDialogCancel>
+          <AlertDialogAction variant="destructive">Remove {jobs()}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

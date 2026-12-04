@@ -15,34 +15,35 @@ The dashboard is a ruled record. It is set like a ledger: dense, plain, and exac
 
 ## The files
 
-| File                        | What it holds                                                                                                                                        |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/styles/solid-ui.css`   | Solid UI's neutral theme as its CLI wrote it: the theme's colours for light and dark, Tailwind's theme variables, and the base rules its parts need. |
-| `src/styles/tokens.css`     | The dashboard's own design tokens, as custom properties, and where they override Solid UI's for contrast.                                            |
-| `src/styles/elements.css`   | Plain elements, so semantic HTML with no class already looks right.                                                                                  |
-| `src/styles/components.css` | Named parts, one section each, opened by a comment that says what the part is.                                                                       |
-| `src/styles/app.css`        | Declares the cascade layers and imports the rest, and defines the `touch` variant.                                                                   |
-| `src/components/ui/`        | Solid UI's components: each draws a UI SDK part, or a plain element, with Tailwind classes. Only what the pages use is kept.                         |
+| File                        | What it holds                                                                                                                                                                       |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/styles/solid-ui.css`   | Solid UI's neutral theme, written by its CLI and adapted as its header says: the theme's colours for light and dark, Tailwind's theme variables, and the base rules its parts need. |
+| `src/styles/tokens.css`     | The dashboard's own design tokens, as custom properties, and where they override Solid UI's for contrast.                                                                           |
+| `src/styles/elements.css`   | Plain elements, so semantic HTML with no class already looks right.                                                                                                                 |
+| `src/styles/components.css` | Named parts, one section each, opened by a comment that says what the part is.                                                                                                      |
+| `src/styles/app.css`        | Declares the cascade layers and imports the rest, and defines the `touch` variant.                                                                                                  |
+| `src/components/ui/`        | Solid UI's components: each draws a UI SDK part, or a plain element, with Tailwind classes. Only what the pages use is kept.                                                        |
 
 Solid UI draws the controls, the overlays and the feedback: buttons, fields, selects, dialogs, popovers, notices, progress, placeholders and empty states. The dashboard's stylesheets draw the rest: the layout, tables, ledgers, a job's Events and the marks. Each part has one source, so `elements.css` does not also restyle a control.
 
-The stylesheets sit in cascade layers, declared once in `app.css`: `ui-sdk, theme, base, dashboard, components, utilities`. UI SDK's rules come first, as its docs ask, then Tailwind's theme and reset, then the dashboard's three stylesheets in `dashboard`, then Tailwind's utilities. A class on a Solid UI part therefore wins over a plain-element rule whatever the selectors. Within `dashboard` a rule still wins by its selector. A Tailwind class prefixed `touch:` applies at 640px and below or with a coarse pointer, where a control is 44px.
+The stylesheets sit in cascade layers, declared once in `app.css`: `ui-sdk, theme, base, dashboard, components, utilities`. UI SDK's rules come first, as its docs ask, then Tailwind's theme and reset, then `elements.css` and `components.css` in `dashboard`, then Tailwind's utilities. A class on a Solid UI part therefore wins over a dashboard rule whatever the selectors, and a dashboard rule cannot change what a part's classes set; within `dashboard` a rule still wins by its selector. `tokens.css` stays outside the layers, as Solid UI's theme does, and follows it, so its values win. A Tailwind class prefixed `touch:` applies at 640px and below or with a coarse pointer, where a control is 44px.
 
 `src/routes/__root.tsx` links `app.css` and the two faces, which come from the `@fontsource-variable` packages and are served by the hub with the rest of the build. The faces are linked there rather than imported by `app.css` so that the build's third-party notices carry their licences. The build keeps only the comments at the start of a stylesheet, so `app.css` starts with the notices of what reaches the bundle without being a package it imports: shadcn/ui's styles, which Solid UI adapts, tw-animate-css and Lucide's icons.
 
-Pages are written as semantic HTML in JSX with these classes and Solid UI's components, and with no inline styles. A Tailwind class on a page only adjusts a Solid UI part, as `w-full justify-start` does for a button in a menu; a layout of the dashboard's own is a named part.
+Pages are written as semantic HTML in JSX with these classes and Solid UI's components, and with no inline styles. A Tailwind class on a page only adjusts a Solid UI part, as `w-full justify-start` does for a button in a menu or `[@media(width>760px)]:hidden` for the filters' toggle; a layout of the dashboard's own is a named part.
 
 ## Tokens
 
 Solid UI's theme defines the colours every part uses, each once for light and once for dark: `--background`, `--foreground`, `--muted`, `--muted-foreground`, `--primary`, `--border`, `--input`, `--ring`, `--popover` and `--destructive`, with `--radius` for its corners. The dashboard's own colours are written once, as `light-dark(light, dark)`. The page follows the system setting; `data-theme="light"` or `"dark"` on `<html>` forces one. Solid UI's `dark` variant follows the same choice, so a page forced light under a dark system is light throughout, and the brand mark in the page follows it too. The favicon follows the system setting, since it sits in the browser's tab and not in the page. The dashboard has no theme switch.
 
-- **Contrast.** Solid UI's neutral theme leaves four colours short of what the dashboard keeps, so `tokens.css` sets them after it. A field's edge is all that shows where it is, and the ring all that shows where focus is, so both reach 3:1. The edge (`--input`) measures 3.36:1 on the page and 3.08:1 on the muted ground in light, and 3.14:1 on the page and 3.23:1 on a dialog in dark. The ring (`--ring`), at the half strength Solid UI draws it, measures 3.41:1 in light and 3.94:1 in dark. In light, muted text (`--muted-foreground`) measures 4.64:1 on the muted ground, and a destructive button's words (`--destructive`) 4.55:1 on their own tint. Dark keeps Solid UI's values for those two, which already pass.
+- **Contrast.** Solid UI's neutral theme leaves four colours short of what the dashboard keeps, so `tokens.css` sets them after it. A field's edge is all that shows where it is, and the ring all that shows where focus is, so both reach 3:1. A refused field shows the ring, not its red one, while it has focus, and every control keeps an outline in forced colours, which drop the ring. The edge (`--input`) measures 3.36:1 on the page and 3.08:1 on the muted ground in light, and 3.14:1 on the page and 3.23:1 on a dialog in dark. The ring (`--ring`), at the half strength Solid UI draws it, measures 3.41:1 in light and 3.94:1 in dark. In light, muted text (`--muted-foreground`) measures 4.64:1 on the muted ground, and a destructive button's words (`--destructive`) 5.04:1 on their own tint and 4.57:1 under the pointer, on a dialog's footer, their lowest-contrast ground. Dark keeps Solid UI's values for those two. The destructive button's tint is 10% at rest and 15% under the pointer in both themes, lighter than Solid UI's in dark, so that its words reach 4.5:1 on a dark dialog's footer too (5.01:1 and 4.63:1).
 - **The dashboard's names.** The dashboard's stylesheets read `--c-*` names, which stand for Solid UI's colours: `--c-ground` is `--background`, `--c-ink` is `--foreground`, `--c-ink-2` and `--c-ink-3` are `--muted-foreground`, `--c-ground-2` and `--c-sunk` are `--muted`, and `--c-rule` is `--border`. `--c-rule`, the hairline, only separates and is quieter than an edge.
 - **Brand:** `--brand-shape` and `--brand-lamp`, the mark's colours.
 - **Inks** are explicit values. `--c-lamp-ink` is the text ink for Running. Text reaches 4.5:1 on the page and on the muted ground, in both themes.
 - **Status colours.** `--c-running` is the lamp, a shade darker in light; it is live now. `--c-waiting` (ink-2) is for queued, paused and cancelled, which are not alarms. `--c-unknown` is for a status the hub cannot confirm, and is text-strength. `--c-failed` is for what failed or was refused, as a mark and as words. Running, unknown and failed each measure at least 4.97:1 on the page and the muted ground in light, and 7.47:1 in dark.
 - **`--c-lamp-wash`** is the ground of marked text (`mark`).
 - **Type:** sizes from `--text-xs` (12px: units, column heads, notes) through `--text-sm` (13px, the working size), `--text-md` (15px, sentences that explain) and `--text-lg` (17px, section headings) to `--text-2xl` (23px, a page heading). The mono is set at `--mono-size` beside the sans so their x-heights meet.
+- The type sizes and `--font-sans` share their names with Tailwind's theme, and `tokens.css` wins, so Solid UI's `text-sm` is the dashboard's 13px working size.
 - **Space** is in steps of 4px: `--space-1` to `--space-4` (4 to 16px) and `--space-7` (48px). The page's side margin is `--gutter`.
 - A step that nothing uses is not defined, which is why the type sizes have no `--text-xl` and the spaces no `--space-5` or `--space-6`.
 - **Sizes:** `--row`, `--control`, `--control-touch`, `--target`, `--topbar`, `--strip`, `--mark` (a drawn mark), and the three rules `--rule`, `--rule-heavy` and `--rule-total`. Solid UI's parts take their own sizes from Tailwind's spacing: a control is 32px (`h-8`) and 44px with `touch:min-h-11`.
@@ -185,7 +186,7 @@ A page's controls, such as the one action it exists for, go at the heading's end
 <div class="head">
   <h1>Runners</h1>
   <div class="controls">
-    <DialogTrigger class="primary">Add Runner</DialogTrigger>
+    <DialogTrigger class={buttonVariants({ variant: "default" })}>Add Runner</DialogTrigger>
   </div>
 </div>
 ```
@@ -196,7 +197,7 @@ When the action leads to another page, it is a link drawn as a button:
 <div class="head">
   <h1>Jobs</h1>
   <div class="controls">
-    <Link class="button primary" to="/jobs/new">
+    <Link class={buttonVariants({ variant: "default" })} to="/jobs/new">
       Submit a job
     </Link>
   </div>
@@ -247,9 +248,7 @@ The router shows `DefaultCatchBoundary` in place of a page that failed and `NotF
 <FallbackPage heading="This page could not be shown">
   <Notice role="alert">{asError(props.error).message}</Notice>
   <p>
-    <Button class="primary" onClick={() => router.invalidate()}>
-      Try again
-    </Button>
+    <Button onClick={() => router.invalidate()}>Try again</Button>
   </p>
 </FallbackPage>
 ```
@@ -276,6 +275,7 @@ A unit goes in the label through `unit`, as `span.unit`. Say “Optional” in t
   error={fields.refused("modelBudgetUsd")}
 >
   <FieldControl
+    class={inputClass}
     name="modelBudgetUsd"
     type="number"
     required
@@ -302,7 +302,7 @@ Use the browser's own validation (`required`, `type`, `minlength`, `pattern`, `m
 
 ### Notices
 
-One sentence the reader must not miss, in Solid UI's `Alert`, a box with an icon before its words (`src/components/Notice.tsx`). An `alert` says what failed or was refused, its icon an exclamation in a circle and its words in the destructive colour; a `status` says that something was done, its icon a tick in a circle. A form's answer is a notice above its button. Several refusals joined by line breaks stand on lines of their own. When an action removes its focused control, the notice can take focus: pass `focusRef` to focus its element after rendering. This gives it `tabindex="-1"` so it stays outside the tab order.
+One sentence the reader must not miss, in Solid UI's `Alert`, a box with an icon before its words (`src/components/Notice.tsx`). An `alert` says what failed or was refused, its icon an exclamation in a circle and its words in the destructive colour; a `status` says that something was done, its icon a tick in a circle. A notice is at most 60rem wide, with room under it. A form's answer is a notice above its button. Several refusals joined by line breaks stand on lines of their own. When an action removes its focused control, the notice can take focus: pass `focusRef` to focus its element after rendering. This gives it `tabindex="-1"` so it stays outside the tab order.
 
 ```tsx
 <Notice role="alert">The new password and its confirmation differ.</Notice>
@@ -322,7 +322,7 @@ which draw
 
 A button is Solid UI's `Button` (`src/components/ui/button.tsx`), UI SDK's Button with Solid UI's classes, in one of four variants. `outline` is an ordinary control. `default`, filled with the primary colour, is the one action a page or form exists for; a page has at most one. `ghost` is words alone, for a control in the bar or in a menu. `destructive`, its words in the destructive colour on their own tint, is a destructive control and the button in a dialog that confirms it. A UI SDK part that renders its own button, such as a dialog's trigger or its Close, takes the same look from `buttonVariants`.
 
-A button that waits for the hub uses UI SDK's `Button` (`@ui-sdk/solid/button`). While a Button's click promise is pending and the pressed button stays mounted, it keeps focus, ignores another press and announces the wait after a second. A pending button keeps its look while it waits. A keyboard press keeps its focus ring while the button is on screen. A route can replace a retry button during the read. A form’s submit uses `type="submit"` and takes `disabled` from the form’s pending state, as do its draft-editing buttons. Disabled with `focusableWhenDisabled`, it keeps its place in the tab order with `aria-disabled`, and UI SDK's `data-disabled` gives it the disabled look, as the native `disabled` does. Submit a job, the invitation form and form dialogs show “Working…” in a status paragraph. Batch submission reports its current step. A changed filter shows its loading view when its read is slow. Setup, sign-in and change password mark their submit button unavailable without a wait announcement. Apply and Show do the same when the query is unchanged.
+A button that waits for the hub uses UI SDK's `Button` (`@ui-sdk/solid/button`). While a Button's click promise is pending and the pressed button stays mounted, it keeps focus, ignores another press and announces the wait after a second. A pending button keeps its look while it waits. A keyboard press keeps its focus ring while the button is on screen. A route can replace a retry button during the read. A form’s submit uses `type="submit"` and takes `disabled` from the form’s pending state, as do its draft-editing buttons. Disabled with `focusableWhenDisabled`, it keeps its place in the tab order with `aria-disabled`, and UI SDK's `data-disabled` gives it muted colours rather than the half opacity of a native `disabled`, which would fade its focus ring too. Submit a job, the invitation form and form dialogs show “Working…” in a status paragraph. Batch submission reports its current step. A changed filter shows its loading view when its read is slow. Setup, sign-in and change password mark their submit button unavailable without a wait announcement. Apply and Show do the same when the query is unchanged.
 
 A page's one action that leads to another page is a link drawn as a button, with `buttonVariants`, so it can be opened in a new tab and follows the same loading policy as other links. It takes the button's size, edge, hover and press, and no underline (rule 1); as `default` it is filled.
 
@@ -340,7 +340,7 @@ Add Runner opens with focus on the dialog so reading starts at the instructions.
 
 Rename and Change role close on success and focus the page’s notice, scrolled into view. Submitting the role the member already has closes the dialog and returns focus to its trigger. If the reader loses management access, an open Rename or Invite explains why it is unavailable and disables submit. One Change role dialog serves the roster. Its trigger supplies the member, and a fresh roster supplies their current role. A changed role replaces a draft based on the old one. If the member has left or the reader has lost permission, a polite live region above the fields says why. A reader the roster no longer lists at all is left to the session read, which replaces the page. It is silent while the request runs. The submit button stays focusable and takes no press. Invite places the hub’s two address refusals at Email. Its answer names the address and focuses Copy, described by the instructions for sending the link.
 
-Solid UI draws the dialogs: a rounded box on the popover ground, centred over a faint, blurred scrim, scrolling when its content exceeds the window. A confirmation is 24rem wide at most, and a form dialog too unless it is wide (`wide` on `FormDialog`, `sm:max-w-2xl` on the content), with room for the Runner command or the Create key form. The heading is the part's title, the body `.dialog-b`, and the buttons are in the part's footer, the confirming or submit button last. A long name in the heading or a button wraps inside the dialog. An alert dialog fades and grows in and out. A dialog has no motion: UI SDK keeps a closing part on the page until every animation in it has ended, an entrance still running included, and a dialog can hold a key shown once, which must be gone from the page once focus is back on its trigger. For the same reason nothing animates inside a part that is closing. In `ConfirmDialog` its description part holds the body's paragraphs with `display: contents`, so they stay the body's own; it is still the explanation's live region, which Chromium exposes. In Remove all and Leave, whose body is one paragraph, the description part is that paragraph, `p.dialog-b`.
+Solid UI draws the dialogs: a rounded box on the popover ground, centred over a faint, blurred scrim, scrolling when its content exceeds the window. A confirmation is 24rem wide at most, and a form dialog too unless it is wide (`wide` on `FormDialog`, `sm:max-w-2xl` on the content), with room for the Runner command or the Create key form. The heading is the part's title, the body `.dialog-b`, and the buttons are in the part's footer: `AlertDialogCancel` and `AlertDialogAction` in a question, the confirming or submit button last, beside the others on a wide screen and under them on a phone. A long name in the heading or a button wraps inside the dialog. An alert dialog fades and grows in and out. A dialog has no motion: UI SDK keeps a closing part on the page until every animation in it has ended, an entrance still running included, and a dialog can hold a key shown once, which must be gone from the page once focus is back on its trigger. For the same reason nothing animates inside a part that is closing. In `ConfirmDialog` its description part holds the body's paragraphs with `display: contents`, so they stay the body's own; it is still the explanation's live region, which Chromium exposes. In Remove all and Leave, whose body is one paragraph, the description part is that paragraph, `p.dialog-b`.
 
 ```tsx
 <ConfirmDialog
@@ -566,7 +566,12 @@ The disclosure starts at 760px to leave room for the six Jobs status checks on o
 4. Other list links, paging, Back, and the success or failure of a read leave the panel as the reader set it.
 
 ```html
-<button type="button" class="filter-toggle" aria-expanded="false" aria-controls="jobs-filters">
+<button
+  type="button"
+  class={buttonVariants({ variant: "outline", class: "filter-toggle [@media(width>760px)]:hidden" })}
+  aria-expanded="false"
+  aria-controls="jobs-filters"
+>
   Filters (2 applied)
 </button>
 <form id="jobs-filters" class="filters-form" aria-label="Filter the jobs">
@@ -620,24 +625,24 @@ An active Batch may take jobs even when all of its jobs have ended. Its mark is 
 
 ### Parent links
 
-Above a record heading, `nav.crumbs` lists its parents in order. The heading names the current record. A Batch has one parent link, Batches. A job has Jobs and its Batch while the job read holds the Batch ID. The list link uses exact route matching so a record does not mark its parent as current. A long ID fits on one line with its whole value in the title.
+Above a record heading, Solid UI's breadcrumb (`RecordCrumbs`) lists its parents in order, a chevron between them. The heading names the current record. A Batch has one parent link, Batches. A job has Jobs and its Batch while the job read holds the Batch ID. The list link uses exact route matching so a record does not mark its parent as current. A long ID fits on one line with its whole value in the title: its item may shrink (`min-w-0`) so the link's ellipsis can work.
 
 ```tsx
-<nav class="crumbs" aria-label="Where this is">
-  <ol>
-    <li>
+<Breadcrumb aria-label="Where this is">
+  <BreadcrumbList>
+    <BreadcrumbItem>
       <Link class="stands-alone" to="/jobs" activeOptions={{ exact: true }}>
         Jobs
       </Link>
-    </li>
-    <li>
-      <span aria-hidden="true">/</span>
+    </BreadcrumbItem>
+    <BreadcrumbItem class="min-w-0">
+      <BreadcrumbSeparator />
       <Link class="cut mono stands-alone" to="/batches/$id" params={{ id }} title={id}>
         {id}
       </Link>
-    </li>
-  </ol>
-</nav>
+    </BreadcrumbItem>
+  </BreadcrumbList>
+</Breadcrumb>
 ```
 
 ### Ledger
@@ -792,7 +797,7 @@ A mark is a small drawn shape that stands beside words and takes their colour: `
 
 ## Rules
 
-1. **A link is underlined**, except in the top bar and where it is drawn as a button (`buttonVariants`), which a page's one action is when it leads to another page. A button that is words alone shows what it does another way: an underline in a menu, the chevron after the member's name.
+1. **A link is underlined**, except in the top bar and where it is drawn as a button (`buttonVariants`), which a page's one action is when it leads to another page. A button that is words alone shows what it does another way: its place in a menu, the chevron after the member's name.
 2. **Targets:** with a fine pointer, 32px for a control and 24px for a link standing alone; at 640px and below or with a coarse pointer, 44px for both, each way. A link outside a sentence takes `.stands-alone`, which gives it those. A link inside a sentence keeps its line's height. In the ruled `dl` in `.facts-aside`, a link keeps its line’s height and an `::after` centred on the line extends what can be pressed to the target size.
 3. **The lamp colour is only for what is live now.** The running mark takes the lamp's colour only while the counts establish that at least one job is running. A job whose status is unknown is not known to be live.
 4. **Colour is never the only sign:** a mark and words go with it.

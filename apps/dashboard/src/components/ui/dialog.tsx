@@ -35,12 +35,14 @@ const DialogContent = <T,>(props: DialogContentProps<T>) => {
   );
 };
 
+// The keeping button comes first in reading order on a phone too, rather than Solid UI's reversed
+// column, as it takes the focus first. A button that names a record wraps inside the dialog.
 const DialogFooter = (props: ComponentProps<"div">) => (
   <div
     data-slot="dialog-footer"
     {...props}
     class={cn(
-      "-mx-4 -mb-4 rounded-b-xl border-t bg-muted/50 p-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end",
+      "-mx-4 -mb-4 rounded-b-xl border-t bg-muted/50 p-4 flex flex-col gap-2 sm:flex-row sm:justify-end *:h-auto *:min-w-0 *:shrink *:py-1.5 *:whitespace-normal *:wrap-anywhere",
       props.class,
     )}
   />

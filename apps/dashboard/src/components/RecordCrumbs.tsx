@@ -22,7 +22,7 @@ export function RecordCrumbs(props: { to: keyof typeof listPages; batchId?: stri
         </BreadcrumbItem>
         <Show when={props.batchId} keyed>
           {(id) => (
-            <BreadcrumbItem>
+            <BreadcrumbItem class="min-w-0">
               <BreadcrumbSeparator />
               <Link class="cut mono stands-alone" title={id} to="/batches/$id" params={{ id: id }}>
                 {id}

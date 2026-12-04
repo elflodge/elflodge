@@ -4,8 +4,8 @@ import type { JSX } from "@solidjs/web";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 
 /**
- * One sentence the reader must not miss: an `alert` says what failed or was refused, a `status`
- * that something was done. Each has its mark as well as its colour.
+ * One sentence the reader must not miss: an `alert` says what failed or was refused, in the
+ * destructive colour, a `status` that something was done. Each has its own icon.
  */
 export function Notice(props: {
   role: "alert" | "status";

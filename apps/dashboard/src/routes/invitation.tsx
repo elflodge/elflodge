@@ -391,7 +391,14 @@ function AcceptInvitation(props: {
             <Show when={error()} keyed>
               {(message) => <Notice role="alert">{message}</Notice>}
             </Show>
-            <Button type="submit" variant="default" disabled={pending()} focusableWhenDisabled>
+            {/* It names the Organization, so it wraps rather than widen the page. */}
+            <Button
+              type="submit"
+              variant="default"
+              class="h-auto max-w-full py-1.5 whitespace-normal wrap-anywhere"
+              disabled={pending()}
+              focusableWhenDisabled
+            >
               {session() ? join() : "Create account and join"}
             </Button>
           </form>
