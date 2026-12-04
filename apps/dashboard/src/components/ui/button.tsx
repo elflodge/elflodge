@@ -6,7 +6,7 @@ import { merge, omit } from "solid-js";
 import { cn } from "~/lib/utils";
 
 const variants = cva(
-  "group/button h-8 gap-1.5 px-2.5 rounded-lg border border-transparent bg-clip-padding no-underline touch:min-h-11 text-sm font-medium focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg:not([class*='size-'])]:size-4 inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all outline-none focus-visible:outline-hidden select-none disabled:pointer-events-none disabled:opacity-50 data-disabled:cursor-not-allowed data-disabled:border-transparent data-disabled:bg-muted data-disabled:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "group/button h-8 gap-1.5 px-2.5 rounded-lg border border-transparent bg-clip-padding no-underline touch:min-h-11 text-sm font-medium focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg:not([class*='size-'])]:size-4 inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all outline-none focus-visible:outline-hidden select-none disabled:pointer-events-none disabled:opacity-50 data-disabled:cursor-not-allowed data-disabled:border-transparent! data-disabled:bg-muted! data-disabled:text-muted-foreground! [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {
@@ -25,7 +25,8 @@ const variants = cva(
 );
 // A Button disabled with focusableWhenDisabled carries UI SDK's data-disabled, not disabled. It keeps
 // its pointer events, so a press stays on it and leaves the focus where it is, and shows as disabled in
-// muted colours rather than at half opacity, which would fade its focus ring below 3:1 too.
+// muted colours rather than at half opacity, which would fade its focus ring below 3:1 too; important,
+// so that a variant's hover colours do not return while the pointer rests on it.
 // focus-visible:outline-hidden keeps an outline in forced colours, where the ring's shadow is dropped.
 // The destructive tints, one pair for both themes, keep its words at 4.5:1 on a dialog's footer.
 // cva only joins the base and variant classes, where the base's border-transparent and justify-center

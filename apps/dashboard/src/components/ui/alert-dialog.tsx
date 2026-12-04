@@ -42,8 +42,9 @@ const AlertDialogContent = <T,>(props: AlertDialogContentProps<T>) => {
     </>
   );
 };
-// The keeping button comes first in reading order on a phone too, rather than Solid UI's reversed
-// column, as it takes the focus first. A button that names a record wraps inside the dialog.
+// On a phone the buttons stack in reading order, rather than Solid UI's reversed column, so what is
+// above comes first to Tab too, the keeping or cancelling button first. A button that names a record
+// wraps inside the dialog.
 type AlertDialogFooterProps = ComponentProps<"div">;
 const AlertDialogFooter = (props: AlertDialogFooterProps) => (
   <div

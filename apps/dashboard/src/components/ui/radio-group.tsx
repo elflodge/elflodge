@@ -5,6 +5,8 @@ import { cn } from "~/lib/utils";
 type RadioGroupItemProps = Omit<ComponentProps<typeof SdkRadio>, "class"> & {
   class?: string;
 };
+// The dot is drawn in CanvasText in forced colours, which otherwise paint it and the filled circle
+// the same Canvas colour, leaving no sign of the choice.
 const RadioGroupItem = (props: RadioGroupItemProps) => (
   <SdkRadio
     {...props}
@@ -14,7 +16,7 @@ const RadioGroupItem = (props: RadioGroupItemProps) => (
     )}
   >
     <SdkRadioIndicator class="flex size-4 items-center justify-center">
-      <span class="absolute top-1/2 left-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary-foreground" />
+      <span class="absolute top-1/2 left-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary-foreground forced-colors:bg-[CanvasText] forced-colors:forced-color-adjust-none" />
     </SdkRadioIndicator>
   </SdkRadio>
 );
