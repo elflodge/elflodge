@@ -1,3 +1,8 @@
+/*! Solid UI styles, adapted from shadcn/ui | MIT License | Copyright (c) 2023 shadcn */
+/*! tw-animate-css | MIT License | Copyright (c) 2025 Wombosvideo | https://github.com/Wombosvideo/tw-animate-css */
+/*! Icons from Lucide | ISC License | Copyright (c) Lucide Icons and Contributors | https://lucide.dev */
+/* The notices of what the bundle carries that is not a package it imports, the only comments the
+   build keeps: those at the start of the stylesheet. */
 /* UI SDK's layer first, as its docs ask, with the rules its closed parts need before they mount. */
 @import "@ui-sdk/core/layer.css";
 @layer ui-sdk, theme, base, dashboard, components, utilities;
