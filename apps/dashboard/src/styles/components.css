@@ -106,7 +106,7 @@
   border-bottom-color: var(--foreground);
   font-weight: var(--weight-strong);
 }
-/* When the links fold into the menu, their current destination stays in the bar, whole: the member's name beside it is cut first. */
+/* When the links fold into Menu, their current destination stays in the bar, whole: the member's name beside it is cut first. */
 .here {
   display: none;
   flex: none;
@@ -189,7 +189,7 @@
   padding: 0;
 }
 /* The bar folds in two stages. Below 60rem the Organization's name leaves it, as the menu names the
-   Organization. At 52rem and below the destinations fold into the menu: above that, six destinations
+   Organization. At 52rem and below the destinations fold into Menu, beside it: above that, six destinations
    of ordinary length ("Batches", "API keys") still leave a member's name its full width. */
 @media (width < 60rem) {
   .org {
