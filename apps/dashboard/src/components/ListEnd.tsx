@@ -1,3 +1,4 @@
+import { Empty } from "~/components/ui/empty";
 import { Link } from "@tanstack/solid-router";
 import type { Runner } from "contract";
 import { Match, Show, Switch } from "solid-js";
@@ -67,13 +68,13 @@ export function ListEnd(props: ListAddressState & { length: number; older?: stri
 export function EmptyList(props: ListAddressState & { runners?: Runner[] }) {
   const list = () => listPages[props.to];
   return (
-    <div class="empty">
+    <Empty >
       <Switch>
         <Match when={props.after}>
           <h2 id={list().end} tabindex="-1">
             No older {list().plural}
           </h2>
-          <p class="empty-act">
+          <p >
             <PagingLink to={props.to} />
           </p>
         </Match>
@@ -81,7 +82,7 @@ export function EmptyList(props: ListAddressState & { runners?: Runner[] }) {
           <h2 id={list().end} tabindex="-1">
             No {list().singular} matches these filters
           </h2>
-          <p class="empty-act">
+          <p >
             <ClearFiltersLink to={props.to}>Clear the filters</ClearFiltersLink>
           </p>
         </Match>
@@ -92,7 +93,7 @@ export function EmptyList(props: ListAddressState & { runners?: Runner[] }) {
           <Switch>
             <Match when={props.runners?.every((runner) => !runner.connected)}>
               <p>Jobs run on Runners, and no Runner is connected to this hub.</p>
-              <p class="empty-act">
+              <p >
                 <Link to="/runners" class="stands-alone">
                   Add Runner
                 </Link>
@@ -109,6 +110,6 @@ export function EmptyList(props: ListAddressState & { runners?: Runner[] }) {
           </Switch>
         </Match>
       </Switch>
-    </div>
+    </Empty>
   );
 }

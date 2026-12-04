@@ -1,3 +1,4 @@
+import { Badge } from "~/components/ui/badge";
 import type {
   BlockedBy,
   OpenBlockedBy,
@@ -60,13 +61,13 @@ const CONTROL_WORDS: Record<NonNullable<Job["pendingControl"]>["type"], string> 
  */
 export function JobStatus(props: { status: Status; lastRecorded: boolean }) {
   return (
-    <span class={["status-word", `s-${props.status}`, { "is-unknown": props.lastRecorded }]}>
+    <Badge variant="outline" class={["status-word", `s-${props.status}`, props.lastRecorded && "is-unknown"].filter(Boolean).join(" ")}>
       <span class={["mark", `mark-${props.status}`]} aria-hidden="true" />
       {STATUS_WORDS[props.status]}
       <Show when={props.lastRecorded}>
         <span class="vh"> (last recorded)</span>
       </Show>
-    </span>
+    </Badge>
   );
 }
 

@@ -1,3 +1,4 @@
+import { Skeleton } from "~/components/ui/skeleton";
 import type { JSX } from "@solidjs/web";
 import { Link } from "@tanstack/solid-router";
 import type { UsageGroupBy, UsageReport } from "contract";
@@ -164,7 +165,7 @@ function Ledger(props: {
                 {() => (
                   <tr aria-hidden="true">
                     <td colspan={5}>
-                      <span class="sk" />
+                      <Skeleton class="h-3" />
                     </td>
                   </tr>
                 )}

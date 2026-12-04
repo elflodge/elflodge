@@ -1,10 +1,12 @@
+import { Skeleton } from "~/components/ui/skeleton";
+import { buttonVariants } from "~/components/ui/button";
 export function LoadingRunners() {
   return (
     <>
       <div class="head">
         <h1>Runners</h1>
         <div class="controls">
-          <button class="primary" type="button" disabled>
+          <button class={buttonVariants({ variant: "default" })} type="button" disabled>
             Add Runner
           </button>
         </div>
@@ -13,13 +15,13 @@ export function LoadingRunners() {
         {Array.from({ length: 3 }, () => (
           <li class="runner" aria-hidden="true">
             <div>
-              <span class="sk is-title" />
-              <span class="sk is-short" />
+              <Skeleton class="my-1 h-5 w-48" />
+              <Skeleton class="h-3 w-24" />
             </div>
             <div>
-              <span class="sk" />
-              <span class="sk is-part" />
-              <span class="sk is-part" />
+              <Skeleton class="h-3" />
+              <Skeleton class="h-3 w-[70%]" />
+              <Skeleton class="h-3 w-[70%]" />
             </div>
           </li>
         ))}

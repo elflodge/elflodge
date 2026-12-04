@@ -1,8 +1,8 @@
+import { PopoverContent } from "~/components/ui/popover";
+import { buttonVariants, Button } from "~/components/ui/button";
 import { Link, Outlet, createFileRoute, redirect, useRouter } from "@tanstack/solid-router";
-import { Button } from "@ui-sdk/solid/button";
 import {
   Popover,
-  PopoverContent,
   PopoverTrigger,
   createPopoverController,
 } from "@ui-sdk/solid/popover";
@@ -44,10 +44,14 @@ function SignedIn() {
   onSettled(() => watchDocumentMember(session().user.id));
   const [error, setError] = createSignal<string>();
   const menu = createPopoverController();
+  const navigation = createPopoverController();
   const [menuAnchor, setMenuAnchor] = createSignal<HTMLSpanElement>();
 
   // Following the current link also resolves a navigation. Opening another tab leaves this menu open.
-  onSettled(() => router.subscribe("onResolved", () => menu.close()));
+  onSettled(() => router.subscribe("onResolved", () => {
+    navigation.close();
+    menu.close();
+  }));
 
   async function signOut() {
     try {
@@ -85,9 +89,17 @@ function SignedIn() {
         </nav>
         <CurrentDestination />
         <div class="topbar-end">
+          <span class="mobile-destinations">
+            <Popover controller={navigation}>
+              <PopoverTrigger class={buttonVariants({ variant: "outline" })}>Menu</PopoverTrigger>
+              <PopoverContent align="end" class="max-w-[calc(100vw-2rem)]">
+                <nav aria-label="Destinations"><Destinations class="nav-stack" /></nav>
+              </PopoverContent>
+            </Popover>
+          </span>
           <span class="menu-anchor" ref={setMenuAnchor} />
           <Popover controller={menu}>
-            <PopoverTrigger class="quiet">
+            <PopoverTrigger class={buttonVariants({ variant: "ghost" })}>
               <span class="member-name" title={session().user.name}>
                 {session().user.name}
               </span>
@@ -108,9 +120,6 @@ function SignedIn() {
               initialFocus="none"
               keepMounted
             >
-              <nav class="pop-nav" aria-label="Destinations">
-                <Destinations class="nav-stack" />
-              </nav>
               <p class="pop-who">
                 <strong>{session().user.name}</strong>
                 <br />
@@ -131,7 +140,7 @@ function SignedIn() {
                   <Link to="/change-password">Change password</Link>
                 </li>
                 <li>
-                  <Button class="quiet" onClick={signOut} pendingAnnouncement="Working…">
+                  <Button variant="ghost" onClick={signOut} pendingAnnouncement="Working…">
                     Sign out
                   </Button>
                 </li>

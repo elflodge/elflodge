@@ -1,7 +1,8 @@
+import { Checkbox } from "~/components/ui/checkbox";
+import { buttonVariants, Button } from "~/components/ui/button";
 import type { JSX } from "@solidjs/web";
 import type { QueryKey } from "@tanstack/solid-query";
 import { Link } from "@tanstack/solid-router";
-import { Button } from "@ui-sdk/solid/button";
 import {
   For,
   Show,
@@ -48,8 +49,8 @@ export function StatusFilters<T extends string>(props: {
       <For each={props.statuses}>
         {(status) => (
           <label class="check">
-            <input
-              type="checkbox"
+            <Checkbox
+              
               name="status"
               value={status}
               defaultChecked={props.selected?.includes(status) ?? false}
@@ -151,7 +152,7 @@ export function ListFilters<T extends Record<string, unknown>>(props: {
     <div class="filters">
       <button
         type="button"
-        class="filter-toggle"
+        class={buttonVariants({ variant: "outline", class: "filter-toggle min-[761px]:hidden" })}
         aria-expanded={open() ? "true" : "false"}
         aria-controls={id()}
         onClick={toggle}
@@ -173,7 +174,7 @@ export function ListFilters<T extends Record<string, unknown>>(props: {
         <div class="filters-row">
           {props.children}
           <span class="filter-act">
-            <Button type="submit" disabled={pending()} focusableWhenDisabled>
+            <Button variant="outline" type="submit" disabled={pending()} focusableWhenDisabled>
               Apply
             </Button>
             <Show when={props.applied > 0}>

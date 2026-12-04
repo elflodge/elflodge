@@ -200,40 +200,6 @@ dd {
 }
 
 /* ---- Controls: 32px with a fine pointer, 44px at narrow widths or with a coarse pointer ---- */
-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-1);
-  min-height: var(--control);
-  padding: 0 var(--space-3);
-  font: inherit;
-  font-weight: var(--weight-medium);
-  color: var(--c-ink);
-  background: var(--c-paper);
-  border: var(--rule) solid var(--c-field-edge);
-  border-radius: var(--radius);
-  cursor: pointer;
-  white-space: nowrap;
-}
-@media (hover: hover) {
-  button:hover:not(:disabled, [aria-disabled="true"]) {
-    background: var(--c-ground-2);
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  button:active:not(:disabled, [aria-disabled="true"]) {
-    transform: translateY(1px);
-  }
-}
-button:disabled,
-button[aria-disabled="true"] {
-  background: var(--c-ground-2);
-  color: var(--c-ink-2);
-  border-color: var(--c-rule);
-  cursor: not-allowed;
-}
-
 input,
 select,
 textarea {
@@ -318,53 +284,9 @@ summary::marker {
   color: var(--c-ink-2);
 }
 
-progress {
-  width: 10rem;
-  height: 0.5rem;
-  accent-color: var(--brand-shape);
-  vertical-align: middle;
-}
-
-/* UI SDK opens its dialog content as a popover in the top layer. */
-[data-slot="alert-dialog-content"],
-[data-slot="dialog-content"] {
-  text-align: start;
-  white-space: normal;
-  font-size: var(--text-sm);
-  background: var(--c-paper);
-  color: var(--c-ink);
-  border: var(--rule) solid var(--c-field-edge);
-  border-radius: var(--radius);
-  padding: 0;
-  /* A plain form's width at least, as a dialog that holds one short field would be narrower. */
-  min-width: min(24rem, calc(100vw - 2 * var(--gutter)));
-  max-width: min(44rem, calc(100vw - 2 * var(--gutter)));
-  box-shadow: var(--shadow-dialog);
-  /* UI SDK resets its popover's size and position. Restore the browser's centred modal box
-     and leave room above and below it when the content needs to scroll. */
-  inset: 0;
-  margin: auto;
-  width: fit-content;
-  height: fit-content;
-  max-height: calc(100% - 6px - 2em);
-  overflow: auto;
-}
-[data-slot="alert-dialog-content"]::backdrop,
-[data-slot="dialog-content"]::backdrop {
-  background: var(--c-scrim);
-}
-/* UI SDK opens its popover content in the top layer, and resets the browser's drawing of it. */
-[data-slot="popover-content"] {
-  background: var(--c-paper);
-  color: var(--c-ink);
-  border: var(--rule) solid var(--c-field-edge);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-pop);
-  padding: var(--space-3);
-}
-
 @media (max-width: 640px), (pointer: coarse) {
   button,
+  a.group\/button,
   input:not([type="checkbox"], [type="radio"], [type="file"]),
   select {
     min-height: var(--control-touch);
@@ -372,9 +294,7 @@ progress {
   summary {
     padding-block: calc((var(--control-touch) - 1lh) / 2);
   }
-  button {
-    padding: 0 var(--space-4);
-  }
+
 }
 
 @media (prefers-reduced-motion: reduce) {

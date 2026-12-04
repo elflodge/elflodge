@@ -1,3 +1,4 @@
+import { buttonVariants } from "~/components/ui/button";
 import type { JSX } from "@solidjs/web";
 import { focusManager, noop, useMutation, useQuery, useQueryClient } from "@tanstack/solid-query";
 import { Link, createFileRoute, useRouter } from "@tanstack/solid-router";
@@ -556,7 +557,7 @@ function OrganizationPage(props: { organizationId: string }) {
         <h1>Organization</h1>
         <Show when={canInviteOrRename()}>
           <div class="controls">
-            <DialogTrigger controller={inviteDialog} class="primary">
+            <DialogTrigger controller={inviteDialog} class={buttonVariants({ variant: "default" })}>
               Invite a member
             </DialogTrigger>
           </div>
@@ -566,7 +567,7 @@ function OrganizationPage(props: { organizationId: string }) {
         <div class="org-name">
           <strong>{org()?.name}</strong>
           <Show when={canInviteOrRename()}>
-            <DialogTrigger controller={renameDialog}>Rename</DialogTrigger>
+            <DialogTrigger class={buttonVariants({ variant: "outline" })} controller={renameDialog}>Rename</DialogTrigger>
           </Show>
         </div>
       </Show>
@@ -652,7 +653,7 @@ function OrganizationPage(props: { organizationId: string }) {
                       <td role="cell" class="is-act">
                         <div class="controls">
                           <Show when={canChange()}>
-                            <DialogTrigger
+                            <DialogTrigger class={buttonVariants({ variant: "outline" })}
                               controller={changeRoleDialog}
                               payload={row()}
                               aria-label={
@@ -666,7 +667,7 @@ function OrganizationPage(props: { organizationId: string }) {
                             <AlertDialogTrigger
                               controller={confirmRemove}
                               payload={{ member: row(), organization: org()?.name }}
-                              class="danger"
+                              class={buttonVariants({ variant: "destructive" })}
                               aria-label={`Remove ${name()}`}
                             >
                               Remove
@@ -676,7 +677,7 @@ function OrganizationPage(props: { organizationId: string }) {
                             <AlertDialogTrigger
                               controller={confirmLeave}
                               payload={{ member: row(), organization: org()?.name }}
-                              class="danger"
+                              class={buttonVariants({ variant: "destructive" })}
                               aria-label={`Leave ${org()?.name}`}
                             >
                               Leave
@@ -749,7 +750,7 @@ function OrganizationPage(props: { organizationId: string }) {
                                 email: invite().email,
                                 role: invite().role,
                               }}
-                              class="danger"
+                              class={buttonVariants({ variant: "destructive" })}
                               aria-label={`Revoke the invitation for ${invite().email}`}
                             >
                               Revoke

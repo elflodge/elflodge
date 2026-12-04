@@ -1,6 +1,6 @@
+import { Textarea } from "~/components/ui/textarea";
 import type { JSX } from "@solidjs/web";
 import { FieldControl } from "@ui-sdk/solid/field";
-import { Textarea } from "@ui-sdk/solid/textarea";
 import { asError } from "contract";
 
 import type { DraftAgent } from "../batch-draft.ts";

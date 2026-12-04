@@ -1,5 +1,6 @@
+import { Checkbox } from "~/components/ui/checkbox";
+import { Button } from "~/components/ui/button";
 import { createFileRoute } from "@tanstack/solid-router";
-import { Button } from "@ui-sdk/solid/button";
 import { FieldControl } from "@ui-sdk/solid/field";
 import { Show, createSignal } from "solid-js";
 
@@ -101,13 +102,13 @@ function ChangePassword() {
         <label class="check">
           {/* Checked by default: a changed password may mean the old one leaked, and the other
               sessions were signed in with it. */}
-          <input name="revoke-other-sessions" type="checkbox" checked />
+          <Checkbox name="revoke-other-sessions" defaultChecked />
           Sign out of other sessions
         </label>
         <Show when={result()}>
           <Notice role={result()?.role ?? "status"}>{result()?.message}</Notice>
         </Show>
-        <Button type="submit" class="primary" disabled={pending()} focusableWhenDisabled>
+        <Button type="submit" variant="default" disabled={pending()} focusableWhenDisabled>
           Change password
         </Button>
       </form>

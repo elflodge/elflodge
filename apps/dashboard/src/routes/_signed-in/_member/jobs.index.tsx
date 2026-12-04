@@ -1,3 +1,4 @@
+import { Skeleton } from "~/components/ui/skeleton";
 import { useQuery } from "@tanstack/solid-query";
 import { Link, createFileRoute } from "@tanstack/solid-router";
 import type { ListedJob, Runner } from "contract";
@@ -143,7 +144,7 @@ function LoadingList() {
               {() => (
                 <tr class="sk-row">
                   {COLUMNS.map(({ cell }) => (
-                    <td class={cell}>{cell !== "c-beside" && <span class="sk" />}</td>
+                    <td class={cell}>{cell !== "c-beside" && <Skeleton class="h-3" />}</td>
                   ))}
                 </tr>
               )}

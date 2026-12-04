@@ -22,71 +22,6 @@
   }
 }
 
-/* ---------- Button variants: the primary action, and a quiet one that is words alone ---------- */
-/* A link drawn as a button, for a page's one action when it leads to another page. It takes the
-   plain button's look (elements.css) without its specificity, so .primary still wins. */
-a:where(.button) {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-1);
-  min-height: var(--control);
-  padding: 0 var(--space-3);
-  font-weight: var(--weight-medium);
-  color: var(--c-ink);
-  background: var(--c-paper);
-  border: var(--rule) solid var(--c-field-edge);
-  border-radius: var(--radius);
-  text-decoration: none;
-  white-space: nowrap;
-}
-@media (hover: hover) {
-  a:where(.button):hover {
-    background: var(--c-ground-2);
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  a:where(.button):active {
-    transform: translateY(1px);
-  }
-}
-@media (max-width: 640px), (pointer: coarse) {
-  a:where(.button) {
-    min-height: var(--control-touch);
-    padding: 0 var(--space-4);
-  }
-}
-.primary {
-  background: var(--brand-shape);
-  color: var(--c-on-shape);
-  border-color: var(--brand-shape);
-}
-@media (hover: hover) {
-  .primary:hover:not(:disabled, [aria-disabled="true"]) {
-    background: var(--c-primary-hover);
-  }
-}
-.quiet {
-  background: transparent;
-  border-color: transparent;
-}
-/* A destructive control: its words and edge in the failed colour. Filled, it confirms in a dialog. */
-.danger {
-  color: var(--c-failed);
-  border-color: currentColor;
-}
-.danger.is-fill:not(:disabled, [aria-disabled="true"]) {
-  background: var(--c-failed);
-  color: var(--c-paper);
-  border-color: var(--c-failed);
-}
-/* Hover moves the fill toward the ink, darker in light and lighter in dark. */
-@media (hover: hover) {
-  .danger.is-fill:hover:not(:disabled, [aria-disabled="true"]) {
-    background: var(--c-danger-hover);
-  }
-}
-
 /* ---------- The shell: a top bar, then the page full width ---------- */
 .topbar {
   display: flex;
@@ -94,7 +29,7 @@ a:where(.button) {
   gap: var(--space-4);
   min-height: var(--topbar);
   padding: 0 var(--gutter);
-  border-bottom: var(--rule-heavy) solid var(--brand-shape);
+  border-bottom: var(--rule) solid var(--border);
   background: var(--c-ground);
 }
 /* The bar is a known place: its links are not underlined. The account menu's are: it is in the bar's element, not in the bar. */
@@ -220,13 +155,7 @@ a:where(.button) {
   max-height: calc(100dvh - var(--topbar) - var(--space-3));
   overflow: auto;
 }
-/* Folded into the menu at narrow widths, the destinations come first, the current one marked by a rule at its start. */
-.pop-nav {
-  display: none;
-  padding-bottom: var(--space-2);
-  margin-bottom: var(--space-2);
-  border-bottom: var(--rule) solid var(--c-rule);
-}
+.mobile-destinations { display: none; }
 .nav-stack {
   display: flex;
   flex-direction: column;
@@ -295,7 +224,7 @@ a:where(.button) {
   .here {
     display: inline;
   }
-  .pop-nav {
+  .mobile-destinations {
     display: block;
   }
 }
@@ -434,24 +363,6 @@ a:where(.button) {
   padding: 0;
 }
 
-/* ---------- Empty: what belongs here, and the way to it ---------- */
-.empty {
-  padding: var(--space-4) 0;
-  max-width: 40rem;
-}
-.empty h2 {
-  font-size: var(--text-md);
-}
-.empty p {
-  color: var(--c-ink-2);
-  font-size: var(--text-md);
-  line-height: var(--leading-prose);
-  margin-top: var(--space-1);
-}
-.empty .empty-act {
-  margin-top: var(--space-3);
-}
-
 /* ---------- Prose: sentences that explain, at a readable measure ---------- */
 .prose {
   max-width: var(--measure);
@@ -585,41 +496,6 @@ a:where(.button) {
   --m: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2012%2012%22%3E%3Cpath%20d%3D%22M2.4%202.4l7.2%207.2M9.6%202.4l-7.2%207.2%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.9%22%2F%3E%3C%2Fsvg%3E");
 }
 
-/* ---------- Notices: one sentence the reader must not miss, a mark and its words on a wash ---------- */
-.notice {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--space-1) var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-left: var(--rule-heavy) solid;
-  margin: 0 0 var(--space-4);
-  max-width: 60rem;
-}
-.notice > .mark {
-  margin-top: 0.25em;
-}
-/* What failed may be said in the hub's words, which can hold a long address or name with no space to break at.
-   Several refusals joined by line breaks stand on lines of their own. */
-.notice p {
-  white-space: pre-line;
-  max-width: var(--measure);
-  overflow-wrap: anywhere;
-}
-.notice-failed {
-  background: var(--c-failed-wash);
-  border-color: var(--c-failed);
-}
-.notice-failed > .mark {
-  color: var(--c-failed);
-}
-.notice-done {
-  background: var(--c-ground-2);
-  border-color: var(--c-succeeded);
-}
-.notice-done > .mark {
-  color: var(--c-succeeded);
-}
-
 /* ---------- Fields: a label above its field; a plain form is fields one under another ---------- */
 .fields {
   display: grid;
@@ -636,8 +512,8 @@ a:where(.button) {
 .fields > button {
   justify-self: start;
 }
-.page.is-alone > .notice,
-.fields > .notice {
+.page.is-alone > [data-slot="alert"],
+.fields > [data-slot="alert"] {
   margin: 0;
 }
 .field {
@@ -1079,46 +955,14 @@ p:has(> button) + .prose {
   white-space: nowrap;
 }
 
-/* ---------- Dialog parts: a heading under a heavy rule, the body, the actions ----------
-   A long name in the heading or a button, such as a host name, wraps, so it stays inside the dialog. */
-[data-slot="dialog-content"].is-wide {
-  width: 44rem;
-}
-.dialog-h {
-  padding: var(--space-3) var(--space-4);
-  border-bottom: var(--rule-heavy) solid var(--c-rule-strong);
-  overflow-wrap: anywhere;
-}
+/* FormDialog keeps descriptions next to the fields they explain. */
 .dialog-b {
-  overflow-wrap: anywhere;
   display: grid;
   gap: var(--space-3);
-  padding: var(--space-4);
-}
-.dialog-b > .notice {
-  margin: 0;
-}
-/* UI SDK's description part, and a form dialog's live region for a withdrawal, hold the body's
-   paragraphs, which stay the body's own grid items. */
-.dialog-b > [data-slot="alert-dialog-description"],
-.dialog-b > .withdrawal {
-  display: contents;
-}
-.dialog-f {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  border-top: var(--rule) solid var(--c-rule);
-}
-.dialog-f button {
-  max-width: 100%;
-  white-space: normal;
+  padding-block: var(--space-3);
   overflow-wrap: anywhere;
-  text-align: start;
 }
-
+.dialog-b > [data-slot="alert-dialog-description"], .dialog-b > .withdrawal {display: contents;}
 /* ---------- Code: typed text set apart on a band; it scrolls in its own block and never widens the page ---------- */
 .code {
   display: block;
@@ -1234,29 +1078,6 @@ p mark.placeholder {
   .runner {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-
-/* ---------- Loading placeholders: the shape of a record while the first read is pending ---------- */
-.sk {
-  display: block;
-  max-width: 100%;
-  height: 0.75rem;
-  border-radius: var(--radius);
-  background: var(--c-skeleton);
-}
-.sk + .sk {
-  margin-top: var(--space-2);
-}
-.sk.is-title {
-  width: 12rem;
-  height: 1.25rem;
-  margin-block: var(--space-1);
-}
-.sk.is-short {
-  width: 6rem;
-}
-.sk.is-part {
-  width: 70%;
 }
 
 /* ---------- A job’s last recorded status and the conditions reported beside it ---------- */
@@ -1475,19 +1296,19 @@ p mark.placeholder {
 .unit-inline {
   display: none;
 }
-.sk-row .sk {
+.sk-row [data-slot="skeleton"] {
   width: 9rem;
 }
-.sk-row :is(.c-status, .c-cost) .sk {
+.sk-row :is(.c-status, .c-cost) [data-slot="skeleton"] {
   width: 6rem;
 }
-.sk-row .c-job .sk {
+.sk-row .c-job [data-slot="skeleton"] {
   width: 12rem;
 }
-.sk-row .c-tokens .sk {
+.sk-row .c-tokens [data-slot="skeleton"] {
   width: 3rem;
 }
-.sk-row .num .sk {
+.sk-row .num [data-slot="skeleton"] {
   margin-left: auto;
 }
 /* A day line between a list's days. */
@@ -1740,9 +1561,7 @@ p mark.placeholder {
   margin-bottom: var(--space-3);
   border-bottom: var(--rule) solid var(--c-rule);
 }
-.filter-toggle {
-  display: none;
-}
+
 
 .filters-row {
   display: flex;
@@ -1803,9 +1622,6 @@ p mark.placeholder {
 }
 @media (max-width: 760px) {
   .filter-toggle {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
     min-height: var(--control-touch);
   }
   .filter-toggle[aria-expanded="false"] + form {
@@ -2259,10 +2075,10 @@ p mark.placeholder {
 }
 .events-edge-note > p,
 .events-edge-note > div > p,
-.events-edge-note .notice {
+.events-edge-note [data-slot="alert"] {
   padding-block: calc((var(--edge-control) - 1lh) / 2);
 }
-.events-edge-note .notice {
+.events-edge-note [data-slot="alert"] {
   margin: 0;
 }
 .events-edge-note[aria-hidden],
@@ -2439,26 +2255,6 @@ p mark.placeholder {
   }
 }
 
-/* Parent pages above a record heading. The whole identifier stays in the facts. */
-.crumbs ol,
-.crumbs li {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  gap: var(--space-2);
-}
-.crumbs ol {
-  list-style: none;
-  margin: 0 0 var(--space-1);
-  padding: 0;
-}
-.crumbs li:first-child {
-  flex: none;
-}
-.crumbs {
-  color: var(--c-ink-2);
-  font-size: var(--text-xs);
-}
 /* A current count of zero has no running lamp. */
 .ledger .is-zero .s-running,
 .ledger .is-zero .mark-running {

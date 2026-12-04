@@ -1,3 +1,5 @@
+import { Input } from "~/components/ui/input";
+import { buttonVariants } from "~/components/ui/button";
 import {
   Link,
   Outlet,
@@ -5,7 +7,6 @@ import {
   useChildMatches,
   useLocation,
 } from "@tanstack/solid-router";
-import { Input } from "@ui-sdk/solid/input";
 import { batchStatusSchema, LABEL_KEY_PATTERN, MAX_LABEL_NAME_LENGTH } from "contract";
 import { createSignal } from "solid-js";
 import * as z from "zod/mini";
@@ -73,7 +74,7 @@ function Batches() {
         <div class="head">
           <h1>Batches</h1>
           <div class="controls">
-            <Link class="button primary" to="/batches/-/new">
+            <Link class={buttonVariants({ variant: "default" })} to="/batches/-/new">
               Submit a Batch
             </Link>
           </div>

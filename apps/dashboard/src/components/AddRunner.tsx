@@ -1,10 +1,9 @@
+import { DialogContent, DialogTitle, DialogFooter } from "~/components/ui/dialog";
+import { buttonVariants, Button } from "~/components/ui/button";
 import { useQueryClient } from "@tanstack/solid-query";
-import { Button } from "@ui-sdk/solid/button";
 import {
   Dialog,
   DialogClose,
-  DialogContent,
-  DialogTitle,
   DialogTrigger,
 } from "@ui-sdk/solid/dialog";
 import type { Runner } from "contract";
@@ -103,8 +102,8 @@ export function AddRunner(props: AddRunnerProps) {
   const [pending, setPending] = createSignal(false);
   return (
     <Dialog dismissible={!pending()} closeOnOutsidePress={false} container={document.body}>
-      <DialogTrigger class="primary">Add Runner</DialogTrigger>
-      <DialogContent class="is-wide" initialFocus="content">
+      <DialogTrigger class={buttonVariants({ variant: "default" })}>Add Runner</DialogTrigger>
+      <DialogContent class="sm:max-w-2xl" initialFocus="content">
         {() => <Instructions {...props} pending={pending()} onPendingChange={setPending} />}
       </DialogContent>
     </Dialog>
@@ -157,13 +156,13 @@ function Instructions(
 
   return (
     <>
-      <DialogTitle class="dialog-h">Add Runner</DialogTitle>
+      <DialogTitle class="wrap-anywhere">Add Runner</DialogTitle>
       <div class="dialog-b">
         <p>Run this on the machine that will run jobs. It needs Docker.</p>
         <Show
           when={key()}
           fallback={
-            <Button
+            <Button variant="outline"
               onClick={createKey}
               pendingAnnouncement="Working…"
               disabled={!props.managesKeys}
@@ -192,7 +191,7 @@ function Instructions(
                       its request is pending and while its refusal shows, so focus stays with the
                       request and its answer. A reader who lost permission cannot press it again. */}
                   <Show when={props.managesKeys || state.pending || !!state.error}>
-                    <button {...button}>Create a registration key</button>
+                    <button class={buttonVariants({ variant: "outline" })} {...button}>Create a registration key</button>
                   </Show>
                   <Show when={state.pending}>
                     <p class="note">Working…</p>
@@ -251,7 +250,7 @@ function Instructions(
             place of <mark class="placeholder">{HUB_PLACEHOLDER}</mark>, put the address the
             Runner's machine reaches it at;{" "}
           </Show>
-          <Button
+          <Button variant="outline"
             disabled={props.pending}
             render={(link) => (
               <a
@@ -266,7 +265,7 @@ function Instructions(
         </p>
         <p>
           Its jobs run on OpenRouter's free models. To use another model, follow{" "}
-          <Button
+          <Button variant="outline"
             disabled={props.pending}
             render={(link) => (
               <a
@@ -310,15 +309,15 @@ function Instructions(
           </Show>
         </div>
       </div>
-      <div class="dialog-f">
+      <DialogFooter>
         <DialogClose
           render={(close) => (
-            <Button {...close} disabled={props.pending} focusableWhenDisabled>
+            <Button variant="outline" {...close} disabled={props.pending} focusableWhenDisabled>
               Close
             </Button>
           )}
         />
-      </div>
+      </DialogFooter>
     </>
   );
 }

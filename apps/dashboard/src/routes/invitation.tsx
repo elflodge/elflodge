@@ -1,9 +1,9 @@
+import { Input } from "~/components/ui/input";
+import { Button } from "~/components/ui/button";
 import type { JSX } from "@solidjs/web";
 import { focusManager, useQuery, useQueryClient } from "@tanstack/solid-query";
 import { Link, createFileRoute, useLocation, useNavigate, useRouter } from "@tanstack/solid-router";
-import { Button } from "@ui-sdk/solid/button";
 import { FieldControl } from "@ui-sdk/solid/field";
-import { Input } from "@ui-sdk/solid/input";
 import { INVITATION_HEADER, PASSWORD_LENGTH, problemOf } from "contract";
 import {
   Match,
@@ -149,7 +149,7 @@ function ReadInvitation(props: { invitationId: string }) {
             The invitation could not be read{failureDetailSuffix(hubFailureDetail(preview.error))}
           </Notice>
           <p>
-            <Button class="primary" onClick={() => preview.refetch()}>
+            <Button variant="default" onClick={() => preview.refetch()}>
               Try again
             </Button>
           </p>
@@ -337,7 +337,7 @@ function AcceptInvitation(props: {
             <Show when={error()} keyed>
               {(message) => <Notice role="alert">{message}</Notice>}
             </Show>
-            <Button type="submit" disabled={pending()} focusableWhenDisabled>
+            <Button variant="outline" type="submit" disabled={pending()} focusableWhenDisabled>
               Sign out to use it
             </Button>
           </form>
@@ -389,7 +389,7 @@ function AcceptInvitation(props: {
             <Show when={error()} keyed>
               {(message) => <Notice role="alert">{message}</Notice>}
             </Show>
-            <Button type="submit" class="primary" disabled={pending()} focusableWhenDisabled>
+            <Button type="submit" variant="default" disabled={pending()} focusableWhenDisabled>
               {session() ? join() : "Create account and join"}
             </Button>
           </form>

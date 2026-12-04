@@ -1,3 +1,6 @@
+import { Input } from "~/components/ui/input";
+import { Button } from "~/components/ui/button";
+import { NativeSelect } from "~/components/ui/native-select";
 import { useQuery } from "@tanstack/solid-query";
 import {
   Link,
@@ -8,9 +11,7 @@ import {
   stripSearchParams,
   useRouter,
 } from "@tanstack/solid-router";
-import { Button } from "@ui-sdk/solid/button";
 import { FieldControl } from "@ui-sdk/solid/field";
-import { Input } from "@ui-sdk/solid/input";
 import {
   LABEL_KEY_PATTERN,
   problemOf,
@@ -285,7 +286,7 @@ function ReportForm(props: { report?: UsageReport; error?: unknown }) {
         {/* Desktop Firefox 125 and Safari 17.5 have no month picker. */}
         <Field class="filter-field" label="Range" error={field("range")}>
           <FieldControl
-            render={(part) => <select {...part} />}
+            render={(part) => <NativeSelect {...part} />}
             name="period"
             onChange={({ currentTarget }) => setRange(currentTarget.value)}
           >
@@ -318,7 +319,7 @@ function ReportForm(props: { report?: UsageReport; error?: unknown }) {
         </Show>
         <Field class="filter-field" label="Grouped by" error={field("group")}>
           <FieldControl
-            render={(part) => <select {...part} />}
+            render={(part) => <NativeSelect {...part} />}
             name="groupBy"
             onChange={({ currentTarget }) => setGroup(currentTarget.value)}
           >
@@ -341,7 +342,7 @@ function ReportForm(props: { report?: UsageReport; error?: unknown }) {
           </Field>
         </Show>
         <span class="filter-act">
-          <Button type="submit" class="primary" disabled={pending()} focusableWhenDisabled>
+          <Button type="submit" variant="default" disabled={pending()} focusableWhenDisabled>
             Show
           </Button>
         </span>

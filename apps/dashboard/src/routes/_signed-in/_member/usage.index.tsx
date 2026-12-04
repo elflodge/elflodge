@@ -1,3 +1,4 @@
+import { Empty } from "~/components/ui/empty";
 import { useQuery } from "@tanstack/solid-query";
 import { Link, createFileRoute } from "@tanstack/solid-router";
 import { parseUsagePeriod, problemOf } from "contract";
@@ -114,10 +115,10 @@ function Report() {
       <Show
         when={query.data.jobEnds > 0}
         fallback={
-          <div class="empty">
+          <Empty >
             <h2>{empty()}</h2>
             <Show when={range() !== "30d"}>
-              <p class="empty-act">
+              <p >
                 <Link
                   class="stands-alone"
                   to="/usage"
@@ -128,7 +129,7 @@ function Report() {
                 </Link>
               </p>
             </Show>
-          </div>
+          </Empty>
         }
       >
         <UsageLedgers report={query.data} showYears={showYears()} />

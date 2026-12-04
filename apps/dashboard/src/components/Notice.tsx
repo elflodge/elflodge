@@ -1,3 +1,4 @@
+import { Alert, AlertDescription } from "~/components/ui/alert";
 import type { JSX } from "@solidjs/web";
 
 /**
@@ -10,17 +11,13 @@ export function Notice(props: {
   focusRef?: (element: HTMLDivElement) => void;
 }) {
   return (
-    <div
-      class={props.role === "alert" ? "notice notice-failed" : "notice notice-done"}
+    <Alert
+      variant={props.role === "alert" ? "destructive" : "default"}
       role={props.role}
       ref={(element) => props.focusRef?.(element)}
       tabindex={props.focusRef ? -1 : undefined}
     >
-      <span
-        class={props.role === "alert" ? "mark mark-failed" : "mark mark-succeeded"}
-        aria-hidden="true"
-      />
-      <p>{props.children}</p>
-    </div>
+      <AlertDescription class="whitespace-pre-line wrap-anywhere">{props.children}</AlertDescription>
+    </Alert>
   );
 }

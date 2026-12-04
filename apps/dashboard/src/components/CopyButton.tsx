@@ -1,3 +1,4 @@
+import { buttonVariants } from "~/components/ui/button";
 import { announce, prepareAnnouncements } from "@ui-sdk/core";
 import { asError } from "contract";
 import { createSignal } from "solid-js";
@@ -42,7 +43,7 @@ export function CopyButton(props: {
 
   return (
     <p class="copy">
-      <button
+      <button class={buttonVariants({ variant: "outline" })}
         type="button"
         aria-label={props.accessibleLabel}
         aria-describedby={props.describedBy}

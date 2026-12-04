@@ -1,8 +1,8 @@
+import { Input } from "~/components/ui/input";
 import type { JSX } from "@solidjs/web";
 import { useMutation } from "@tanstack/solid-query";
 import type { DialogController } from "@ui-sdk/solid/dialog";
 import { Field as SDKField, FieldDescription, FieldLabel } from "@ui-sdk/solid/field";
-import { Input } from "@ui-sdk/solid/input";
 import { Radio, RadioGroup, RadioIndicator } from "@ui-sdk/solid/radio";
 import { For, Show, createMemo, createSignal, createUniqueId, untrack } from "solid-js";
 

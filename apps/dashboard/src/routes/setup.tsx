@@ -1,8 +1,8 @@
+import { Input } from "~/components/ui/input";
+import { Button } from "~/components/ui/button";
 import { ORPCError } from "@orpc/client";
 import { Link, createFileRoute, redirect, useLocation, useNavigate } from "@tanstack/solid-router";
-import { Button } from "@ui-sdk/solid/button";
 import { FieldControl } from "@ui-sdk/solid/field";
-import { Input } from "@ui-sdk/solid/input";
 import { Show, createSignal } from "solid-js";
 
 import { api, failureDetailSuffix, hubFailureDetail, readFromHub } from "../api-client.ts";
@@ -146,7 +146,7 @@ function Setup() {
             <Show when={error()} keyed>
               {(message) => <Notice role="alert">{message}</Notice>}
             </Show>
-            <Button type="submit" class="primary" disabled={pending()} focusableWhenDisabled>
+            <Button type="submit" variant="default" disabled={pending()} focusableWhenDisabled>
               Create owner
             </Button>
           </form>

@@ -1,10 +1,9 @@
+import { DialogContent, DialogTitle, DialogFooter } from "~/components/ui/dialog";
+import { buttonVariants, Button } from "~/components/ui/button";
 import type { JSX } from "@solidjs/web";
-import { Button } from "@ui-sdk/solid/button";
 import {
   Dialog,
   DialogClose,
-  DialogContent,
-  DialogTitle,
   type DialogController,
 } from "@ui-sdk/solid/dialog";
 import { Show, createSignal, onCleanup, onFlush, untrack } from "solid-js";
@@ -106,7 +105,7 @@ export function FormDialog<A, T = undefined>(props: FormDialogProps<A, T>) {
       closeOnOutsidePress={false}
       {...root}
     >
-      <DialogContent<T> class={props.wide ? "is-wide" : undefined} finalFocus={finalFocus}>
+      <DialogContent<T> class={props.wide ? "sm:max-w-2xl" : undefined} finalFocus={finalFocus}>
         {(state) => (
           <OpenForm
             {...props}
@@ -186,7 +185,7 @@ function OpenForm<A, T>(
         );
       }}
     >
-      <DialogTitle class="dialog-h">
+      <DialogTitle class="wrap-anywhere">
         <Show when={answer()} keyed fallback={props.heading(payload)}>
           {(shown) => props.answer?.heading(shown.value)}
         </Show>
@@ -222,12 +221,12 @@ function OpenForm<A, T>(
                 {(message) => <Notice role="alert">{message}</Notice>}
               </Show>
             </div>
-            <div class="dialog-f">
+            <DialogFooter>
               {/* Marked disabled while the hub answers, and focusable, so a member who moved there
                   stays there. */}
               <DialogClose
                 render={(close) => (
-                  <Button {...close} disabled={props.pending()} focusableWhenDisabled>
+                  <Button variant="outline" {...close} disabled={props.pending()} focusableWhenDisabled>
                     {props.dismissLabel ?? "Cancel"}
                   </Button>
                 )}
@@ -237,13 +236,13 @@ function OpenForm<A, T>(
                   form; it also refuses the press that Enter in a field makes on it. */}
               <Button
                 type="submit"
-                class="primary"
+                variant="default"
                 disabled={props.pending() || !!withdrawn()}
                 focusableWhenDisabled
               >
                 {props.confirm}
               </Button>
-            </div>
+            </DialogFooter>
           </>
         }
       >
@@ -254,9 +253,9 @@ function OpenForm<A, T>(
                 buttonRef: settledRef((button: HTMLButtonElement) => button.focus()),
               })}
             </div>
-            <div class="dialog-f">
-              <DialogClose>Done</DialogClose>
-            </div>
+            <DialogFooter>
+              <DialogClose class={buttonVariants({ variant: "outline" })}>Done</DialogClose>
+            </DialogFooter>
           </>
         )}
       </Show>

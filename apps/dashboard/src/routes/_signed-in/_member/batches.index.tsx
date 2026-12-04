@@ -1,3 +1,4 @@
+import { Skeleton } from "~/components/ui/skeleton";
 import { useQuery } from "@tanstack/solid-query";
 import { Link, createFileRoute } from "@tanstack/solid-router";
 import type { ListedBatch } from "contract";
@@ -141,7 +142,7 @@ function BatchTable(props: { batches?: ListedBatch[] }) {
                   <tr>
                     {COLUMNS.map(({ cell, heading }) => (
                       <td class={cell} data-l={cell === "is-id" ? undefined : heading}>
-                        <span class="sk" />
+                        <Skeleton class="h-3" />
                       </td>
                     ))}
                   </tr>

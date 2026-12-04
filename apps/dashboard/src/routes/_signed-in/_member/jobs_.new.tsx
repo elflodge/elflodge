@@ -1,8 +1,8 @@
+import { Textarea } from "~/components/ui/textarea";
+import { Input } from "~/components/ui/input";
+import { Button } from "~/components/ui/button";
 import { useMutation, useQueryClient } from "@tanstack/solid-query";
 import { Link, createFileRoute, useRouter } from "@tanstack/solid-router";
-import { Button } from "@ui-sdk/solid/button";
-import { Input } from "@ui-sdk/solid/input";
-import { Textarea } from "@ui-sdk/solid/textarea";
 import { BATCH_ID_PATTERN, MAX_BATCH_ID_LENGTH, batchCreationSchema } from "contract";
 import { Show, createSignal } from "solid-js";
 
@@ -227,7 +227,7 @@ function SubmitJob() {
             </Show>
           </Notice>
         </Show>
-        <Button class="primary" type="submit" disabled={pending()} focusableWhenDisabled>
+        <Button variant="default" type="submit" disabled={pending()} focusableWhenDisabled>
           Submit job
         </Button>
         <p role="status" class={pending() ? "note" : "vh"}>

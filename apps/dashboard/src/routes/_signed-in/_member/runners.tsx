@@ -1,3 +1,5 @@
+import { buttonVariants } from "~/components/ui/button";
+import { Empty } from "~/components/ui/empty";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query";
 import { createFileRoute } from "@tanstack/solid-router";
 import {
@@ -151,13 +153,13 @@ function Runners() {
         <Show
           when={list().length}
           fallback={
-            <div class="empty">
+            <Empty >
               <h2>No Runners yet</h2>
               <p>
                 A Runner runs jobs. Add one with the command Add Runner gives, and it is listed here
                 once it registers.
               </p>
-            </div>
+            </Empty>
           }
         >
           <RunnerList
@@ -264,7 +266,7 @@ function RunnerList(props: {
                   <AlertDialogTrigger
                     controller={props.confirmRemove}
                     payload={{ id: runner().id, name: runner().name, sid: sid() }}
-                    class="danger"
+                    class={buttonVariants({ variant: "destructive" })}
                     aria-label={`Remove ${runner().name} ${sid()}`}
                   >
                     Remove

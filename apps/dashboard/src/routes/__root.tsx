@@ -9,7 +9,7 @@ import { PRODUCT } from "../page-title.ts";
 import appCss from "../styles/app.css?url";
 // The two faces are linked from here, not imported by app.css: the build's notices list the packages
 // that modules import, and the faces' licence asks to travel with them.
-import sansCss from "@fontsource-variable/instrument-sans/wght.css?url";
+import sansCss from "@fontsource-variable/geist/wght.css?url";
 import monoCss from "@fontsource-variable/jetbrains-mono/wght.css?url";
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({

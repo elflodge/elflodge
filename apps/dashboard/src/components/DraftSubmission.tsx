@@ -1,11 +1,11 @@
+import { AlertDialogContent, AlertDialogTitle, AlertDialogFooter } from "~/components/ui/alert-dialog";
+import { buttonVariants } from "~/components/ui/button";
 import type { JSX } from "@solidjs/web";
 import { useBlocker, useRouter } from "@tanstack/solid-router";
 import {
   AlertDialog,
   AlertDialogClose,
-  AlertDialogContent,
   AlertDialogDescription,
-  AlertDialogTitle,
 } from "@ui-sdk/solid/alert-dialog";
 import { problemOf } from "contract";
 import { For, Show, createOptimistic, createSignal } from "solid-js";
@@ -240,7 +240,7 @@ export function LeaveDialog(props: {
       }}
     >
       <AlertDialogContent>
-        <AlertDialogTitle class="dialog-h">
+        <AlertDialogTitle class="wrap-anywhere">
           {props.submission.mayHaveRecord() ? "Leave this page?" : "Leave without submitting?"}
         </AlertDialogTitle>
         {/* A create sent while the question is open changes what it says. */}
@@ -250,12 +250,12 @@ export function LeaveDialog(props: {
             : `The ${props.record} has not been submitted.`}
           {props.submission.holdsDraft() ? ` Leaving this page loses ${props.loses}.` : ""}
         </AlertDialogDescription>
-        <div class="dialog-f">
-          <AlertDialogClose>Stay</AlertDialogClose>
-          <AlertDialogClose value="leave" class="danger is-fill">
+        <AlertDialogFooter>
+          <AlertDialogClose class={buttonVariants({ variant: "outline" })}>Stay</AlertDialogClose>
+          <AlertDialogClose value="leave" class={buttonVariants({ variant: "destructive" })}>
             Leave the page
           </AlertDialogClose>
-        </div>
+        </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
   );
