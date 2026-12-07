@@ -117,10 +117,10 @@
 
 /* UI SDK keeps a closing part on the page until every transition and animation inside it has
    ended. A press on a dialog's Close starts its button's colour transition, which would keep a
-   one-time key in the page after focus has returned. Nothing inside a closing part needs to move;
-   important, as an important declaration in an earlier layer outranks the utilities that set them. */
+   one-time key in the page after focus has returned. Stop motion inside the closing dialog content.
+   Important declarations in this layer take precedence over the transition utilities. */
 @layer dashboard {
-  [data-ending-style] * {
+  [data-slot="dialog-content"][data-ending-style] * {
     transition: none !important;
     animation: none !important;
   }
