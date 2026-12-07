@@ -7,18 +7,22 @@ import {
   NO_JOBS_LISTED,
   aBatch,
   aConversation,
+  aFailedCommand,
   aFailure,
   aJob,
   aListedJob,
   aMessage,
   aStart,
   aSuccess,
+  aToolResult,
+  anAgentStep,
   failedFor,
 } from "../records.ts";
 import {
   focus,
   innerText,
   isVisible,
+  mountAgain,
   runClockUntil,
   test,
   texts,
@@ -509,7 +513,89 @@ test("a member reads the latest hundred Events in journal order, then earlier on
   await expect
     .element(page.getByCSS(".events-edge-note").filter({ hasText: "There are no earlier Events." }))
     .toHaveFocus();
-  await expect.element(page.getByRole("button", { name: "Show all 66 lines" })).toBeVisible();
+});
+
+test("a member reads what the agent said and what failed at once, and opens the rest one Event at a time or all together", async ({
+  hub,
+  open,
+}) => {
+  const step = { thinking: "Start with April.", text: "I will count them.", command: "ls\nwc -l" };
+  const page = await openJob(hub, open, {
+    job: runningJob("event-disclosures"),
+    events: [...history(1), anAgentStep(20, step), aFailedCommand(21, "ls: no April\nls: no May")],
+  });
+  const timeline = page.getByCSS("ol.timeline");
+  await expect.element(timeline.getByText("I will count them.")).toBeVisible();
+  await expect.element(timeline).toMatchTextContent("Error. Command exited with code 2");
+  const thinking = timeline.getByText("Start with April.");
+  const command = page.getByLabelText("Command for call-20");
+  const failedOutput = page.getByLabelText("Result of call-21");
+  await expect.element(thinking).toHaveLength(0);
+  await expect.element(command).toHaveLength(0);
+  await expect.element(failedOutput).toHaveLength(0);
+
+  // The trigger answers while the page waits for a poll of the Events.
+  const poll = hub.jobs.events.hold();
+  await vi.advanceTimersByTimeAsync(5_000);
+  await poll.arrived;
+  const trigger = page.getByRole("button", { name: "Thinking; calls bash: ls, Event 20" });
+  await focus(trigger);
+  await userEvent.keyboard("{Enter}");
+  await expect.element(trigger).toHaveAttribute("aria-expanded", "true");
+  await expect.element(thinking).toBeVisible();
+  await expect.element(command).toHaveTextContent("ls wc -l");
+  await expect.element(failedOutput).toHaveLength(0);
+  poll.release();
+
+  await page.getByRole("button", { name: "Expand all" }).click();
+  await expect.element(page.getByLabelText("Result of call-10")).toMatchTextContent("Invoice 66");
+  await expect.element(failedOutput).toMatchTextContent("ls: no May");
+  await page.getByRole("button", { name: "Collapse all" }).click();
+  await expect.element(page.getByCSS("ol.timeline [aria-expanded=true]")).toHaveLength(0);
+  await expect.element(timeline).toMatchTextContent("Error. Command exited with code 2");
+});
+
+test("a link to an Event opens it: on arrival from an earlier page, on reload, from the page, and on Back", async ({
+  hub,
+  open,
+}) => {
+  const journal = { job: runningJob("linked-event"), events: history(202) };
+  journal.events.push(aToolResult(2030, 12));
+  serve(hub, journal);
+  const page = await open(`jobs/${journal.job.id}#event-10`);
+  const early = page.getByCSS("#event-10");
+  const earlyResult = page.getByLabelText("Result of call-10");
+  await expect.element(earlyResult).toBeVisible();
+  await expect.element(early).toHaveFocus();
+  await expect.element(early).toBeInViewport();
+
+  mountAgain();
+  await expect.element(earlyResult).toBeVisible();
+  await expect.element(early).toBeInViewport();
+
+  // Closed by the member, it opens again from a link to the address already shown.
+  const trigger = page.getByRole("button", { name: "66 lines: Invoice 1, Event 10" });
+  await trigger.click();
+  await expect.element(earlyResult).toHaveLength(0);
+  await early.click();
+  await expect.element(earlyResult).toBeVisible();
+
+  const lateResult = page.getByLabelText("Result of call-2030");
+  await page.getByCSS("#event-2030").click();
+  await expect.element(lateResult).toBeVisible();
+  await trigger.click();
+  // The filter hides the tool result that Back returns to.
+  await page.getByText("Runner’s records and errors").click();
+  await expect.element(early).not.toBeVisible();
+  window.history.back();
+  await expect.element(earlyResult).toBeVisible();
+  await expect.element(page.getByRole("radio", { name: "Everything" })).toBeChecked();
+  await expect.element(early).toBeInViewport();
+  await page.getByRole("button", { name: "12 lines: Invoice 1, Event 2030" }).click();
+  await expect.element(lateResult).toHaveLength(0);
+  window.history.forward();
+  await expect.element(lateResult).toBeVisible();
+  await expect.element(page.getByCSS("#event-2030")).toBeInViewport();
 });
 
 test("a member can retry a refused earlier page from its own box", async ({ hub, open }) => {
@@ -752,12 +838,4 @@ test("a member can read a failure reason added by a newer hub on the job and its
     .element(full.getByText("(unknown to this dashboard version)"))
     .toBeInViewport({ ratio: 1 });
   await expect.element(full).toMatchTextContent("Provider unavailable.");
-  await page.getByText("One line each").click();
-  const summary = event.getByCSS(".ev-line");
-  await expect.element(summary).toBeVisible();
-  (await summary.findElement()).scrollIntoView({ block: "center" });
-  await expect.element(summary.getByText("Unknown failure reason")).toBeInViewport({
-    ratio: 1,
-  });
-  await expect.element(summary.getByCSS("[title]")).toHaveAttribute("title", words);
 });

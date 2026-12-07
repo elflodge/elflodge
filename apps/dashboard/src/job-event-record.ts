@@ -71,7 +71,13 @@ const entry = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal(JOB_SUCCEEDED), data: jobSuccessSchema }),
   z.object({ kind: z.literal("pi.assistant"), model: z.tuple([assistant]) }),
   z.object({ kind: z.literal("pi.user"), model: z.tuple([user]) }),
-  z.object({ kind: z.literal("pi.tool-result"), model: z.tuple([toolResult]) }),
+  z.object({
+    kind: z.literal("pi.tool-result"),
+    model: z.tuple([toolResult]),
+    data: z.optional(
+      z.object({ diagnostics: z.optional(z.array(z.object({ message: z.string() }))) }),
+    ),
+  }),
   z.object({
     kind: z.literal("pi.compaction"),
     model: z.tuple([user]),

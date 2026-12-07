@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web";
 import {
   JOB_CANCELLED,
   JOB_FAILED,
@@ -7,19 +8,27 @@ import {
   JOB_STARTED,
   JOB_SUCCEEDED,
 } from "contract";
-import { For, Show } from "solid-js";
+import { capitalize } from "effect/String";
+import { For, Show, createMemo } from "solid-js";
+
+import { buttonVariants } from "~/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "~/components/ui/collapsible";
+import { cn } from "~/lib/utils";
 
 import { TIME_SECONDS, formatCount, formatUsd, plural } from "../format.ts";
 import type { EventToolCall, ReadJobEvent } from "../job-event-record.ts";
 import { Instant } from "./Instant.tsx";
 import { FAILURE_WORDS, FailureReason, unknownWord } from "./JobStatus.tsx";
-import { TextPreview, countLines } from "./TextPreview.tsx";
+import { countLines } from "./TextPreview.tsx";
 
 interface RowProps {
   row: ReadJobEvent;
   shortRunId?: string;
   subAgent?: boolean;
   currentOutput?: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onFollow: (event: MouseEvent & { currentTarget: HTMLAnchorElement }) => void;
 }
 
 function formatLines(text: string) {
@@ -27,17 +36,37 @@ function formatLines(text: string) {
   return `${formatCount(count)} ${plural(count, "line", "lines")}`;
 }
 
+/** The first line with words, cut so that one long line does not become a control's whole name. */
+function excerpt(text: string) {
+  const line = text.trim().split("\n", 1)[0] ?? "";
+  return line.length > 120 ? `${line.slice(0, 120)}…` : line;
+}
+
+function Code(props: { text: string; label: string; wraps?: boolean }) {
+  return (
+    <pre class={["code", { wraps: !!props.wraps }]} tabindex="0" aria-label={props.label}>
+      {props.text}
+    </pre>
+  );
+}
+
+function callSummary({ name, arguments: args }: EventToolCall) {
+  const subject =
+    name === "bash" && typeof args["command"] === "string"
+      ? args["command"]
+      : name === "write" && typeof args["path"] === "string"
+        ? args["path"]
+        : Object.keys(args).length
+          ? JSON.stringify(args)
+          : "";
+  return `calls ${name}${subject && `: ${excerpt(subject)}`}`;
+}
+
 function Call(props: { call: EventToolCall }) {
-  const { name, id, arguments: args } = props.call;
   function argumentsBody() {
-    if (props.call.argumentsError !== undefined) {
-      return (
-        <TextPreview text={props.call.argumentsError} label={`Invalid arguments of ${id}`} wraps />
-      );
-    }
-    if (name === "bash" && typeof args["command"] === "string") {
-      return <TextPreview text={args["command"]} label={`Command for ${id}`} wraps />;
-    }
+    const { name, id, arguments: args } = props.call;
+    if (name === "bash" && typeof args["command"] === "string")
+      return <Code text={args["command"]} label={`Command for ${id}`} wraps />;
     if (
       name === "write" &&
       typeof args["path"] === "string" &&
@@ -48,21 +77,16 @@ function Call(props: { call: EventToolCall }) {
           <p>
             to <code>{args["path"]}</code>, {formatLines(args["content"])}
           </p>
-          <details>
-            <summary>Show what it writes</summary>
-            <pre class="code" tabindex="0" aria-label={`What ${id} writes`}>
-              {args["content"]}
-            </pre>
-          </details>
+          <Code text={args["content"]} label={`What ${id} writes`} />
         </>
       );
     }
-    return <TextPreview label={`Arguments of ${id}`} text={JSON.stringify(args, null, 2)} />;
+    return <Code text={JSON.stringify(args, null, 2)} label={`Arguments of ${id}`} />;
   }
   return (
     <div class="call">
       <p>
-        Tool call <b>{name}</b> <code>{id}</code>
+        Tool call <b>{props.call.name}</b> <code>{props.call.id}</code>
       </p>
       {argumentsBody()}
     </div>
@@ -99,7 +123,7 @@ function agentStop(reason: string) {
   }
 }
 
-function eventLabel({ row }: RowProps) {
+function eventLabel(row: ReadJobEvent) {
   const record = row.record;
   if (row.kind === "conversation" && row.relation) {
     const { owner, parent } = row.relation;
@@ -131,46 +155,113 @@ function eventLabel({ row }: RowProps) {
   }
 }
 
-function firstLine(text: string) {
-  return text.trimStart().split("\n", 1)[0] ?? "";
+/** What stands behind a row's one disclosure: its trigger's words, and what opens. */
+interface Folded {
+  summary: string;
+  content: () => JSX.Element;
 }
 
-function summary(row: ReadJobEvent) {
+function foldedText(text: string, content: () => JSX.Element): Folded {
+  return { summary: `${formatLines(text)}: ${excerpt(text)}`, content };
+}
+
+/** A message whose trigger would already say all of it has nothing to fold. */
+function isShort(text: string) {
+  return excerpt(text) === text.trim();
+}
+
+function toolResult(record: Extract<ReadJobEvent["record"], { kind: "pi.tool-result" }>) {
+  const message = record.model[0];
+  const diagnostics = record.data?.diagnostics ?? [];
+  // pi ends the content with one part that renders the diagnostics.
+  const output = messageText(diagnostics.length ? message.content.slice(0, -1) : message.content);
+  const text = messageText(message.content);
+  if (!message.isError) return { text: text.trim() ? text : undefined };
+  // A tool can report an error in its content alone, which is then the failure to show.
+  return diagnostics.length
+    ? {
+        error: diagnostics.map((diagnostic) => diagnostic.message).join("\n"),
+        text: output.trim() ? text : undefined,
+      }
+    : { error: text };
+}
+
+function foldedContent(row: ReadJobEvent, currentOutput?: boolean): Folded | undefined {
   const record = row.record;
   switch (record?.kind) {
+    case JOB_STARTED:
+    case JOB_RESUMED:
+    case JOB_RECOVERED:
+    case JOB_PAUSED:
+    case JOB_CANCELLED:
     case JOB_FAILED:
-      return (
-        <>
-          , <FailureReason reason={record.data.reason} />
-        </>
-      );
+    case "pi.system":
+      return undefined;
+    case JOB_SUCCEEDED: {
+      if (currentOutput) return undefined;
+      const text = JSON.stringify(record.data.output, null, 2);
+      return foldedText(text, () => <Code text={text} label={`Output in Event ${row.id}`} />);
+    }
     case "pi.user":
     case "pi.compaction":
-      return `: ${firstLine(messageText(record.model[0].content))}`;
+    case "pi.reset": {
+      const text = record.model && messageText(record.model[0].content);
+      return text === undefined || isShort(text)
+        ? undefined
+        : foldedText(text, () => <p class="say">{text}</p>);
+    }
     case "pi.tool-result": {
-      const message = record.model[0];
-      const body = messageText(message.content);
-      return `: ${message.isError ? "Error, " : ""}${body.includes("\n") && !message.isError ? formatLines(body) : firstLine(body)}`;
+      const { text } = toolResult(record);
+      const { toolCallId } = record.model[0];
+      return text === undefined
+        ? undefined
+        : foldedText(text, () => (
+            <Code text={text} label={`Result of ${toolCallId}`} wraps={!text.includes("\n")} />
+          ));
     }
     case "pi.assistant": {
-      const message = record.model[0];
-      const pieces = message.content.flatMap((part) => {
-        if (part.type === "text") return [firstLine(part.text)];
-        if (part.type === "toolCall") return [`calls ${part.name} ${part.id}`];
-        return [];
-      });
-      pieces.push(agentStop(message.stopReason));
-      if (message.errorMessage) pieces.push(firstLine(message.errorMessage));
-      return `: ${pieces.filter(Boolean).join(" ")}`;
+      const parts = record.model[0].content
+        .filter((part) => part.type !== "text")
+        .filter((part) =>
+          part.type === "toolCall"
+            ? part.argumentsError === undefined
+            : part.redacted || part.thinking.trim(),
+        );
+      if (!parts.length) return undefined;
+      const summary = parts
+        .map((part) => (part.type === "toolCall" ? callSummary(part) : "thinking"))
+        .join("; ");
+      return {
+        summary: capitalize(summary),
+        content: () => (
+          <For each={parts}>
+            {(part) =>
+              part.type === "toolCall" ? (
+                <Call call={part} />
+              ) : (
+                <p class="say thinking">
+                  {part.redacted ? "The provider withheld its thinking." : part.thinking}
+                </p>
+              )
+            }
+          </For>
+        ),
+      };
     }
-    default:
-      return "";
+    default: {
+      if (row.kind === "conversation" && row.relation) return undefined;
+      const text = JSON.stringify(row.event, null, 2);
+      return {
+        summary: `Whole Event, ${formatLines(text)}`,
+        content: () => <Code text={text} label={`Whole Event ${row.id}`} />,
+      };
+    }
   }
 }
 
-function EventBody(props: RowProps) {
-  const prose = (text: string) => <TextPreview text={text} label={eventLabel(props)} prose />;
-  function body() {
+/** What a row always shows: what the agent said, and every failure. */
+function ShownContent(props: Pick<RowProps, "row" | "shortRunId" | "currentOutput">) {
+  function content() {
     const record = props.row.record;
     switch (record?.kind) {
       case JOB_STARTED:
@@ -182,59 +273,38 @@ function EventBody(props: RowProps) {
             {record.data.runnerVersion}
           </p>
         );
-      case JOB_PAUSED:
-      case JOB_CANCELLED:
-        return undefined;
       case JOB_FAILED:
         return (
           <div class="rec">
             <FailureReason reason={record.data.reason} />
             <Show when={FAILURE_WORDS.get(record.data.reason)}>{(words) => <> — {words()}</>}</Show>
-            {record.data.message && (
-              <TextPreview
-                text={record.data.message}
-                label="Failure message"
-                wholeTextLabel="Show the whole message"
-                wraps
-              />
-            )}
+            {record.data.message && <pre class="code wraps">{record.data.message}</pre>}
           </div>
         );
       case JOB_SUCCEEDED:
         return (
-          <Show
-            when={props.currentOutput}
-            fallback={
-              <TextPreview text={JSON.stringify(record.data.output, null, 2)} label="Output" />
-            }
-          >
-            {", with its "}
-            <a href="#output-or-failure">Output</a>
+          <Show when={props.currentOutput}>
+            <span>
+              with its <a href="#output-or-failure">Output</a>
+            </span>
           </Show>
         );
       case "pi.user":
       case "pi.compaction":
-        return prose(messageText(record.model[0].content));
-      case "pi.reset":
-        return record.model && prose(messageText(record.model[0].content));
-      case "pi.system":
-        return undefined;
+      case "pi.reset": {
+        const text = record.model && messageText(record.model[0].content);
+        return text !== undefined && isShort(text) && <p class="say">{text}</p>;
+      }
       case "pi.tool-result": {
-        const message = record.model[0];
-        const text = messageText(message.content);
-        return (
-          <div class="result">
-            <p>
-              {message.isError && <b>Error. </b>}
-              {formatLines(text)}
-            </p>
-            <TextPreview
-              text={text}
-              label={`Result of ${message.toolCallId}`}
-              wraps={message.isError || !text.includes("\n")}
-            />
-          </div>
-        );
+        const { error, text } = toolResult(record);
+        if (error !== undefined) {
+          return (
+            <pre class="code wraps">
+              <b>Error.</b> {error}
+            </pre>
+          );
+        }
+        return text === undefined && <span>No output</span>;
       }
       case "pi.assistant": {
         const message = record.model[0];
@@ -242,58 +312,36 @@ function EventBody(props: RowProps) {
           <>
             <For each={message.content}>
               {(part) => {
-                switch (part.type) {
-                  case "text":
-                    return prose(part.text);
-                  case "thinking":
-                    return (
-                      <details>
-                        <summary>Show its thinking</summary>
-                        <p class="say">
-                          {part.redacted ? "The provider withheld its thinking." : part.thinking}
-                        </p>
-                      </details>
-                    );
+                if (part.type === "text") return <p class="say">{part.text}</p>;
+                if (part.type === "toolCall" && part.argumentsError !== undefined) {
+                  return (
+                    <div class="call">
+                      <p>
+                        Tool call <b>{part.name}</b> <code>{part.id}</code> with invalid arguments
+                      </p>
+                      <pre class="code wraps">{part.argumentsError}</pre>
+                    </div>
+                  );
                 }
-                return <Call call={part} />;
+                return undefined;
               }}
             </For>
             <Show when={agentStop(message.stopReason)}>{(stop) => <p>{stop()}</p>}</Show>
-            {message.errorMessage && (
-              <TextPreview text={message.errorMessage} label="Agent error" wraps />
-            )}
+            {message.errorMessage && <pre class="code wraps">{message.errorMessage}</pre>}
           </>
         );
       }
       default:
-        return props.row.kind === "conversation" && props.row.relation ? undefined : (
-          <TextPreview text={JSON.stringify(props.row.event, null, 2)} label="Whole Event" />
-        );
+        return undefined;
     }
   }
-  return (
-    <div class="ev-body">
-      <strong>
-        <Show when={props.row.isError}>
-          <span class="mark mark-failed" aria-hidden="true" />{" "}
-        </Show>
-        {props.subAgent && "Sub-agent: "}
-        {eventLabel(props)}
-      </strong>
-      {body()}
-    </div>
-  );
+  return <>{content()}</>;
 }
 
 export function JobEventRow(props: RowProps) {
   const assistant = () =>
     props.row.record?.kind === "pi.assistant" ? props.row.record.model[0] : undefined;
-  const unknownFailure = () => {
-    const record = props.row.record;
-    return record?.kind === JOB_FAILED && !FAILURE_WORDS.has(record.data.reason)
-      ? record.data
-      : undefined;
-  };
+  const folded = createMemo(() => foldedContent(props.row, props.currentOutput));
   return (
     <li
       class={[
@@ -310,36 +358,55 @@ export function JobEventRow(props: RowProps) {
         id={`event-${props.row.id}`}
         href={`#event-${props.row.id}`}
         aria-label={`Event ${props.row.id}`}
+        onClick={props.onFollow}
       >
         {props.row.id}
       </a>
       <span class="ev-time">
         <Show when={props.row.at}>{(at) => <Instant value={at()} format={TIME_SECONDS} />}</Show>
       </span>
-      <p class="ev-line">
-        <Show when={props.row.isError}>
-          <span class="mark mark-failed" aria-hidden="true" />{" "}
-        </Show>
-        <Show
-          when={unknownFailure()}
-          fallback={
-            <>
-              {props.subAgent && "Sub-agent: "}
-              {eventLabel(props)}
-              {summary(props.row)}
-            </>
-          }
-        >
-          {(failure) => (
-            <span title={unknownWord(failure().reason)}>
-              {props.subAgent && "Sub-agent: "}
-              <span>Unknown failure reason</span>:{" "}
-              <code class="failure-reason">{JSON.stringify(failure().reason)}</code>
-            </span>
+      <div class="ev-body">
+        <strong>
+          <Show when={props.row.isError}>
+            <span class="mark mark-failed" aria-hidden="true" />{" "}
+          </Show>
+          {props.subAgent && "Sub-agent: "}
+          {eventLabel(props.row)}
+        </strong>
+        <ShownContent
+          row={props.row}
+          shortRunId={props.shortRunId}
+          currentOutput={props.currentOutput}
+        />
+        <Show when={folded()} keyed>
+          {(payload) => (
+            <Collapsible class="contents" open={props.open} onOpenChange={props.onOpenChange}>
+              <CollapsibleTrigger
+                class={cn(
+                  buttonVariants({ variant: "ghost", size: "sm" }),
+                  "group min-w-0 flex-[1_1_16rem] justify-start px-1 font-normal",
+                )}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                  class="group-data-open:rotate-90"
+                >
+                  <path d="m9 18 6-6-6-6" />
+                </svg>
+                <span class="truncate">{payload.summary}</span>
+                <span class="vh">, Event {props.row.id}</span>
+              </CollapsibleTrigger>
+              <CollapsibleContent class="ev-folded">{payload.content()}</CollapsibleContent>
+            </Collapsible>
           )}
         </Show>
-      </p>
-      <EventBody {...props} />
+      </div>
       <Show when={assistant()}>
         {(message) => (
           <div class="ev-rail">

@@ -1863,7 +1863,7 @@ p mark.placeholder {
   margin-top: var(--space-1);
 }
 
-/* ---------- The Events heading and the two independent reading choices ---------- */
+/* ---------- The Events heading, Expand all and which Events to show ---------- */
 .head-sentence {
   margin-block: var(--space-2) var(--space-1);
 }
@@ -2020,35 +2020,41 @@ p mark.placeholder {
   font-size: var(--text-xs);
   padding-block-start: var(--space-1);
 }
-.ev-line,
+/* A trigger shares its label's line where there is room. Text and what opens take the whole width. */
 .ev-body {
   grid-area: body;
   min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
 }
-.ev-body > :first-child {
-  font-weight: var(--weight-strong);
+.ev-body :is(p, .rec, .call, .code),
+.ev-folded {
+  flex: 1 1 100%;
+  min-width: 0;
 }
 .ev-body .say {
   white-space: pre-wrap;
   max-inline-size: var(--measure);
 }
-.ev-body > :not(:first-child),
-.result .preview,
-.call pre {
+.ev-body .call .code,
+.ev-body .rec .code {
   margin-block-start: var(--space-1);
 }
-.ev-body .call {
+.ev-folded > * + * {
   margin-block-start: var(--space-2);
+}
+.ev-folded .thinking {
+  color: var(--c-ink-2);
 }
 .ev-body .rec {
   color: var(--c-ink-2);
 }
-.ev.is-error .ev-body > strong,
-.ev.is-error .ev-line {
+.ev.is-error .ev-body > strong {
   color: var(--c-failed);
 }
-.conv-sub .ev-body,
-.conv-sub .ev-line {
+.conv-sub .ev-body {
   border-inline-start: var(--rule) solid var(--c-ink-3);
   padding-inline-start: var(--space-3);
 }
@@ -2059,17 +2065,6 @@ p mark.placeholder {
   font-size: var(--text-xs);
   color: var(--c-ink-2);
 }
-.ev-line {
-  display: none;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.tl:has(.view-line:checked) .ev-line {
-  display: block;
-  grid-column-end: -1;
-}
-.tl:has(.view-line:checked) :is(.ev-rail, .ev-body),
 .tl:has(.view-records:checked) :is(.ev:not(.is-runner, .is-error, .is-live), .jump-content) {
   display: none;
 }
@@ -2116,13 +2111,6 @@ p mark.placeholder {
     grid-template-columns: auto minmax(0, 1fr);
     grid-template-areas: "number time" ". body" ". rail";
     gap: var(--space-1) var(--space-2);
-  }
-  .tl:has(.view-line:checked) .ev:not(.is-live) {
-    grid-template-columns: auto max-content minmax(0, 1fr);
-    grid-template-areas: "number time body";
-    min-height: var(--control-touch);
-    align-items: center;
-    padding-block: 0;
   }
   .ev-time {
     align-self: center;

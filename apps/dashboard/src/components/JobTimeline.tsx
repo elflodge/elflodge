@@ -1,6 +1,17 @@
-import { Link } from "@tanstack/solid-router";
+import { Link, useLocation } from "@tanstack/solid-router";
 import { JOB_PAUSED, JOB_RECOVERED, JOB_RESUMED, JOB_SUCCEEDED, type Job } from "contract";
-import { For, Show, createEffect, createMemo, createSignal, flush } from "solid-js";
+import {
+  For,
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  createStore,
+  flush,
+  getOwner,
+  runWithOwner,
+  until,
+} from "solid-js";
 
 import { buttonVariants, Button } from "~/components/ui/button";
 import { Empty } from "~/components/ui/empty";
@@ -22,8 +33,22 @@ function linkTo(id?: number) {
   return id === undefined ? null : document.getElementById(`event-${id}`);
 }
 
+function isShown(id: number) {
+  return !!linkTo(id)?.getClientRects().length;
+}
+
 function firstShownNumber(events: readonly { id: number }[]) {
-  return linkTo(events.find((event) => linkTo(event.id)?.getClientRects().length)?.id);
+  return linkTo(events.find((event) => isShown(event.id))?.id);
+}
+
+/** Whether the member has gone on to another control since `focused` had the focus. */
+function movedFocusFrom(focused: Element | null) {
+  const active = document.activeElement;
+  return (
+    active !== focused &&
+    active !== document.body &&
+    !!active?.checkVisibility({ visibilityProperty: true })
+  );
 }
 
 function reveal(target: HTMLElement | null) {
@@ -31,11 +56,14 @@ function reveal(target: HTMLElement | null) {
   target?.focus({ preventScroll: true });
 }
 
+type FollowLink = (event: MouseEvent & { currentTarget: HTMLAnchorElement }) => void;
+
 function JumpGroup(props: {
   name: string;
   multiple: string;
   rows: ReadJobEvent[];
   content?: boolean;
+  onFollow: FollowLink;
 }) {
   return (
     <Show when={props.rows.length}>
@@ -49,6 +77,7 @@ function JumpGroup(props: {
                 class="stands-alone"
                 href={`#event-${row().id}`}
                 aria-label={`${props.name}, Event ${row().id}`}
+                onClick={props.onFollow}
               >
                 {row().id}
               </a>
@@ -160,6 +189,7 @@ export function JobTimeline(props: {
   const running = () => props.running && events.isAtLatest();
   let timeline: HTMLOListElement | undefined;
   let heading: HTMLHeadingElement | undefined;
+  let everything: HTMLInputElement | undefined;
   const [addition, setAddition] = createSignal<{ newest?: number; sentence: string }>();
   let endMarker: HTMLDivElement | undefined;
   const arrivals = events.liveEvents;
@@ -210,16 +240,62 @@ export function JobTimeline(props: {
       return;
     }
     setAddition(undefined);
-    const active = document.activeElement;
-    if (
-      active !== focused &&
-      active !== document.body &&
-      active?.checkVisibility({ visibilityProperty: true })
-    )
-      return;
+    if (movedFocusFrom(focused)) return;
     if (toStart) reveal(firstShownNumber(rows()) ?? heading ?? null);
     else goToEnd();
   }
+
+  // Each row follows the choice for all, also when it loads later, until the member opens or closes it.
+  const [disclosures, setDisclosures] = createStore<{
+    all: boolean;
+    rows: Record<number, boolean>;
+  }>({ all: false, rows: {} });
+  const setOpen = (id: number, open: boolean) =>
+    setDisclosures((draft) => {
+      draft.rows[id] = open;
+    });
+  const linkedId = useLocation({
+    select: ({ hash }) => {
+      const id = /^event-([1-9]\d*)$/.exec(hash)?.[1];
+      return id === undefined ? undefined : Number(id);
+    },
+  });
+
+  /** Reads on until the linked Event is loaded, then opens it and, unless it was on the page, goes to it. */
+  async function openLinked(id: number, signal: AbortSignal) {
+    const focused = document.activeElement;
+    // For an Event on the page, the browser and the router have the scroll: to it, or on Back to
+    // where the reader was.
+    const wasShown = isShown(id);
+    for (;;) {
+      await until(() => rows().length && !events.isReadingPage(), { signal });
+      const side =
+        id < (rows()[0]?.id ?? id) ? "earlier" : id > (last()?.id ?? id) ? "later" : undefined;
+      if (!side || !events.hasPage(side) || !(await events.readPage(side))) break;
+      flush();
+    }
+    // After a refused read, the member's own retry can still bring it.
+    await until(() => rows().some((row) => row.id === id), { signal });
+    setOpen(id, true);
+    flush();
+    if (!isShown(id) && everything) everything.checked = true;
+    if (!wasShown && !movedFocusFrom(focused)) reveal(linkTo(id));
+  }
+  const owner = getOwner();
+  createEffect(linkedId, (id) => {
+    if (id === undefined) return undefined;
+    const left = new AbortController();
+    // An effect's callback has no owner, which `until` needs.
+    runWithOwner(owner, () => openLinked(id, left.signal)).catch((error: unknown) => {
+      if (!left.signal.aborted) throw error;
+    });
+    return () => left.abort();
+  });
+  // Following a link to the address already shown changes nothing for the effect above.
+  const openFollowed: FollowLink = ({ currentTarget }) => {
+    const id = linkedId();
+    if (id !== undefined && currentTarget.hash === `#event-${id}`) setOpen(id, true);
+  };
 
   async function extend(direction: PagingDirection) {
     const previous = last()?.id;
@@ -268,21 +344,29 @@ export function JobTimeline(props: {
             {readCount()}
           </span>
           <div class="tl-choices">
-            <fieldset class="seg">
-              <legend class="vh">Show each Event</legend>
-              <label>
-                <input class="vh" type="radio" name="event-view" checked />
-                In full
-              </label>
-              <label>
-                <input class="vh view-line" type="radio" name="event-view" />
-                One line each
-              </label>
-            </fieldset>
+            <Button
+              variant="outline"
+              onClick={() =>
+                setDisclosures((draft) => {
+                  draft.all = !draft.all;
+                  draft.rows = {};
+                })
+              }
+            >
+              {disclosures.all ? "Collapse all" : "Expand all"}
+            </Button>
             <fieldset class="seg">
               <legend class="vh">Which Events</legend>
               <label>
-                <input class="vh" type="radio" name="event-kinds" checked />
+                <input
+                  class="vh"
+                  type="radio"
+                  name="event-kinds"
+                  checked
+                  ref={(el) => {
+                    everything = el;
+                  }}
+                />
                 Everything
               </label>
               <label>
@@ -363,7 +447,7 @@ export function JobTimeline(props: {
           </Button>
           <For each={moments()} keyed={(row) => row.id}>
             {(row) => (
-              <a class="stands-alone" href={`#event-${row().id}`}>
+              <a class="stands-alone" href={`#event-${row().id}`} onClick={openFollowed}>
                 {row().lifecycle?.label}{" "}
                 <Show when={row().at}>
                   {(at) => <Instant value={at()} format={TIME_SECONDS} />}
@@ -371,9 +455,21 @@ export function JobTimeline(props: {
               </a>
             )}
           </For>
-          <JumpGroup name="sub-agent" multiple="sub-agents" rows={subAgents()} content />
-          <JumpGroup name="compaction" multiple="compactions" rows={compactions()} content />
-          <JumpGroup name="error" multiple="errors" rows={errors()} />
+          <JumpGroup
+            name="sub-agent"
+            multiple="sub-agents"
+            rows={subAgents()}
+            content
+            onFollow={openFollowed}
+          />
+          <JumpGroup
+            name="compaction"
+            multiple="compactions"
+            rows={compactions()}
+            content
+            onFollow={openFollowed}
+          />
+          <JumpGroup name="error" multiple="errors" rows={errors()} onFollow={openFollowed} />
           <Button
             variant="outline"
             disabled={events.isReadingPage()}
@@ -412,6 +508,9 @@ export function JobTimeline(props: {
               </Show>
               <JobEventRow
                 row={row()}
+                open={disclosures.rows[row().id] ?? disclosures.all}
+                onOpenChange={(open) => setOpen(row().id, open)}
+                onFollow={openFollowed}
                 shortRunId={props.groups.shortRunIds.get(row().runId ?? "")}
                 subAgent={props.groups.subAgents.has(row().conversationId ?? 0)}
                 currentOutput={
