@@ -787,9 +787,9 @@ What a person copies to run elsewhere, such as the command that starts a Runner,
 
 ### Runner record
 
-The Runners page lists each Runner as `li.runner` in `ul.runners`, with the Runner’s full ID as its fragment target: `div.runner-id` (`h2.runner-name` with the name in the mono and its `span.sid`, `p.conn` or `p.conn.is-off` with the connection's mark and words, and its last contact and when it registered), then what it reported its jobs can do, as a `dl`, then `div.runner-ctl` with its controls. Below 900px the three stand one under another. While visible, the page reads the list again at the hub strip's `REFRESH_INTERVAL_MS` interval from `src/query.ts`.
+Each Runner is a Solid UI Item with its full ID as the fragment target. The name wraps even when a hostname has no spaces. The short ID, connection state and impact of a lost connection are visible at a glance. Runner details opens its last contact, registration time and reported capabilities. Members who can remove a Runner have a separate action on the item.
 
-A direct visit stays blank until the first Runners read finishes because the router awaits the loader before mounting the shell. On navigation from another dashboard page, a slow first read shows three placeholder records in `ul.runners[aria-busy="true"]`, with a hidden status reading "Loading Runners". The records are hidden from assistive technology. Each line is Solid UI's `Skeleton`, sized to the name, the connection or a fact it stands in for. Adjacent lines have an 8px gap.
+While the first read is pending on navigation, the list uses the same Item layout with three Skeleton rows and announces “Loading Runners”. While visible, it polls at the hub strip’s refresh interval.
 
 ### Marks
 

@@ -1,19 +1,12 @@
 /* Plain elements: semantic HTML with no class already looks like the system.
    Every value comes from tokens.css. Named parts are in components.css. */
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
 html {
-  -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   scrollbar-color: var(--c-ink-3) var(--c-ground-2);
   accent-color: var(--primary);
 }
 body {
-  margin: 0;
   background: var(--c-ground);
   color: var(--c-ink);
   font: var(--weight-regular) var(--text-sm) / var(--leading) var(--font-sans);
@@ -34,7 +27,6 @@ h1,
 h2,
 h3,
 h4 {
-  margin: 0;
   line-height: var(--leading-tight);
   font-weight: var(--weight-strong);
   text-wrap: balance;
@@ -49,11 +41,6 @@ h2 {
 h3,
 h4 {
   font-size: var(--text-sm);
-}
-p,
-figure,
-blockquote {
-  margin: 0;
 }
 small {
   font-size: var(--text-xs);
@@ -108,9 +95,6 @@ pre {
   font-variant-ligatures: none;
   font-feature-settings: "calt" 0;
 }
-pre {
-  margin: 0;
-}
 pre code {
   font-size: 1em;
 }
@@ -118,7 +102,6 @@ pre code {
 /* ---- Lists: markers and an indent, which Tailwind's reset removes. A Solid UI part, such as a
    breadcrumb, sets its own; a named part's class overrides these, as they weigh nothing. ---- */
 :where(ul:not([data-slot]), ol:not([data-slot])) {
-  margin: 0;
   padding-left: 1.2em;
   list-style: revert;
 }
@@ -126,7 +109,6 @@ pre code {
 /* ---- A table is ruled: a hairline per row, heads small and quiet, a double rule above a total. ---- */
 table {
   width: 100%;
-  border-collapse: collapse;
   font-size: var(--text-sm);
 }
 caption {
@@ -172,11 +154,9 @@ tfoot td {
 dl {
   display: grid;
   grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr);
-  margin: 0;
 }
 dt,
 dd {
-  margin: 0;
   min-width: 0;
   padding: calc((var(--row) - 1lh - var(--rule)) / 2) 0;
   border-bottom: var(--rule) solid var(--c-rule);
@@ -205,19 +185,14 @@ input[type="checkbox"],
 input[type="radio"] {
   width: 1rem;
   height: 1rem;
-  margin: 0;
 }
 label {
   cursor: default;
 }
 fieldset {
-  border: 0;
-  margin: 0;
-  padding: 0;
   min-width: 0;
 }
 legend {
-  padding: 0;
   font-weight: var(--weight-medium);
 }
 

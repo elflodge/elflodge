@@ -483,7 +483,7 @@
 .fields.is-wide {
   max-width: 44rem;
 }
-.fields.is-wide > .field > :is(input, select) {
+.fields.is-wide > .field > :is(input, [data-slot="native-select-wrapper"]) {
   max-width: 24rem;
 }
 .fields > button {
@@ -528,7 +528,7 @@
 }
 
 /* A field inside a group keeps the plain form's width, as a field of the form itself does. */
-.fields.is-wide fieldset.field > .field > :is(input, select) {
+.fields.is-wide fieldset.field > .field > :is(input, [data-slot="native-select-wrapper"]) {
   max-width: 24rem;
 }
 fieldset.field {
@@ -575,17 +575,8 @@ dd > .is-over > .mark {
 }
 
 /* ---------- Hidden text: words for assistive technology alone, such as a table's caption where the page heading already says it ---------- */
-/* Repeated for the folded Records table's column heads: keep the two alike. */
 .vh:not(:focus) {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  border: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+  @apply sr-only;
 }
 
 /* ---------- Figures: right-aligned in the mono, a unit small in the sans after them or under a column head ---------- */
@@ -703,17 +694,9 @@ p:has(> button) + .prose {
   .batch-list-loading tbody tr:nth-child(n + 3) {
     display: none;
   }
-  /* The column heads are hidden but read: .vh's declarations, as a class cannot apply at one width only. */
+  /* Keep column headings available to screen readers in the folded table. */
   .records thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    padding: 0;
-    border: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+    @apply sr-only;
   }
   .records,
   .records tbody {
@@ -1008,32 +991,6 @@ p mark.placeholder {
   border-top: var(--rule) solid var(--c-rule);
 }
 
-/* ---------- Runner record: one ruled entry a Runner: who it is and whether it is connected, what its jobs can do, its controls ---------- */
-.runners {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.runner {
-  display: grid;
-  grid-template-columns: minmax(16rem, 0.9fr) minmax(0, 2fr) auto;
-  gap: var(--space-2) var(--space-7);
-  padding: var(--space-3) 0;
-  border-bottom: var(--rule) solid var(--c-rule);
-}
-.runner > dl {
-  align-self: start;
-}
-.runner-id {
-  display: grid;
-  gap: var(--space-1);
-  align-content: start;
-  min-width: 0;
-}
-.runner-name {
-  font-size: var(--text-md);
-  overflow-wrap: anywhere;
-}
 .conn {
   display: flex;
   align-items: center;
@@ -1047,20 +1004,6 @@ p mark.placeholder {
 .conn.is-off .mark {
   color: var(--c-unknown);
 }
-.runner dt,
-.runner dd {
-  padding-block: 2px;
-}
-.runner-ctl {
-  display: flex;
-  align-items: flex-start;
-}
-@media (max-width: 900px) {
-  .runner {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 /* ---------- A job’s last recorded status and the conditions reported beside it ---------- */
 .status-word {
   display: inline-flex;
@@ -1353,15 +1296,7 @@ p mark.placeholder {
   /* Keep the visible cells’ headings and row-specific empty positions in the reading order. */
   .job-list thead,
   .job-list tr.job-row > td.c-beside:not(:has(.beside)) {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    padding: 0;
-    border: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+    @apply sr-only;
   }
   .job-list thead :is(.c-submitter, .c-labels, .c-runner, .c-tokens) {
     display: none;

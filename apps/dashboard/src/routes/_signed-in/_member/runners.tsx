@@ -9,7 +9,9 @@ import { type Runner, type RunnerCapabilities, problemOf } from "contract";
 import { For, Show, createMemo, createSignal, deep, flush, latest } from "solid-js";
 
 import { buttonVariants } from "~/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "~/components/ui/collapsible";
 import { Empty } from "~/components/ui/empty";
+import { Item, ItemActions, ItemContent, ItemGroup } from "~/components/ui/item";
 
 import { api, hubFailureDetail, readFromHub } from "../../../api-client.ts";
 import { AddRunner } from "../../../components/AddRunner.tsx";
@@ -219,15 +221,15 @@ function RunnerList(props: {
   confirmRemove: AlertDialogController<Removal>;
 }) {
   return (
-    <ul class="runners">
+    <ItemGroup>
       {/* Keyed by ID, so that a read again keeps each record. */}
       <For each={props.runners} keyed={(runner) => runner.id}>
         {(runner) => {
           const sid = () => props.shortId(runner());
           return (
-            <li class="runner" id={runner().id}>
-              <div class="runner-id">
-                <h2 class="runner-name">
+            <Item role="listitem" variant="outline" id={runner().id}>
+              <ItemContent class="min-w-0">
+                <h2 class="wrap-anywhere">
                   <span class="mono">{runner().name}</span> <span class="sid">{sid()}</span>
                 </h2>
                 <Show
@@ -250,20 +252,27 @@ function RunnerList(props: {
                     Connected
                   </p>
                 </Show>
-                <dl>
-                  <dt>Last contact</dt>
-                  <dd>
-                    <LastContact at={runner().lastSeenAt} readAt={props.readAt} />
-                  </dd>
-                  <dt>Registered</dt>
-                  <dd>
-                    <Instant value={runner().registeredAt} />
-                  </dd>
-                </dl>
-              </div>
-              <Capabilities capabilities={runner().capabilities} />
+                <Collapsible>
+                  <CollapsibleTrigger class={buttonVariants({ variant: "link", class: "px-0" })}>
+                    Runner details
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                    <dl>
+                      <dt>Last contact</dt>
+                      <dd>
+                        <LastContact at={runner().lastSeenAt} readAt={props.readAt} />
+                      </dd>
+                      <dt>Registered</dt>
+                      <dd>
+                        <Instant value={runner().registeredAt} />
+                      </dd>
+                    </dl>
+                    <Capabilities capabilities={runner().capabilities} />
+                  </CollapsibleContent>
+                </Collapsible>
+              </ItemContent>
               <Show when={props.managesKeys}>
-                <div class="runner-ctl">
+                <ItemActions class="max-sm:w-full sm:self-start">
                   <AlertDialogTrigger
                     controller={props.confirmRemove}
                     payload={{ id: runner().id, name: runner().name, sid: sid() }}
@@ -272,13 +281,13 @@ function RunnerList(props: {
                   >
                     Remove
                   </AlertDialogTrigger>
-                </div>
+                </ItemActions>
               </Show>
-            </li>
+            </Item>
           );
         }}
       </For>
-    </ul>
+    </ItemGroup>
   );
 }
 
