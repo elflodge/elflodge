@@ -57,11 +57,11 @@ test("the bar leads to the dashboard's pages, and on a phone names the current o
   mountAgain("jobs?statusUnknown=true");
   await expect.element(jobs).toHaveAttribute("aria-current", "page");
 
-  // On a phone the current destination is named even while the account menu is closed.
+  // On a phone the current destination is named even while the navigation menu is closed.
   await page.viewport(390, 844);
   await expect.element(jobs).toHaveLength(0);
   await expect.poll(() => isVisible(page.getByRole("banner").getByText("Jobs"))).toBe(true);
-  const name = signedIn("owner").user.name;
+  const name = "Menu";
   await page.getByRole("button", { name }).click();
   await expect.element(jobs).toHaveAttribute("aria-current", "page");
   await jobs.click({ modifiers: ["ControlOrMeta"] });

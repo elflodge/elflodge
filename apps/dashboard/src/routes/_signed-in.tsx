@@ -1,12 +1,9 @@
 import { Link, Outlet, createFileRoute, redirect, useRouter } from "@tanstack/solid-router";
-import { Button } from "@ui-sdk/solid/button";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-  createPopoverController,
-} from "@ui-sdk/solid/popover";
+import { Popover, PopoverTrigger, createPopoverController } from "@ui-sdk/solid/popover";
 import { Show, createSignal, onSettled } from "solid-js";
+
+import { buttonVariants, Button } from "~/components/ui/button";
+import { PopoverContent } from "~/components/ui/popover";
 
 import { hubFailureMessage, readFromHub } from "../api-client.ts";
 import { getSession } from "../auth-client.ts";
@@ -44,10 +41,16 @@ function SignedIn() {
   onSettled(() => watchDocumentMember(session().user.id));
   const [error, setError] = createSignal<string>();
   const menu = createPopoverController();
+  const navigation = createPopoverController();
   const [menuAnchor, setMenuAnchor] = createSignal<HTMLSpanElement>();
 
   // Following the current link also resolves a navigation. Opening another tab leaves this menu open.
-  onSettled(() => router.subscribe("onResolved", () => menu.close()));
+  onSettled(() =>
+    router.subscribe("onResolved", () => {
+      navigation.close();
+      menu.close();
+    }),
+  );
 
   async function signOut() {
     try {
@@ -85,9 +88,22 @@ function SignedIn() {
         </nav>
         <CurrentDestination />
         <div class="topbar-end">
+          <span class="mobile-destinations">
+            <Popover controller={navigation}>
+              <PopoverTrigger class={buttonVariants({ variant: "outline" })}>Menu</PopoverTrigger>
+              <PopoverContent
+                align="end"
+                class="max-h-(--available-height) max-w-[calc(100vw-2rem)] overflow-y-auto"
+              >
+                <nav aria-label="Destinations">
+                  <Destinations class="nav-stack" />
+                </nav>
+              </PopoverContent>
+            </Popover>
+          </span>
           <span class="menu-anchor" ref={setMenuAnchor} />
           <Popover controller={menu}>
-            <PopoverTrigger class="quiet">
+            <PopoverTrigger class={buttonVariants({ variant: "ghost", class: "min-w-0 shrink" })}>
               <span class="member-name" title={session().user.name}>
                 {session().user.name}
               </span>
@@ -95,9 +111,8 @@ function SignedIn() {
             </PopoverTrigger>
             {/* The menu hangs from `.menu-anchor`, which CSS fixes in the window under the bar at the
                 page's gutter, so the menu keeps that place at any font size and when the page
-                scrolls. Opened by keyboard or pointer, it leaves focus on the member's name, so Tab
-                goes on to the first link; opened by touch, UI SDK focuses the menu itself. Having no
-                title, the menu is named by the member's name. Kept mounted while closed, so that a
+                scrolls. However it is opened, it leaves focus on the member's name, so Tab goes on to
+                the first link. Having no title, the menu is named by the member's name. Kept mounted while closed, so that a
                 pending Sign out stays pending, and refuses another press, when the menu is closed
                 and opened again. */}
             <PopoverContent
@@ -108,9 +123,6 @@ function SignedIn() {
               initialFocus="none"
               keepMounted
             >
-              <nav class="pop-nav" aria-label="Destinations">
-                <Destinations class="nav-stack" />
-              </nav>
               <p class="pop-who">
                 <strong>{session().user.name}</strong>
                 <br />
@@ -128,10 +140,20 @@ function SignedIn() {
               </p>
               <ul class="pop-list">
                 <li>
-                  <Link to="/change-password">Change password</Link>
+                  <Link
+                    to="/change-password"
+                    class={buttonVariants({ variant: "ghost", class: "w-full justify-start" })}
+                  >
+                    Change password
+                  </Link>
                 </li>
                 <li>
-                  <Button class="quiet" onClick={signOut} pendingAnnouncement="Working…">
+                  <Button
+                    variant="ghost"
+                    class="w-full justify-start"
+                    onClick={signOut}
+                    pendingAnnouncement="Working…"
+                  >
                     Sign out
                   </Button>
                 </li>

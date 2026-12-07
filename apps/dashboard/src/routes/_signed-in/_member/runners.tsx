@@ -8,6 +8,9 @@ import {
 import { type Runner, type RunnerCapabilities, problemOf } from "contract";
 import { For, Show, createMemo, createSignal, deep, flush, latest } from "solid-js";
 
+import { buttonVariants } from "~/components/ui/button";
+import { Empty } from "~/components/ui/empty";
+
 import { api, hubFailureDetail, readFromHub } from "../../../api-client.ts";
 import { AddRunner } from "../../../components/AddRunner.tsx";
 import { ConfirmDialog } from "../../../components/ConfirmDialog.tsx";
@@ -151,13 +154,13 @@ function Runners() {
         <Show
           when={list().length}
           fallback={
-            <div class="empty">
+            <Empty>
               <h2>No Runners yet</h2>
               <p>
                 A Runner runs jobs. Add one with the command Add Runner gives, and it is listed here
                 once it registers.
               </p>
-            </div>
+            </Empty>
           }
         >
           <RunnerList
@@ -264,7 +267,7 @@ function RunnerList(props: {
                   <AlertDialogTrigger
                     controller={props.confirmRemove}
                     payload={{ id: runner().id, name: runner().name, sid: sid() }}
-                    class="danger"
+                    class={buttonVariants({ variant: "destructive" })}
                     aria-label={`Remove ${runner().name} ${sid()}`}
                   >
                     Remove

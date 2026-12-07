@@ -3,6 +3,8 @@ import { Link, createFileRoute } from "@tanstack/solid-router";
 import type { ListedBatch } from "contract";
 import { For, Repeat, Show } from "solid-js";
 
+import { Skeleton } from "~/components/ui/skeleton";
+
 import { hubFailureDetail, readFromHub } from "../../../api-client.ts";
 import { totalJobs, unfinishedJobs } from "../../../batch.ts";
 import { BatchStatus, BatchConditions } from "../../../components/BatchStatus.tsx";
@@ -141,7 +143,7 @@ function BatchTable(props: { batches?: ListedBatch[] }) {
                   <tr>
                     {COLUMNS.map(({ cell, heading }) => (
                       <td class={cell} data-l={cell === "is-id" ? undefined : heading}>
-                        <span class="sk" />
+                        <Skeleton class="h-3" />
                       </td>
                     ))}
                   </tr>

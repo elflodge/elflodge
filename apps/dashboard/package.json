@@ -9,7 +9,7 @@
   },
   "dependencies": {
     "@better-fetch/fetch": "catalog:",
-    "@fontsource-variable/instrument-sans": "catalog:",
+    "@fontsource-variable/geist": "catalog:",
     "@fontsource-variable/jetbrains-mono": "catalog:",
     "@noble/hashes": "catalog:",
     "@orpc/client": "catalog:",
@@ -23,9 +23,13 @@
     "@ui-sdk/core": "catalog:",
     "@ui-sdk/solid": "catalog:",
     "better-auth": "catalog:",
+    "class-variance-authority": "catalog:",
+    "clsx": "catalog:",
     "contract": "workspace:*",
     "effect": "catalog:",
     "solid-js": "catalog:",
+    "tailwind-merge": "catalog:",
+    "tw-animate-css": "catalog:",
     "ufo": "catalog:",
     "uuid": "catalog:",
     "zod": "catalog:"
@@ -35,9 +39,11 @@
     "@orpc/server": "catalog:",
     "@orpc/shared": "catalog:",
     "@solidjs/vite-plugin": "catalog:",
+    "@tailwindcss/vite": "catalog:",
     "@vitest/browser-playwright": "catalog:",
     "fs-fixture": "catalog:",
     "playwright": "catalog:",
+    "tailwindcss": "catalog:",
     "typescript": "catalog:",
     "vite-plus": "catalog:"
   }

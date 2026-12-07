@@ -3,6 +3,8 @@ import { Link, createFileRoute } from "@tanstack/solid-router";
 import type { ListedJob, Runner } from "contract";
 import { For, Repeat, Show, createMemo } from "solid-js";
 
+import { Skeleton } from "~/components/ui/skeleton";
+
 import { hubFailureDetail, readFromHub } from "../../../api-client.ts";
 import { FailedReadNotice, ReadErrorPage } from "../../../components/FailedReadNotice.tsx";
 import { Instant } from "../../../components/Instant.tsx";
@@ -143,7 +145,7 @@ function LoadingList() {
               {() => (
                 <tr class="sk-row">
                   {COLUMNS.map(({ cell }) => (
-                    <td class={cell}>{cell !== "c-beside" && <span class="sk" />}</td>
+                    <td class={cell}>{cell !== "c-beside" && <Skeleton class="h-3" />}</td>
                   ))}
                 </tr>
               )}

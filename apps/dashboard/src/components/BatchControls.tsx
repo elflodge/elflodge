@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/solid-query";
 import { AlertDialogTrigger, createAlertDialogController } from "@ui-sdk/solid/alert-dialog";
-import { Button } from "@ui-sdk/solid/button";
 import type { Batch } from "contract";
 import { Show, createSignal, flush, onFlush } from "solid-js";
+
+import { buttonVariants, Button } from "~/components/ui/button";
 
 import { hubWriteFailureMessage } from "../api-client.ts";
 import { unfinishedJobs } from "../batch.ts";
@@ -140,6 +141,7 @@ export function BatchControls(props: { batch: Batch }) {
           {/* Kept while its request runs, after a read removed its note, it is described by the
               status then. */}
           <Button
+            variant="outline"
             aria-describedby={
               !cancellationStarted() && props.batch.status === "active"
                 ? "pause-note"
@@ -159,6 +161,7 @@ export function BatchControls(props: { batch: Batch }) {
           }
         >
           <Button
+            variant="outline"
             aria-describedby={
               !cancellationStarted() && props.batch.status !== "active"
                 ? "resume-note"
@@ -177,7 +180,7 @@ export function BatchControls(props: { batch: Batch }) {
           <AlertDialogTrigger
             controller={confirmCancel}
             payload={{ unfinished: unfinished(), statusUnknown: props.batch.statusUnknownJobs }}
-            class="danger"
+            class={buttonVariants({ variant: "destructive" })}
             aria-label={cancelLabel()}
             aria-describedby={props.batch.pendingControl ? "batch-status" : "cancel-note"}
             disabled={pending() || !!props.batch.pendingControl}

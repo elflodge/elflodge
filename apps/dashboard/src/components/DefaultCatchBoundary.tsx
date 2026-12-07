@@ -1,7 +1,8 @@
 import { useRouter } from "@tanstack/solid-router";
 import type { ErrorComponentProps } from "@tanstack/solid-router";
-import { Button } from "@ui-sdk/solid/button";
 import { asError } from "contract";
+
+import { Button } from "~/components/ui/button";
 
 import { FallbackPage } from "./FallbackPage.tsx";
 import { Notice } from "./Notice.tsx";
@@ -13,7 +14,7 @@ export function DefaultCatchBoundary(props: ErrorComponentProps<unknown>) {
     <FallbackPage heading="This page could not be shown">
       <Notice role="alert">{asError(props.error).message}</Notice>
       <p>
-        <Button class="primary" onClick={() => router.invalidate()}>
+        <Button variant="default" onClick={() => router.invalidate()}>
           Try again
         </Button>
       </p>

@@ -2,16 +2,23 @@ import type { JSX } from "@solidjs/web";
 import { announce, prepareAnnouncements } from "@ui-sdk/core";
 import {
   AlertDialog,
-  AlertDialogClose,
-  AlertDialogContent,
   AlertDialogDescription,
-  AlertDialogTitle,
   createConfirm,
   type AlertDialogController,
 } from "@ui-sdk/solid/alert-dialog";
-import { Button } from "@ui-sdk/solid/button";
 import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/solid/file-input";
 import { For, Show, createSignal, flush } from "solid-js";
+
+import {
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogTitle,
+  AlertDialogFooter,
+} from "~/components/ui/alert-dialog";
+import { Button } from "~/components/ui/button";
+import { inputClass } from "~/components/ui/input";
+import { textareaClass } from "~/components/ui/textarea";
 
 import {
   type DraftJob,
@@ -192,12 +199,18 @@ export function DraftJobs(props: {
                 // UI SDK's Button, so that, disabled while the form is pending, it keeps the focus it
                 // has, as the group's other buttons do; the part's own trigger would lose it.
                 render={(trigger, state) => (
-                  <Button {...trigger} disabled={state.disabled} focusableWhenDisabled />
+                  <Button
+                    variant="outline"
+                    {...trigger}
+                    disabled={state.disabled}
+                    focusableWhenDisabled
+                  />
                 )}
               >
                 Add files
               </FileInputTrigger>
               <Button
+                variant="outline"
                 ref={(element) => {
                   addJobButton = element;
                 }}
@@ -209,6 +222,7 @@ export function DraftJobs(props: {
               </Button>
               <Show when={props.rows.length}>
                 <Button
+                  variant="outline"
                   ref={(element) => {
                     removeAllButton = element;
                   }}
@@ -282,6 +296,7 @@ export function DraftJobs(props: {
                           </td>
                           <td role="cell" class="is-id" data-l="Custom ID">
                             <input
+                              class={inputClass}
                               id={rowControlId(first.key, "customId")}
                               name={`jobs[${index()}][customId]`}
                               aria-label={`Custom ID of job ${number()}`}
@@ -307,6 +322,7 @@ export function DraftJobs(props: {
                             fallback={
                               <td role="cell" data-l="Input">
                                 <textarea
+                                  class={textareaClass}
                                   id={rowControlId(first.key, "input")}
                                   name={`jobs[${index()}][input]`}
                                   aria-label={`Input of job ${number()}`}
@@ -357,6 +373,7 @@ export function DraftJobs(props: {
                           </Show>
                           <td role="cell" class="is-act">
                             <Button
+                              variant="outline"
                               aria-label={`Remove job ${number()}`}
                               disabled={props.pending}
                               focusableWhenDisabled
@@ -413,7 +430,7 @@ function RemoveAllDialog(props: {
       {/* Opened from code, it would return focus to what had it at the press, which is not Remove all
           when the press does not focus it, as a click does not in Safari. */}
       <AlertDialogContent finalFocus={props.opener}>
-        <AlertDialogTitle class="dialog-h">
+        <AlertDialogTitle class="wrap-anywhere">
           {plural(props.jobs, "Remove the job?", `Remove all ${jobs()}?`)}
         </AlertDialogTitle>
         <AlertDialogDescription class="dialog-b">
@@ -428,12 +445,10 @@ function RemoveAllDialog(props: {
           every Custom ID you changed{props.files ? "; the files stay on your computer." : "."}
           {props.mayHaveBatch ? " A Batch the hub may already have keeps its jobs." : ""}
         </AlertDialogDescription>
-        <div class="dialog-f">
-          <AlertDialogClose>{plural(props.jobs, "Keep it", "Keep them")}</AlertDialogClose>
-          <AlertDialogClose value="confirm" class="danger is-fill">
-            Remove {jobs()}
-          </AlertDialogClose>
-        </div>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{plural(props.jobs, "Keep it", "Keep them")}</AlertDialogCancel>
+          <AlertDialogAction variant="destructive">Remove {jobs()}</AlertDialogAction>
+        </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
   );
