@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/elflodge/elflodge/compare/v0.11.0...v0.12.0) (2026-12-07)
+
+
+### Features
+
+* **dashboard:** draw the dashboard with Solid UI ([#323](https://github.com/elflodge/elflodge/issues/323)) ([e279937](https://github.com/elflodge/elflodge/commit/e279937957d439c35b9abd963d72a3d5455230e1))
+
 ## [0.11.0](https://github.com/elflodge/elflodge/compare/v0.10.0...v0.11.0) (2026-12-01)
 
 
