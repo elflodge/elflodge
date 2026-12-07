@@ -71,73 +71,95 @@ test("filters held in the address go with the list's read and survive the app mo
   if (!a || !b || !c) throw new Error("Three jobs were made");
   const cancelled = { ...b, status: "cancelled" as const, endedAt: NOW };
   hub.jobs.list.answers({ jobs: [a, cancelled, c], hasMore: false });
-  const page = await open("jobs", { viewport: { width: 390, height: 844 } });
+  const page = await open("jobs");
   await expect.element(rows(page)).toHaveLength(3);
-  await page.getByRole("button", { name: "Filters" }).click();
-  await check(page.getByRole("checkbox", { name: "Cancelled" }));
-  await page.getByLabelText("Batch").fill("march");
+  const filters = page.getByRole("button", { name: "Filters" });
+  const sheet = page.getByRole("dialog", { name: "Filter the jobs" });
+  const applied = page.getByRole("list", { name: "Applied filters" }).getByRole("listitem");
+  await expect.element(applied).toHaveLength(0);
+  await filters.click();
+  await check(sheet.getByRole("checkbox", { name: "Cancelled" }));
+  await check(sheet.getByRole("checkbox", { name: "Failed" }));
+  await sheet.getByLabelText("Batch").fill("march");
   // Which jobs match is the hub's to say.
   hub.jobs.list.answers({ jobs: [cancelled], hasMore: false });
-  await page.getByRole("button", { name: "Apply" }).click();
-  await expect.poll(() => location.search).toMatch(/status=/);
-  const filters = page.getByRole("button", { name: "Filters (2 applied)" });
+  const first = hub.jobs.list.hold();
+  await sheet.getByRole("button", { name: "Apply" }).click();
+  // The sheet closes and the page says what applies before the hub answers.
+  await first.arrived;
+  await expect.element(sheet).toHaveLength(0);
   await expect.element(filters).toHaveFocus();
+  await expect.poll(() => texts(applied)).toEqual(["Status: Failed, Cancelled", "Batch: march"]);
+  first.release();
+  await expect.element(rows(page)).toHaveLength(1);
   await expectFocusPastRunnersRead(hub, page, filters, "host-2");
 
-  /** The list, its read and its closed panel show the filters survived submission or a new mount. */
+  /** The list, its read, the page's words and the closed sheet's fields show the filters. */
   async function expectFiltered() {
     await expect.element(rows(page)).toHaveLength(1);
     expect(hub.jobs.list.calls.at(-1)).toEqual({
-      status: ["cancelled"],
+      status: ["failed", "cancelled"],
       batchId: "march",
       limit: 50,
     });
-    await expect.element(filters).toHaveAttribute("aria-expanded", "false");
+    await expect.poll(() => texts(applied)).toEqual(["Status: Failed, Cancelled", "Batch: march"]);
+    await expect.element(sheet).toHaveLength(0);
     await filters.click();
-    await expect.element(page.getByRole("checkbox", { name: "Cancelled" })).toBeChecked();
-    await expect.element(page.getByLabelText("Batch")).toHaveValue("march");
+    await expect.element(sheet.getByRole("checkbox", { name: "Cancelled" })).toBeChecked();
+    await expect.element(sheet.getByLabelText("Batch")).toHaveValue("march");
   }
   await expectFiltered();
   // What a reload keeps is the address: the app mounted again there, with nothing it read before.
   mountAgain();
   await expectFiltered();
 
-  // Wide enough that the form shows without its toggle, Apply again reads the list in place: it
-  // keeps the focus and adds no entry to the history.
-  await page.viewport(1280, 800);
-  const apply = page.getByRole("button", { name: "Apply" });
+  // Apply again reads the list in place: it adds no entry to the history.
   const entry = historyIndex();
   const read = hub.jobs.list.hold();
-  await focus(apply);
+  await focus(sheet.getByRole("button", { name: "Apply" }));
   await userEvent.keyboard("{Enter}");
-  expect(await read.arrived).toEqual({ status: ["cancelled"], batchId: "march", limit: 50 });
-  await expect.element(apply).toBeDisabled();
-  await expect.element(apply).toHaveFocus();
+  expect(await read.arrived).toEqual({
+    status: ["failed", "cancelled"],
+    batchId: "march",
+    limit: 50,
+  });
+  await expect.element(sheet).toHaveLength(0);
+  await expect.element(filters).toHaveFocus();
   read.release();
-  await expect.element(apply).toBeEnabled();
-  await expect.element(apply).toHaveFocus();
-  await expectFocusPastRunnersRead(hub, page, apply, "host-3");
+  await expectFocusPastRunnersRead(hub, page, filters, "host-3");
   expect(historyIndex()).toBe(entry);
 });
 
-test("on a wide page, Apply keeps the focus while the new list and the Runners are read", async ({
+test("closing Filters keeps edits not yet applied, Apply refuses a Batch ID the hub could not have, and Back restores the filters before", async ({
   hub,
   open,
 }) => {
-  const [a, b] = ["a", "b"].map((customId) => aListedJob(customId));
-  if (!a || !b) throw new Error("Two jobs were made");
-  const cancelled = { ...b, status: "cancelled" as const, endedAt: NOW };
-  hub.jobs.list.answers({ jobs: [a, cancelled], hasMore: false });
-  const page = await open("jobs", { viewport: { width: 1280, height: 800 } });
-  await expect.element(rows(page)).toHaveLength(2);
-  await check(page.getByRole("checkbox", { name: "Cancelled" }));
-  hub.jobs.list.answers({ jobs: [cancelled], hasMore: false });
-  const apply = page.getByRole("button", { name: "Apply" });
-  await apply.click();
-  await expect.poll(() => location.search).toMatch(/status=/);
-  await expect.element(rows(page)).toHaveLength(1);
-  await expect.element(apply).toHaveFocus();
-  await expectFocusPastRunnersRead(hub, page, apply, "host-2");
+  hub.jobs.list.answers({ jobs: [aListedJob("a")], hasMore: false });
+  const page = await open("jobs?batchId=march");
+  const filters = page.getByRole("button", { name: "Filters" });
+  const sheet = page.getByRole("dialog", { name: "Filter the jobs" });
+  const batch = sheet.getByLabelText("Batch");
+  const applied = page.getByRole("list", { name: "Applied filters" }).getByRole("listitem");
+  await filters.click();
+  await batch.fill("not an ID");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(sheet).toHaveLength(0);
+  await expect.element(filters).toHaveFocus();
+  await expect.poll(() => texts(applied)).toEqual(["Batch: march"]);
+
+  await filters.click();
+  await expect.element(batch).toHaveValue("not an ID");
+  await sheet.getByRole("button", { name: "Apply" }).click();
+  await expect.element(batch).toHaveFocus();
+  expect(location.search).toBe("?batchId=march");
+
+  await batch.fill("april");
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => texts(applied)).toEqual(["Batch: april"]);
+  history.back();
+  await expect.poll(() => texts(applied)).toEqual(["Batch: march"]);
+  await filters.click();
+  await expect.element(batch).toHaveValue("march");
 });
 
 /**
@@ -211,20 +233,18 @@ test("a count in the strip opens the list of the jobs it counts", async ({ hub, 
   await link.click();
   await expect.element(link).toHaveAttribute("aria-current", "page");
   await expect.poll(() => location.search).toMatch(/status=/);
-  await expect.element(page.getByRole("checkbox", { name: "Queued" })).toBeChecked();
+  await expect
+    .element(page.getByRole("list", { name: "Applied filters" }))
+    .toHaveTextContent("Status: Queued");
   await expect.poll(() => hub.jobs.list.calls.at(-1)).toEqual({ status: ["queued"], limit: 50 });
 });
 
-test("clearing an empty result closes mobile Filters and returns focus to its button", async ({
-  hub,
-  open,
-}) => {
+test("clearing an empty result moves focus to Filters", async ({ hub, open }) => {
   hub.jobs.list.answers(NO_JOBS_LISTED);
-  const page = await open("jobs?batchId=march", { viewport: { width: 600, height: 800 } });
-  await page.getByRole("button", { name: "Filters (1 applied)" }).click();
+  const page = await open("jobs?batchId=march");
   await page.getByRole("link", { name: "Clear the filters" }).click();
   await expect.poll(() => location.search).toBe("");
-  const filters = page.getByRole("button", { name: "Filters", exact: true });
-  await expect.element(filters).toHaveFocus();
-  await expect.element(filters).toHaveAttribute("aria-expanded", "false");
+  await expect.element(page.getByRole("heading", { name: "No jobs yet" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Filters" })).toHaveFocus();
+  await expect.element(page.getByRole("list", { name: "Applied filters" })).toHaveLength(0);
 });

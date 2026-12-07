@@ -24,13 +24,13 @@ The dashboard is a ruled record. It is set like a ledger: dense, plain, and exac
 | `src/styles/app.css`        | Declares the cascade layers and imports the rest, and defines the `touch` variant.                                                                                                  |
 | `src/components/ui/`        | Solid UI's components: each draws a UI SDK part, or a plain element, with Tailwind classes. Only what the pages use is kept.                                                        |
 
-Solid UI draws the controls, the overlays and the feedback: buttons, fields, selects, dialogs, popovers, notices, progress, placeholders and empty states. The dashboard's stylesheets draw the rest: the layout, tables, ledgers, a job's Events and the marks. Each part has one source, so `elements.css` does not also restyle a control.
+Solid UI draws the controls, the overlays and the feedback: buttons, fields, selects, dialogs, popovers, an Event’s disclosure, notices, progress, placeholders and empty states. The dashboard's stylesheets draw the rest: the layout, tables, ledgers, a job's Events and the marks. Each part has one source, so `elements.css` does not also restyle a control.
 
 The stylesheets sit in cascade layers, declared once in `app.css`: `ui-sdk, theme, base, dashboard, components, utilities`. UI SDK's rules come first, as its docs ask, then Tailwind's theme and reset, then `elements.css` and `components.css` in `dashboard`, then Tailwind's utilities. A class on a Solid UI part therefore wins over a dashboard rule whatever the selectors, and a dashboard rule cannot change what a part's classes set except by an `!important` declaration, as the reduced-motion rule and the rule that stops motion inside closing dialog content do; within `dashboard` a rule still wins by its selector. `tokens.css` stays outside the layers, as Solid UI's theme does, and follows it, so its values win. A Tailwind class prefixed `touch:` applies at 640px and below or with a coarse pointer, where a control is 44px.
 
 `src/routes/__root.tsx` links `app.css` and the two faces, which come from the `@fontsource-variable` packages and are served by the hub with the rest of the build. The faces are linked there rather than imported by `app.css` so that the build's third-party notices carry their licences. The build keeps only the comments at the start of a stylesheet, so `app.css` starts with the notices of what reaches the bundle without being a package it imports: Solid UI's styles and components, with shadcn/ui's, which they adapt, tw-animate-css and Lucide's icons.
 
-Pages are written as semantic HTML in JSX with these classes and Solid UI's components, and with no inline styles. A Tailwind class on a page only adjusts a Solid UI part, as `w-full justify-start` does for a button in a menu or `[@media(width>760px)]:hidden` for the filters' toggle; a layout of the dashboard's own is a named part.
+Pages are written as semantic HTML in JSX with these classes and Solid UI's components, and with no inline styles. A Tailwind class on a page only adjusts a Solid UI part, as `w-full justify-start` does for a button in a menu; a layout of the dashboard's own is a named part.
 
 ## Tokens
 
@@ -472,24 +472,29 @@ Each local creation day has a `tbody` headed by `tr.day-line`, with one `th scop
 
 The member reads from top to bottom. The first page holds up to the latest hundred Events. Earlier and later pages add to the loaded Events without gaps. Place `section.tl` below the working record in its column. On a narrow screen the facts precede it. The section stays on the page if its read fails and keeps the Events read successfully.
 
-- In `.tl-head`, place the “Events” heading, the count in `span.read[role=status]`, and `.tl-choices`. Each `fieldset.seg` has a visually hidden legend and two labelled native radios with one initially checked. The checked `.view-line` shows summaries. The checked `.view-records` shows Runner records and errors. Both choices work together and stay set when paging or jumping.
+- In `.tl-head`, place the “Events” heading, the count in `span.read[role=status]`, and `.tl-choices`. “Expand all” opens every Event, including those that load later, so the browser’s Find reaches all the loaded text the filter shows; it then reads “Collapse all”. `fieldset.seg` has a visually hidden legend and two labelled native radios with “Everything” initially checked. The checked `.view-records` shows Runner records and errors. The filter and what is open stay set when paging or jumping.
 - The `.events-edge-note` for earlier Events follows `.tl-head`; `nav.jump-row` follows it and stands directly above `ol.timeline`. A walk back changes nothing above its button: the head sentence and the timeout count use the Events of the arrival read and live arrivals only.
 - Each edge box says whether earlier or later Events are missing. The hub pages by journal number. Event timestamps can fall out of order. Align the button to the top so a wrapping refusal grows downward. Show a paging or jump failure in a Notice at the edge it tried to read. Name the failed command and let the member retry it there. End the notice with a full stop when the hub gives no words. Keep paging and jump buttons focusable and disabled during a requested read and available during background polls. At the first Event the box keeps its height, says “There are no earlier Events.” and takes focus only if its button had it. The lower box also keeps its space when its button goes.
 - The timeline reads forwards. The visible edge box anchors paging so “Show earlier Events” keeps its place and focus as earlier Events open below it. The labelled jump row reaches Start and Latest, plus moments and numbered Events on the loaded pages. Its `.jump-content` groups follow the kind filter. On touch screens the jump links and buttons have a 44px target in both directions and the wrapped lines have no extra row gap.
-- Focus stays at the place on the screen where the reader pressed. If “Show later Events” had focus, it goes to the first added item the selected view shows. A date line, gap line or run heading takes focus itself. An Event takes focus on its number. If the view hides every addition, restore focus to the button, or to the list when the button goes. Paging leaves scrolling to the browser. The count says how many Events were added until the Events next change. Only a successful read can confirm the end. If following fails, the count describes the Events held and Latest retries from the last held Event. Keep Latest beside the failure when the journal is empty.
+- Focus stays at the place on the screen where the reader pressed. If “Show later Events” had focus, it goes to the first added item the filter shows. A date line, gap line or run heading takes focus itself. An Event takes focus on its number. If the filter hides every addition, restore focus to the button, or to the list when the button goes. Paging leaves scrolling to the browser. The count says how many Events were added until the Events next change. Only a successful read can confirm the end. If following fails, the count describes the Events held and Latest retries from the last held Event. Keep Latest beside the failure when the journal is empty.
 - In `ol.timeline`, each opening gets a `li.run-h` with its heading, recorded time, run ID and known models. A `li.run-gap` between a closing and a resume gives the previous recorded ending and the resume, each with its date and time. The hub can cancel a paused job without a Runner Event. A `li.day-line` separates local days.
-- Each `li.ev` carries a linked journal number (`.ev-id`), time when recorded (`.ev-time`), summary (`.ev-line`) and full content (`.ev-body`). For example, `<a class="ev-id stands-alone" id="event-27" href="#event-27" aria-label="Event 27">27</a>`. Use `.rec` for Runner details, `.say` for message text, `.call` for tool arguments and `.result` for their answers. On phones the number and time share a line with a 44px hit target extended around the number. In the compact view on a phone, the number, time and summary occupy one 44px line. The agent step’s `.ev-rail` gives its USD cost, tokens and model. Use the job’s amount formatter. A provider-billed cost says “USD”, and other step costs say “USD, est.”. The rail moves below the body on a phone. Long Event bodies use the Output preview. Messages keep the wrapping sans and code keeps the mono. Thinking and write contents show in full when their native disclosures open.
-- Mark a Runner record `.is-runner` and a failed Event `.is-error`, with words and the cross mark. In “One line each”, a failed Event with an unfamiliar reason starts with “Unknown failure reason” before the quoted word, so the label survives the ellipsis; its title gives the whole word and the version marker. Indent a known sub-agent conversation with `.conv-sub` and name it in both views.
-- Only `li.ev.is-live#latest` takes the lamp in the timeline. When the activity panel is shown and the loaded stretch reaches the live end, a single “Still running” line links back to the “Latest activity” heading. Both view filters keep this line. A router link lets Back restore the reader’s place at the end. Keep `div.new-events[role=status]` mounted. While the timeline is in view, the notice sticks to its lower edge as a ground-coloured band across its column, with a rule above. A focusable marker named “End of Events” immediately after the list provides a destination when the live line is absent. Its visibility confirms that the reader has reached the end before arrivals are marked seen. Give the count and, when it carries a timestamp, the last arriving Event’s number and recorded time. The button reaches the first visible new number or the end when the filter hides every arrival.
+- Each `li.ev` carries a linked journal number (`.ev-id`), time when recorded (`.ev-time`) and content (`.ev-body`). For example, `<a class="ev-id stands-alone" id="event-27" href="#event-27" aria-label="Event 27">27</a>`. Use `.rec` for Runner details, `.say` for message text and `.call` for tool arguments. On phones the number and time share a line with a 44px hit target extended around the number. The agent step’s `.ev-rail` gives its USD cost, tokens and model. Use the job’s amount formatter. A provider-billed cost says “USD”, and other step costs say “USD, est.”. The rail moves below the body on a phone. Messages keep the wrapping sans and code keeps the mono.
+- An Event always shows what the agent said and every failure in full: the job’s failure reason and message, a model call’s error, invalid tool arguments and a tool’s error. A failed tool shows its error diagnostics, such as “Command exited with code 2”, or its output when it has no error diagnostic. Other diagnostics, including the path to a full output file, stay with the disclosed result. Everything else an Event carries folds behind one Solid UI `Collapsible`: thinking and tool arguments together, a tool’s output, the Output of a success that the page does not show above, and the whole record of an unfamiliar kind. A message to the agent, a compaction or a reset folds when it is longer than its trigger can say. An Event with nothing to fold has no trigger. The trigger says what it opens on one line, such as “66 lines: Invoice 1”, with the Event’s number for assistive technology, and what opens shows whole, with no further control inside.
+- A link to `#event-N` opens that Event: on arrival, on reload, from the page, and on Back or Forward. When it is not loaded, the page reads towards it, then scrolls to it and focuses its number unless the member has moved the focus. If the filter hides it, the filter returns to “Everything”. For an Event already shown, the browser and the router place the page, so Back restores the reader’s place.
+- Mark a Runner record `.is-runner` and a failed Event `.is-error`, with words and the cross mark. Indent a known sub-agent conversation with `.conv-sub` and name it.
+- Only `li.ev.is-live#latest` takes the lamp in the timeline. When the activity panel is shown and the loaded stretch reaches the live end, a single “Still running” line links back to the “Latest activity” heading. The filter keeps this line. A router link lets Back restore the reader’s place at the end. Keep `div.new-events[role=status]` mounted. While the timeline is in view, the notice sticks to its lower edge as a ground-coloured band across its column, with a rule above. A focusable marker named “End of Events” immediately after the list provides a destination when the live line is absent. Its visibility confirms that the reader has reached the end before arrivals are marked seen. Give the count and, when it carries a timestamp, the last arriving Event’s number and recorded time. The button reaches the first visible new number or the end when the filter hides every arrival.
 - Above the record, `p.head-sentence` dates the current run and any Recovery seen since arrival. A Recovery can establish when the timeout restarted even if the run opening predates the arrival read.
 
-The two view choices share the same fieldset structure. Within the jump row, anchors reach loaded Events and buttons can request another page.
+Within the jump row, anchors reach loaded Events and buttons can request another page.
 
 ```html
 <fieldset class="seg">
-  <legend class="vh">Show each Event</legend>
-  <label><input class="vh" type="radio" name="event-view" checked />In full</label>
-  <label><input class="vh view-line" type="radio" name="event-view" />One line each</label>
+  <legend class="vh">Which Events</legend>
+  <label><input class="vh" type="radio" name="event-kinds" checked />Everything</label>
+  <label
+    ><input class="vh view-records" type="radio" name="event-kinds" />Runner’s records and
+    errors</label
+  >
 </fieldset>
 <div class="events-edge-note">
   <div>
@@ -552,38 +557,25 @@ The next cell holds each condition in its own `span.beside`. "Status unknown" ha
 
 ### Filters
 
-Jobs and Batches keep their applied filters in the address. Both use `ListFilters`. The first `div.filters-row` holds the status checks in `fieldset.check-group.is-inline`. Jobs also shows Status unknown there, then Batch and Runner in the second row. Runner options with the same name include distinguishing short IDs. If an applied or drafted Runner is absent from the list, the option says “Runner ID” followed by its full ID. Batches uses the second row for Label key and Label value. A key with an empty value matches that exact Label. Typing a value requires a key.
+Jobs and Batches keep their applied filters in the address. Both use `ListFilters`. At every width, `div.list-filters` holds the Filters button, then the applied filters in words as a list named “Applied filters”, such as “Status: Queued, Running” and “Batch: march”, then Clear. With no filter applied it holds only the button. The words follow the address as navigation begins, before the list is read.
 
-Each `div.filter-field` pairs a label and its control. The second row ends with `span.filter-act` containing Apply and, when a filter applies, Clear. Edits survive list reads and paging. Apply on Jobs and Batches and Show on Usage preserve edits made while the read is pending. Back, Forward and links reset the fields when they change the applied filters. Status selections use enum order so a different order in the address reads the same list.
+Filters opens Solid UI's `Sheet` (`src/components/ui/sheet.tsx`), UI SDK's modal dialog at the right edge, titled “Filter the jobs” or “Filter the Batches”. Its form is `form.sheet-b`, whose fields stack and scroll between the title and the footer with Apply. Both lists start with the status checks, a `FieldGroup` around `div.check-group`. Jobs adds Status unknown, Batch and Runner. Runner options with the same name include distinguishing short IDs. If an applied or drafted Runner is absent from the list, its option says “Runner ID” followed by its full ID, as do the applied filters. Batches adds Label key and Label value. A key with an empty value matches that exact Label. Typing a value requires a key. Status selections use enum order so a different order in the address reads the same list.
 
-At intermediate widths each row wraps where its fields need room. Above 760px the form is always visible. Clear returns focus to Apply. Apply keeps focus throughout its read. Applying unchanged filters on the first page reads the list again in place, preserving the address and its history entry. If the hub refuses that refresh, the list stays visible with an inline alert. Focus stays on Apply above 760px and on Filters at 760px and below. If the hub refuses the first read during navigation, the error page focuses its heading, and clearing its filters returns focus to the form’s visible control.
+1. The sheet starts closed on arrival, including at a filtered address.
+2. Escape, Close or a press outside closes it, with focus back on Filters. Edits not yet applied stay for the next opening, as they do through list reads and paging, so the sheet's content stays mounted while closed.
+3. Apply closes it once the browser's validation passes, before the list is read, with focus back on Filters. Edits made while that read is pending stay, as they do after Show on Usage.
+4. Clear, in the page, in an empty result or on the error page, clears the address and the form. Focus moves to Filters, or after navigation shows it again on recovery from a failed read.
+5. Back, Forward and links reset the fields when they change the applied filters.
 
-The disclosure starts at 760px to leave room for the six Jobs status checks on one line in the wide form. With the dashboard fonts they use 637px of the 725px available at 761px. At the shared 640px touch breakpoint the gutters leave only 609px. At 760px and below the Filters button reports how many filters apply. Fields stack at full width and checkboxes use the shared touch target.
+Applying unchanged filters on the first page reads the list again in place, preserving the address and its history entry. If the hub refuses that refresh, the list stays visible with an inline alert. If the hub refuses the first read during navigation, the error page focuses its heading.
 
-1. The panel starts closed on arrival, including at a filtered address.
-2. Pressing Filters toggles the panel.
-3. Apply and either Clear link close the panel. Focus returns to Filters immediately when the button is visible, or after navigation restores it on recovery from a failed read.
-4. Other list links, paging, Back, and the success or failure of a read leave the panel as the reader set it.
-
-```tsx
-<button
-  type="button"
-  class={buttonVariants({ variant: "outline", class: "filter-toggle [@media(width>760px)]:hidden" })}
-  aria-expanded="false"
-  aria-controls="jobs-filters"
->
-  Filters (2 applied)
-</button>
-<form id="jobs-filters" class="filters-form" aria-label="Filter the jobs">
-  {/* Filter rows */}
-</form>
-```
+Usage keeps its form in the page, in `form.filters`. Its `div.filters-row` holds each `.filter-field`, a label beside its control, and ends with `span.filter-act`. At 760px and below the fields stack at full width.
 
 The time-zone note sits below the filters when the list has records or a read failed. On navigation within the dashboard a slow read keeps the heading and the address's filter values over the loading table. Both lists show eight skeleton rows in table layout. On Jobs, eight compact rows fit within a phone screen (296px at 390px wide). The folded Batches table shows two records. On a direct visit the shell waits for its first read, as on Runners. A failed refresh puts the failed-read notice under the note and keeps the earlier list. A failed first read shows the list’s error page with a way to clear any filters in the address. When Try again recovers a page, its heading receives focus if the member has not moved on.
 
 ### The end of a list
 
-Before a populated list, `a.vh.skip-list` leads to the list’s `p.list-end` (`jobs-end` or `batches-end`). The end gives the count on this page. When more follow it reads "50 read; the hub gives no total." The last page reads "11 read; there are no older jobs.", or "2 read; no more match." with filters. Newest and Older links name the list and appear where available. If paging removes the link the member pressed, focus moves to the list end or, on an empty page, its empty-state heading. Clearing filters from an empty result returns focus to the visible filter control.
+Before a populated list, `a.vh.skip-list` leads to the list’s `p.list-end` (`jobs-end` or `batches-end`). The end gives the count on this page. When more follow it reads "50 read; the hub gives no total." The last page reads "11 read; there are no older jobs.", or "2 read; no more match." with filters. Newest and Older links name the list and appear where available. If paging removes the link the member pressed, focus moves to the list end or, on an empty page, its empty-state heading. Clearing filters from an empty result moves focus to Filters.
 
 ```html
 <a class="vh skip-list" href="#jobs-end">Skip to the end of the list</a>
@@ -787,9 +779,9 @@ What a person copies to run elsewhere, such as the command that starts a Runner,
 
 ### Runner record
 
-The Runners page lists each Runner as `li.runner` in `ul.runners`, with the Runner’s full ID as its fragment target: `div.runner-id` (`h2.runner-name` with the name in the mono and its `span.sid`, `p.conn` or `p.conn.is-off` with the connection's mark and words, and its last contact and when it registered), then what it reported its jobs can do, as a `dl`, then `div.runner-ctl` with its controls. Below 900px the three stand one under another. While visible, the page reads the list again at the hub strip's `REFRESH_INTERVAL_MS` interval from `src/query.ts`.
+Each Runner is a Solid UI Item with its full ID as the fragment target. The name wraps even when a hostname has no spaces. The short ID, connection state and impact of a lost connection are visible at a glance. Runner details opens its last contact, registration time and reported capabilities. Members who can remove a Runner have a separate action on the item.
 
-A direct visit stays blank until the first Runners read finishes because the router awaits the loader before mounting the shell. On navigation from another dashboard page, a slow first read shows three placeholder records in `ul.runners[aria-busy="true"]`, with a hidden status reading "Loading Runners". The records are hidden from assistive technology. Each line is Solid UI's `Skeleton`, sized to the name, the connection or a fact it stands in for. Adjacent lines have an 8px gap.
+While the first read is pending on navigation, the list uses the same Item layout with three Skeleton rows and announces “Loading Runners”. While visible, it polls at the hub strip’s refresh interval.
 
 ### Marks
 

@@ -483,7 +483,7 @@
 .fields.is-wide {
   max-width: 44rem;
 }
-.fields.is-wide > .field > :is(input, select) {
+.fields.is-wide > .field > :is(input, [data-slot="native-select-wrapper"]) {
   max-width: 24rem;
 }
 .fields > button {
@@ -528,7 +528,7 @@
 }
 
 /* A field inside a group keeps the plain form's width, as a field of the form itself does. */
-.fields.is-wide fieldset.field > .field > :is(input, select) {
+.fields.is-wide fieldset.field > .field > :is(input, [data-slot="native-select-wrapper"]) {
   max-width: 24rem;
 }
 fieldset.field {
@@ -575,17 +575,8 @@ dd > .is-over > .mark {
 }
 
 /* ---------- Hidden text: words for assistive technology alone, such as a table's caption where the page heading already says it ---------- */
-/* Repeated for the folded Records table's column heads: keep the two alike. */
 .vh:not(:focus) {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  border: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+  @apply sr-only;
 }
 
 /* ---------- Figures: right-aligned in the mono, a unit small in the sans after them or under a column head ---------- */
@@ -703,17 +694,9 @@ p:has(> button) + .prose {
   .batch-list-loading tbody tr:nth-child(n + 3) {
     display: none;
   }
-  /* The column heads are hidden but read: .vh's declarations, as a class cannot apply at one width only. */
+  /* Keep column headings available to screen readers in the folded table. */
   .records thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    padding: 0;
-    border: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+    @apply sr-only;
   }
   .records,
   .records tbody {
@@ -1008,32 +991,6 @@ p mark.placeholder {
   border-top: var(--rule) solid var(--c-rule);
 }
 
-/* ---------- Runner record: one ruled entry a Runner: who it is and whether it is connected, what its jobs can do, its controls ---------- */
-.runners {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.runner {
-  display: grid;
-  grid-template-columns: minmax(16rem, 0.9fr) minmax(0, 2fr) auto;
-  gap: var(--space-2) var(--space-7);
-  padding: var(--space-3) 0;
-  border-bottom: var(--rule) solid var(--c-rule);
-}
-.runner > dl {
-  align-self: start;
-}
-.runner-id {
-  display: grid;
-  gap: var(--space-1);
-  align-content: start;
-  min-width: 0;
-}
-.runner-name {
-  font-size: var(--text-md);
-  overflow-wrap: anywhere;
-}
 .conn {
   display: flex;
   align-items: center;
@@ -1047,20 +1004,6 @@ p mark.placeholder {
 .conn.is-off .mark {
   color: var(--c-unknown);
 }
-.runner dt,
-.runner dd {
-  padding-block: 2px;
-}
-.runner-ctl {
-  display: flex;
-  align-items: flex-start;
-}
-@media (max-width: 900px) {
-  .runner {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 /* ---------- A job’s last recorded status and the conditions reported beside it ---------- */
 .status-word {
   display: inline-flex;
@@ -1353,15 +1296,7 @@ p mark.placeholder {
   /* Keep the visible cells’ headings and row-specific empty positions in the reading order. */
   .job-list thead,
   .job-list tr.job-row > td.c-beside:not(:has(.beside)) {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    padding: 0;
-    border: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+    @apply sr-only;
   }
   .job-list thead :is(.c-submitter, .c-labels, .c-runner, .c-tokens) {
     display: none;
@@ -1540,29 +1475,40 @@ p mark.placeholder {
   }
 }
 
-/* ---------- Filters: one form, two rows at wide widths, behind a disclosure at narrow ones ---------- */
+/* ---------- List filters: the button that opens them, then those applied, in words, and Clear ---------- */
+.list-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin-bottom: var(--space-3);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+/* Its items wrap among the button and Clear, so a few words take no line of their own. */
+.list-filters > ul {
+  display: contents;
+  list-style: none;
+}
+/* A sheet's fields, which scroll between its title and its footer. */
+.sheet-b {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-4);
+  overflow-y: auto;
+}
+
+/* ---------- Filters in a row: Usage's form, stacked at narrow widths ---------- */
 .filters {
   margin-bottom: var(--space-3);
   border-bottom: var(--rule) solid var(--c-rule);
 }
-
 .filters-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-4);
   padding: var(--space-1) 0;
-}
-.filters-row + .filters-row {
-  padding-bottom: var(--space-2);
-}
-.check-group.is-inline {
-  align-items: center;
-  gap: 0 var(--space-3);
-}
-.check-group.is-inline > legend {
-  width: auto;
-  margin-right: var(--space-1);
 }
 /* A filter's label beside its control, its refusal under the control. A text field's track sets its
    width, which the field fills; a select takes its options' width. */
@@ -1578,8 +1524,7 @@ p mark.placeholder {
 .filter-field > .field-error {
   grid-column: 2;
 }
-.filter-field > label,
-.check-group.is-inline > legend {
+.filter-field > label {
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);
   color: var(--c-ink-2);
@@ -1588,22 +1533,12 @@ p mark.placeholder {
   display: inline-flex;
   gap: var(--space-2);
 }
-
-.check-group.is-inline .mark {
-  color: var(--c-ink-2);
-}
 @media (width > 760px) {
   .filters-row:has(.field-error) {
     align-items: start;
   }
 }
 @media (max-width: 760px) {
-  .filter-toggle {
-    min-height: var(--control-touch);
-  }
-  .filter-toggle[aria-expanded="false"] + form {
-    display: none;
-  }
   .filters-row {
     flex-direction: column;
     align-items: stretch;
@@ -1928,7 +1863,7 @@ p mark.placeholder {
   margin-top: var(--space-1);
 }
 
-/* ---------- The Events heading and the two independent reading choices ---------- */
+/* ---------- The Events heading, Expand all and which Events to show ---------- */
 .head-sentence {
   margin-block: var(--space-2) var(--space-1);
 }
@@ -2085,35 +2020,47 @@ p mark.placeholder {
   font-size: var(--text-xs);
   padding-block-start: var(--space-1);
 }
-.ev-line,
+/* A trigger shares its label's line where there is room. Text and what opens take the whole width. */
 .ev-body {
   grid-area: body;
   min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
 }
-.ev-body > :first-child {
-  font-weight: var(--weight-strong);
+.ev-body :is(p, .rec, .call, .code),
+.ev-folded {
+  flex: 1 1 100%;
+  min-width: 0;
 }
 .ev-body .say {
   white-space: pre-wrap;
   max-inline-size: var(--measure);
 }
-.ev-body > :not(:first-child),
-.result .preview,
-.call pre {
+.ev-body .call .code,
+.ev-body .rec .code {
   margin-block-start: var(--space-1);
 }
-.ev-body .call {
+.ev-body .rec .code {
+  color: var(--c-ink);
+}
+.ev-folded {
+  margin-block-start: var(--space-1);
+}
+.ev-folded > * + * {
   margin-block-start: var(--space-2);
+}
+.ev-folded .thinking {
+  color: var(--c-ink-2);
 }
 .ev-body .rec {
   color: var(--c-ink-2);
 }
-.ev.is-error .ev-body > strong,
-.ev.is-error .ev-line {
+.ev.is-error .ev-body > strong {
   color: var(--c-failed);
 }
-.conv-sub .ev-body,
-.conv-sub .ev-line {
+.conv-sub .ev-body {
   border-inline-start: var(--rule) solid var(--c-ink-3);
   padding-inline-start: var(--space-3);
 }
@@ -2124,17 +2071,6 @@ p mark.placeholder {
   font-size: var(--text-xs);
   color: var(--c-ink-2);
 }
-.ev-line {
-  display: none;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.tl:has(.view-line:checked) .ev-line {
-  display: block;
-  grid-column-end: -1;
-}
-.tl:has(.view-line:checked) :is(.ev-rail, .ev-body),
 .tl:has(.view-records:checked) :is(.ev:not(.is-runner, .is-error, .is-live), .jump-content) {
   display: none;
 }
@@ -2181,13 +2117,6 @@ p mark.placeholder {
     grid-template-columns: auto minmax(0, 1fr);
     grid-template-areas: "number time" ". body" ". rail";
     gap: var(--space-1) var(--space-2);
-  }
-  .tl:has(.view-line:checked) .ev:not(.is-live) {
-    grid-template-columns: auto max-content minmax(0, 1fr);
-    grid-template-areas: "number time body";
-    min-height: var(--control-touch);
-    align-items: center;
-    padding-block: 0;
   }
   .ev-time {
     align-self: center;

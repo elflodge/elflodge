@@ -25,15 +25,20 @@ test("a member pages through Batches matching a status and a Label, including on
       hasMore: start + 50 < statements.length,
     };
   });
-  // Narrow, where the filters fold behind their toggle.
+  // On a phone, whose width the sheet mostly covers.
   const page = await open("batches", { viewport: { width: 390, height: 844 } });
   const asked = () => hub.batches.list.calls.at(-1);
-  await page.getByRole("button", { name: "Filters" }).click();
+  const filters = page.getByRole("button", { name: "Filters" });
+  const applied = page.getByRole("list", { name: "Applied filters" }).getByRole("listitem");
+  await filters.click();
   await check(page.getByRole("checkbox", { name: "Active" }));
   await page.getByLabelText("Label key").fill("example.com/team");
   await page.getByLabelText("Label value").fill("East & West");
   await page.getByRole("button", { name: "Apply" }).click();
-  await expect.element(page.getByRole("button", { name: "Filters (2 applied)" })).toHaveFocus();
+  await expect.element(filters).toHaveFocus();
+  await expect
+    .poll(() => texts(applied))
+    .toEqual(["Status: Active", "Label: example.com/team=East & West"]);
   const links = page.getByRole("table", { name: "Batches" }).getByRole("link");
   await expect.element(links).toHaveLength(50);
   await expect.element(links.first()).toHaveTextContent("statements-50");
@@ -51,7 +56,7 @@ test("a member pages through Batches matching a status and a Label, including on
   await expect.element(links.first()).toHaveTextContent("statements-50");
 
   // An empty value is a value: the Label's key with no text.
-  await page.getByRole("button", { name: "Filters (2 applied)" }).click();
+  await filters.click();
   await page.getByLabelText("Label value").fill("");
   await page.getByRole("button", { name: "Apply" }).click();
   await expect.poll(() => texts(links)).toEqual(["other-team"]);
@@ -64,19 +69,20 @@ test("a member pages through Batches matching a status and a Label, including on
 
   // A Label value typed and not applied makes its key required, until Clear drops the draft with
   // the filters; a status applied then asks without a Label.
-  await page.getByRole("button", { name: "Filters (2 applied)" }).click();
+  await filters.click();
   await page.getByLabelText("Label value").fill("unapplied");
   // Required as the browser checks a form, which aria-required alone is not.
   await expect.element(page.getByLabelText("Label key")).toHaveAttribute("required");
+  await userEvent.keyboard("{Escape}");
   await page.getByRole("link", { name: "Clear" }).click();
-  const filters = page.getByRole("button", { name: "Filters" });
   await expect.element(filters).toHaveFocus();
   await filters.click();
   await expect.element(page.getByLabelText("Label key")).toHaveValue("");
   await expect.element(page.getByLabelText("Label value")).toHaveValue("");
   await check(page.getByRole("checkbox", { name: "Active" }));
   await page.getByRole("button", { name: "Apply" }).click();
-  await expect.element(page.getByRole("button", { name: "Filters (1 applied)" })).toHaveFocus();
+  await expect.element(filters).toHaveFocus();
+  await expect.poll(() => texts(applied)).toEqual(["Status: Active"]);
   await expect.poll(asked).toEqual({ status: ["active"], limit: 50 });
 });
 

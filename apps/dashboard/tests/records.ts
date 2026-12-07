@@ -283,6 +283,61 @@ export function aToolResult(id: number, lines: number): JobEvent {
   return { id, type: "entry", record: { id, conversationId: 1, kind: "pi.tool-result", model } };
 }
 
+/** pi's entry for a `bash` command that printed `output` and exited with code 2. */
+export function aFailedCommand(id: number, output: string): JobEvent {
+  const message = "Command exited with code 2";
+  const model = [
+    {
+      role: "toolResult",
+      toolCallId: `call-${id}`,
+      toolName: "bash",
+      content: [
+        { type: "text", text: output },
+        {
+          type: "text",
+          text: `<harness>\n[info] Full output: build.log\n[error] ${message}\n</harness>`,
+        },
+      ],
+      isError: true,
+      timestamp: NOW.getTime(),
+    },
+  ];
+  const data = {
+    diagnostics: [
+      { severity: "info", code: "full_output", message: "Full output: build.log" },
+      { severity: "error", code: "exit_code", message },
+    ],
+  };
+  return {
+    id,
+    type: "entry",
+    record: { id, conversationId: 1, kind: "pi.tool-result", model, data },
+  };
+}
+
+/** pi's entry for a model call that thought `thinking`, said `text` and called `bash` with `command`. */
+export function anAgentStep(
+  id: number,
+  step: { thinking: string; text: string; command: string },
+): JobEvent {
+  const model = [
+    {
+      role: "assistant",
+      content: [
+        { type: "thinking", thinking: step.thinking },
+        { type: "text", text: step.text },
+        { type: "toolCall", id: `call-${id}`, name: "bash", arguments: { command: step.command } },
+      ],
+      stopReason: "toolUse",
+      provider: "test",
+      model: "model",
+      usage: { totalTokens: 1200, cost: { total: 0.01 } },
+      timestamp: NOW.getTime(),
+    },
+  ];
+  return { id, type: "entry", record: { id, conversationId: 1, kind: "pi.assistant", model } };
+}
+
 /** The Runner's entry for the job's success with `output`. */
 export function aSuccess(id: number, output: unknown): JobEvent {
   const data = { timestamp: NOW.getTime(), output };

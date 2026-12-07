@@ -14,12 +14,7 @@ import { Input } from "~/components/ui/input";
 
 import { BATCH_STATUS_WORDS } from "../../../batch.ts";
 import { Field } from "../../../components/Field.tsx";
-import {
-  ListFilterPanel,
-  ListFilters,
-  StatusFilters,
-  statusFilter,
-} from "../../../components/ListFilters.tsx";
+import { ListFilters, StatusFilters, statusFilter } from "../../../components/ListFilters.tsx";
 import { memberPageHead } from "../../../page-title.ts";
 import { orpc } from "../../../query.ts";
 import { optionalText } from "../../../search-form.ts";
@@ -64,13 +59,20 @@ function Batches() {
       return filters;
     },
   });
+  const appliedWords = () => {
+    const { status, labelKey, labelValue } = appliedFilters();
+    const words: string[] = [];
+    if (status) words.push(`Status: ${status.map((one) => BATCH_STATUS_WORDS[one]).join(", ")}`);
+    if (labelKey) words.push(`Label: ${labelKey}=${labelValue}`);
+    return words;
+  };
   const [draftValue, setDraftValue] = createSignal<string>();
   const failed = useChildMatches({
     select: (matches) => matches.some((match) => match.status === "error"),
   });
 
   return (
-    <ListFilterPanel>
+    <>
       <div hidden={failed()}>
         <div class="head">
           <h1>Batches</h1>
@@ -82,21 +84,19 @@ function Batches() {
         </div>
         <ListFilters
           to="/batches"
-          label="Filter the Batches"
+          title="Filter the Batches"
           schema={batchesSearchSchema}
           filters={appliedFilters()}
           queryKey={(filters) => orpc.batches.list.queryKey({ input: listInput(filters) })}
           onReset={() => setDraftValue(undefined)}
-          applied={filterCount(appliedFilters())}
-          firstRow={
-            <StatusFilters
-              words={BATCH_STATUS_WORDS}
-              statuses={batchStatusSchema.options}
-              selected={appliedFilters().status}
-            />
-          }
+          applied={appliedWords()}
         >
-          <Field class="filter-field" label="Label key">
+          <StatusFilters
+            words={BATCH_STATUS_WORDS}
+            statuses={batchStatusSchema.options}
+            selected={appliedFilters().status}
+          />
+          <Field label="Label key">
             <Input
               name="labelKey"
               pattern={LABEL_KEY_PATTERN.source}
@@ -105,7 +105,7 @@ function Batches() {
               required={!!(draftValue() ?? appliedFilters().labelValue)}
             />
           </Field>
-          <Field class="filter-field" label="Label value">
+          <Field label="Label value">
             <Input
               name="labelValue"
               defaultValue={appliedFilters().labelValue ?? ""}
@@ -115,6 +115,6 @@ function Batches() {
         </ListFilters>
       </div>
       <Outlet />
-    </ListFilterPanel>
+    </>
   );
 }
