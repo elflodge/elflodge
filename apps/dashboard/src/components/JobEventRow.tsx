@@ -200,7 +200,11 @@ function foldedContent(row: ReadJobEvent, currentOutput?: boolean): Folded | und
     case JOB_SUCCEEDED: {
       if (currentOutput) return undefined;
       const text = JSON.stringify(record.data.output, null, 2);
-      return foldedText(text, () => <Code text={text} label={`Output in Event ${row.id}`} />);
+      return {
+        // The indented text's first line is often only a bracket.
+        summary: `${formatLines(text)}: ${excerpt(JSON.stringify(record.data.output))}`,
+        content: () => <Code text={text} label={`Output in Event ${row.id}`} />,
+      };
     }
     case "pi.user":
     case "pi.compaction":
@@ -384,7 +388,7 @@ export function JobEventRow(props: RowProps) {
               <CollapsibleTrigger
                 class={cn(
                   buttonVariants({ variant: "ghost", size: "sm" }),
-                  "group min-w-0 flex-[1_1_16rem] justify-start px-1 font-normal",
+                  "group -my-1 min-w-0 flex-[1_1_16rem] justify-start px-1 font-normal touch:my-0",
                 )}
               >
                 <svg
@@ -400,7 +404,7 @@ export function JobEventRow(props: RowProps) {
                   <path d="m9 18 6-6-6-6" />
                 </svg>
                 <span class="truncate">{payload.summary}</span>
-                <span class="vh">, Event {props.row.id}</span>
+                <span class="vh">(Event {props.row.id})</span>
               </CollapsibleTrigger>
               <CollapsibleContent class="ev-folded">{payload.content()}</CollapsibleContent>
             </Collapsible>

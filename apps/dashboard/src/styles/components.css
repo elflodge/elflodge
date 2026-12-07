@@ -2042,6 +2042,12 @@ p mark.placeholder {
 .ev-body .rec .code {
   margin-block-start: var(--space-1);
 }
+.ev-body .rec .code {
+  color: var(--c-ink);
+}
+.ev-folded {
+  margin-block-start: var(--space-1);
+}
 .ev-folded > * + * {
   margin-block-start: var(--space-2);
 }

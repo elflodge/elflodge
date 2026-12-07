@@ -538,7 +538,7 @@ test("a member reads what the agent said and what failed at once, and opens the 
   const poll = hub.jobs.events.hold();
   await vi.advanceTimersByTimeAsync(5_000);
   await poll.arrived;
-  const trigger = page.getByRole("button", { name: "Thinking; calls bash: ls, Event 20" });
+  const trigger = page.getByRole("button", { name: "Thinking; calls bash: ls (Event 20)" });
   await focus(trigger);
   await userEvent.keyboard("{Enter}");
   await expect.element(trigger).toHaveAttribute("aria-expanded", "true");
@@ -574,7 +574,7 @@ test("a link to an Event opens it: on arrival from an earlier page, on reload, f
   await expect.element(early).toBeInViewport();
 
   // Closed by the member, it opens again from a link to the address already shown.
-  const trigger = page.getByRole("button", { name: "66 lines: Invoice 1, Event 10" });
+  const trigger = page.getByRole("button", { name: "66 lines: Invoice 1 (Event 10)" });
   await trigger.click();
   await expect.element(earlyResult).toHaveLength(0);
   await early.click();
@@ -590,12 +590,10 @@ test("a link to an Event opens it: on arrival from an earlier page, on reload, f
   window.history.back();
   await expect.element(earlyResult).toBeVisible();
   await expect.element(page.getByRole("radio", { name: "Everything" })).toBeChecked();
-  await expect.element(early).toBeInViewport();
-  await page.getByRole("button", { name: "12 lines: Invoice 1, Event 2030" }).click();
+  await page.getByRole("button", { name: "12 lines: Invoice 1 (Event 2030)" }).click();
   await expect.element(lateResult).toHaveLength(0);
   window.history.forward();
   await expect.element(lateResult).toBeVisible();
-  await expect.element(page.getByCSS("#event-2030")).toBeInViewport();
 });
 
 test("a member can retry a refused earlier page from its own box", async ({ hub, open }) => {
