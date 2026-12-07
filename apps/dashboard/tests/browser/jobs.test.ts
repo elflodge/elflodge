@@ -79,6 +79,7 @@ test("filters held in the address go with the list's read and survive the app mo
   await expect.element(applied).toHaveLength(0);
   await filters.click();
   await check(sheet.getByRole("checkbox", { name: "Cancelled" }));
+  await check(sheet.getByRole("checkbox", { name: "Failed" }));
   await sheet.getByLabelText("Batch").fill("march");
   // Which jobs match is the hub's to say.
   hub.jobs.list.answers({ jobs: [cancelled], hasMore: false });
@@ -88,7 +89,7 @@ test("filters held in the address go with the list's read and survive the app mo
   await first.arrived;
   await expect.element(sheet).toHaveLength(0);
   await expect.element(filters).toHaveFocus();
-  await expect.poll(() => texts(applied)).toEqual(["Status: Cancelled", "Batch: march"]);
+  await expect.poll(() => texts(applied)).toEqual(["Status: Failed, Cancelled", "Batch: march"]);
   first.release();
   await expect.element(rows(page)).toHaveLength(1);
   await expectFocusPastRunnersRead(hub, page, filters, "host-2");
@@ -97,11 +98,11 @@ test("filters held in the address go with the list's read and survive the app mo
   async function expectFiltered() {
     await expect.element(rows(page)).toHaveLength(1);
     expect(hub.jobs.list.calls.at(-1)).toEqual({
-      status: ["cancelled"],
+      status: ["failed", "cancelled"],
       batchId: "march",
       limit: 50,
     });
-    await expect.poll(() => texts(applied)).toEqual(["Status: Cancelled", "Batch: march"]);
+    await expect.poll(() => texts(applied)).toEqual(["Status: Failed, Cancelled", "Batch: march"]);
     await expect.element(sheet).toHaveLength(0);
     await filters.click();
     await expect.element(sheet.getByRole("checkbox", { name: "Cancelled" })).toBeChecked();
@@ -117,7 +118,11 @@ test("filters held in the address go with the list's read and survive the app mo
   const read = hub.jobs.list.hold();
   await focus(sheet.getByRole("button", { name: "Apply" }));
   await userEvent.keyboard("{Enter}");
-  expect(await read.arrived).toEqual({ status: ["cancelled"], batchId: "march", limit: 50 });
+  expect(await read.arrived).toEqual({
+    status: ["failed", "cancelled"],
+    batchId: "march",
+    limit: 50,
+  });
   await expect.element(sheet).toHaveLength(0);
   await expect.element(filters).toHaveFocus();
   read.release();

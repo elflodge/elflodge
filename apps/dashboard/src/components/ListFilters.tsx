@@ -149,7 +149,8 @@ export function ListFilters<T extends Record<string, unknown>>(props: {
         </SheetContent>
       </Sheet>
       <Show when={props.applied.length}>
-        <ul aria-label="Applied filters">
+        {/* Safari drops a list's role with its markers. */}
+        <ul role="list" aria-label="Applied filters">
           <For each={props.applied}>{(criterion) => <li>{criterion}</li>}</For>
         </ul>
         <ClearFiltersLink to={props.to}>Clear</ClearFiltersLink>
