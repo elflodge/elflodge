@@ -1277,6 +1277,9 @@ p mark.placeholder {
 .unit-inline {
   display: none;
 }
+[data-slot="skeleton"] + [data-slot="skeleton"] {
+  margin-block-start: var(--space-2);
+}
 .sk-row [data-slot="skeleton"] {
   width: 9rem;
 }

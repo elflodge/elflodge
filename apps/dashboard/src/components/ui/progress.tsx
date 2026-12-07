@@ -15,8 +15,8 @@ const Progress = (props: ProgressProps) => {
   return (
     <SdkProgress class={cn("w-full", props.class)} {...others}>
       {props.children}
-      <SdkProgressTrack class={cn("h-1 rounded-full bg-muted relative overflow-hidden")}>
-        <SdkProgressIndicator class={cn("bg-primary h-full w-(--progress-value) transition-all")} />
+      <SdkProgressTrack class="h-1 rounded-full bg-muted relative overflow-hidden forced-colors:outline">
+        <SdkProgressIndicator class="bg-primary h-full w-(--progress-value) transition-all forced-colors:bg-[CanvasText] forced-colors:forced-color-adjust-none" />
       </SdkProgressTrack>
     </SdkProgress>
   );

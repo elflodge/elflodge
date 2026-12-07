@@ -91,7 +91,10 @@ function SignedIn() {
           <span class="mobile-destinations">
             <Popover controller={navigation}>
               <PopoverTrigger class={buttonVariants({ variant: "outline" })}>Menu</PopoverTrigger>
-              <PopoverContent align="end" class="max-w-[calc(100vw-2rem)]">
+              <PopoverContent
+                align="end"
+                class="max-h-(--available-height) max-w-[calc(100vw-2rem)] overflow-y-auto"
+              >
                 <nav aria-label="Destinations">
                   <Destinations class="nav-stack" />
                 </nav>
