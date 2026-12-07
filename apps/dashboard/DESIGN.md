@@ -30,7 +30,7 @@ The stylesheets sit in cascade layers, declared once in `app.css`: `ui-sdk, them
 
 `src/routes/__root.tsx` links `app.css` and the two faces, which come from the `@fontsource-variable` packages and are served by the hub with the rest of the build. The faces are linked there rather than imported by `app.css` so that the build's third-party notices carry their licences. The build keeps only the comments at the start of a stylesheet, so `app.css` starts with the notices of what reaches the bundle without being a package it imports: Solid UI's styles and components, with shadcn/ui's, which they adapt, tw-animate-css and Lucide's icons.
 
-Pages are written as semantic HTML in JSX with these classes and Solid UI's components, and with no inline styles. A Tailwind class on a page only adjusts a Solid UI part, as `w-full justify-start` does for a button in a menu or `[@media(width>760px)]:hidden` for the filters' toggle; a layout of the dashboard's own is a named part.
+Pages are written as semantic HTML in JSX with these classes and Solid UI's components, and with no inline styles. A Tailwind class on a page only adjusts a Solid UI part, as `w-full justify-start` does for a button in a menu; a layout of the dashboard's own is a named part.
 
 ## Tokens
 
@@ -552,38 +552,25 @@ The next cell holds each condition in its own `span.beside`. "Status unknown" ha
 
 ### Filters
 
-Jobs and Batches keep their applied filters in the address. Both use `ListFilters`. The first `div.filters-row` holds the status checks in `fieldset.check-group.is-inline`. Jobs also shows Status unknown there, then Batch and Runner in the second row. Runner options with the same name include distinguishing short IDs. If an applied or drafted Runner is absent from the list, the option says “Runner ID” followed by its full ID. Batches uses the second row for Label key and Label value. A key with an empty value matches that exact Label. Typing a value requires a key.
+Jobs and Batches keep their applied filters in the address. Both use `ListFilters`. At every width, `div.list-filters` holds the Filters button, then the applied filters in words as a list named “Applied filters”, such as “Status: Queued, Running” and “Batch: march”, then Clear. With no filter applied it holds only the button. The words follow the address as navigation begins, before the list is read.
 
-Each `div.filter-field` pairs a label and its control. The second row ends with `span.filter-act` containing Apply and, when a filter applies, Clear. Edits survive list reads and paging. Apply on Jobs and Batches and Show on Usage preserve edits made while the read is pending. Back, Forward and links reset the fields when they change the applied filters. Status selections use enum order so a different order in the address reads the same list.
+Filters opens Solid UI's `Sheet` (`src/components/ui/sheet.tsx`), UI SDK's modal dialog at the right edge, titled “Filter the jobs” or “Filter the Batches”. Its form is `form.sheet-b`, whose fields stack and scroll between the title and the footer with Apply. Both lists start with the status checks, a `FieldGroup` around `div.check-group`. Jobs adds Status unknown, Batch and Runner. Runner options with the same name include distinguishing short IDs. If an applied or drafted Runner is absent from the list, its option says “Runner ID” followed by its full ID, as do the applied filters. Batches adds Label key and Label value. A key with an empty value matches that exact Label. Typing a value requires a key. Status selections use enum order so a different order in the address reads the same list.
 
-At intermediate widths each row wraps where its fields need room. Above 760px the form is always visible. Clear returns focus to Apply. Apply keeps focus throughout its read. Applying unchanged filters on the first page reads the list again in place, preserving the address and its history entry. If the hub refuses that refresh, the list stays visible with an inline alert. Focus stays on Apply above 760px and on Filters at 760px and below. If the hub refuses the first read during navigation, the error page focuses its heading, and clearing its filters returns focus to the form’s visible control.
+1. The sheet starts closed on arrival, including at a filtered address.
+2. Escape, Close or a press outside closes it, with focus back on Filters. Edits not yet applied stay for the next opening, as they do through list reads and paging, so the sheet's content stays mounted while closed.
+3. Apply closes it once the browser's validation passes, before the list is read, with focus back on Filters. Edits made while that read is pending stay, as they do after Show on Usage.
+4. Clear, in the page, in an empty result or on the error page, clears the address and the form. Focus moves to Filters, or after navigation shows it again on recovery from a failed read.
+5. Back, Forward and links reset the fields when they change the applied filters.
 
-The disclosure starts at 760px to leave room for the six Jobs status checks on one line in the wide form. With the dashboard fonts they use 637px of the 725px available at 761px. At the shared 640px touch breakpoint the gutters leave only 609px. At 760px and below the Filters button reports how many filters apply. Fields stack at full width and checkboxes use the shared touch target.
+Applying unchanged filters on the first page reads the list again in place, preserving the address and its history entry. If the hub refuses that refresh, the list stays visible with an inline alert. If the hub refuses the first read during navigation, the error page focuses its heading.
 
-1. The panel starts closed on arrival, including at a filtered address.
-2. Pressing Filters toggles the panel.
-3. Apply and either Clear link close the panel. Focus returns to Filters immediately when the button is visible, or after navigation restores it on recovery from a failed read.
-4. Other list links, paging, Back, and the success or failure of a read leave the panel as the reader set it.
-
-```tsx
-<button
-  type="button"
-  class={buttonVariants({ variant: "outline", class: "filter-toggle [@media(width>760px)]:hidden" })}
-  aria-expanded="false"
-  aria-controls="jobs-filters"
->
-  Filters (2 applied)
-</button>
-<form id="jobs-filters" class="filters-form" aria-label="Filter the jobs">
-  {/* Filter rows */}
-</form>
-```
+Usage keeps its form in the page, in `form.filters`. Its `div.filters-row` holds each `.filter-field`, a label beside its control, and ends with `span.filter-act`. At 760px and below the fields stack at full width.
 
 The time-zone note sits below the filters when the list has records or a read failed. On navigation within the dashboard a slow read keeps the heading and the address's filter values over the loading table. Both lists show eight skeleton rows in table layout. On Jobs, eight compact rows fit within a phone screen (296px at 390px wide). The folded Batches table shows two records. On a direct visit the shell waits for its first read, as on Runners. A failed refresh puts the failed-read notice under the note and keeps the earlier list. A failed first read shows the list’s error page with a way to clear any filters in the address. When Try again recovers a page, its heading receives focus if the member has not moved on.
 
 ### The end of a list
 
-Before a populated list, `a.vh.skip-list` leads to the list’s `p.list-end` (`jobs-end` or `batches-end`). The end gives the count on this page. When more follow it reads "50 read; the hub gives no total." The last page reads "11 read; there are no older jobs.", or "2 read; no more match." with filters. Newest and Older links name the list and appear where available. If paging removes the link the member pressed, focus moves to the list end or, on an empty page, its empty-state heading. Clearing filters from an empty result returns focus to the visible filter control.
+Before a populated list, `a.vh.skip-list` leads to the list’s `p.list-end` (`jobs-end` or `batches-end`). The end gives the count on this page. When more follow it reads "50 read; the hub gives no total." The last page reads "11 read; there are no older jobs.", or "2 read; no more match." with filters. Newest and Older links name the list and appear where available. If paging removes the link the member pressed, focus moves to the list end or, on an empty page, its empty-state heading. Clearing filters from an empty result moves focus to Filters.
 
 ```html
 <a class="vh skip-list" href="#jobs-end">Skip to the end of the list</a>

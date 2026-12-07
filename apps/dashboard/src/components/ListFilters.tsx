@@ -1,23 +1,24 @@
 import type { JSX } from "@solidjs/web";
 import type { QueryKey } from "@tanstack/solid-query";
 import { Link } from "@tanstack/solid-router";
-import {
-  For,
-  Show,
-  createContext,
-  createEffect,
-  createSignal,
-  onFlush,
-  useContext,
-} from "solid-js";
+import { createDialogController } from "@ui-sdk/solid/dialog";
+import { For, Show, createEffect, createUniqueId, onFlush } from "solid-js";
 import * as z from "zod/mini";
 
 import { buttonVariants, Button } from "~/components/ui/button";
+import {
+  Sheet,
+  SheetContent,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "~/components/ui/sheet";
 
 import { focusIfLost, focusAfterLinkDrops } from "../form.ts";
-import { formatCount } from "../format.ts";
 import { listPages } from "../list-pages.ts";
 import { createSearchForm } from "../search-form.ts";
+import { FieldGroup } from "./Field.tsx";
 
 // One checked status is a scalar. Equal sets in any URL order share one list read.
 export function statusFilter<T extends string>(status: z.ZodMiniType<T> & { options: T[] }) {
@@ -44,61 +45,31 @@ export function StatusFilters<T extends string>(props: {
   selected?: T[];
 }) {
   return (
-    <fieldset class="check-group is-inline">
-      <legend>Status</legend>
-      <For each={props.statuses}>
-        {(status) => (
-          <label class="check">
-            <input
-              type="checkbox"
-              name="status"
-              value={status}
-              defaultChecked={props.selected?.includes(status) ?? false}
-            />
-            <span class={["mark", `mark-${status}`]} aria-hidden="true" />
-            {props.words[status]}
-          </label>
-        )}
-      </For>
-    </fieldset>
+    <FieldGroup label="Status">
+      <div class="check-group">
+        <For each={props.statuses}>
+          {(status) => (
+            <label class="check">
+              <input
+                type="checkbox"
+                name="status"
+                value={status}
+                defaultChecked={props.selected?.includes(status) ?? false}
+              />
+              <span class={["mark", `mark-${status}`]} aria-hidden="true" />
+              {props.words[status]}
+            </label>
+          )}
+        </For>
+      </div>
+    </FieldGroup>
   );
 }
 
-/** Apply and Clear return focus to the visible filter control, including after error recovery. */
-function filterFocusTarget(to: keyof typeof listPages) {
-  const id = listPages[to].filters;
-  const toggle = document.querySelector<HTMLButtonElement>(`button[aria-controls="${id}"]`);
-  return toggle?.checkVisibility()
-    ? toggle
-    : document.querySelector<HTMLButtonElement>(`#${id} button[type=submit]`);
-}
-
-function createFilterPanel() {
-  const [open, setOpen] = createSignal(false);
-  return {
-    open,
-    toggle: () => setOpen((wasOpen) => !wasOpen),
-    // Close before navigation starts waiting for the next list.
-    close: () => onFlush(() => setOpen(false)),
-  };
-}
-
-const FilterPanel = createContext<ReturnType<typeof createFilterPanel>>();
-
-/** The filter form and its results share one disclosure, including when the list read fails. */
-export function ListFilterPanel(props: { children: JSX.Element }) {
-  const panel = createFilterPanel();
-  return <FilterPanel value={panel}>{props.children}</FilterPanel>;
-}
-
+/** Clears the filters in the address. Focus goes to Filters, also once a failed read shows it again. */
 export function ClearFiltersLink(props: { to: keyof typeof listPages; children: string }) {
-  const { close } = useContext(FilterPanel);
-  const target = () => filterFocusTarget(props.to);
-  const returnToFilters = focusAfterLinkDrops(target, () => {
-    close();
-    const control = target();
-    if (control?.checkVisibility()) control.focus();
-  });
+  const trigger = () => document.getElementById(listPages[props.to].filters);
+  const returnToFilters = focusAfterLinkDrops(trigger, () => trigger()?.focus());
   return (
     <Link
       activeOptions={{ exact: true }}
@@ -117,23 +88,22 @@ export function ListFilters<T extends Record<string, unknown>>(props: {
   schema: z.ZodMiniType<T>;
   filters: T;
   queryKey: (filters: T) => QueryKey;
-  applied: number;
-  label: string;
+  /** The filters in the address, each in words, such as "Batch: march". */
+  applied: string[];
+  title: string;
   onReset: () => void;
-  firstRow: JSX.Element;
   children: JSX.Element;
 }) {
-  const id = () => listPages[props.to].filters;
-  const { open, toggle, close } = useContext(FilterPanel);
+  const sheet = createDialogController();
+  const formId = createUniqueId();
+  const triggerId = () => listPages[props.to].filters;
 
   const { pending, onSubmit, resetForNavigation } = createSearchForm({
     to: props.to,
     schema: props.schema,
     queryKey: props.queryKey,
-    beforeSubmit() {
-      close();
-      filterFocusTarget(props.to)?.focus();
-    },
+    // On its own: a write in the form's action would be held until the list is read.
+    beforeSubmit: () => onFlush(() => sheet.close()),
   });
 
   // Defaults follow the applied filters across navigation.
@@ -143,51 +113,47 @@ export function ListFilters<T extends Record<string, unknown>>(props: {
     () => {
       if (form) resetForNavigation(form);
       // Back can remove the focused Clear link along with the last filter.
-      if (!props.applied) focusIfLost(filterFocusTarget(props.to));
+      if (!props.applied.length) focusIfLost(document.getElementById(triggerId()));
     },
     { defer: true },
   );
 
   return (
-    <div class="filters">
-      {/* Hidden where the filters show inline, at the 760px of their rules in components.css, which
-          cannot hide it themselves: Solid UI's classes sit in a later layer. */}
-      <button
-        type="button"
-        class={buttonVariants({
-          variant: "outline",
-          class: "filter-toggle [@media(width>760px)]:hidden",
-        })}
-        aria-expanded={open() ? "true" : "false"}
-        aria-controls={id()}
-        onClick={toggle}
-      >
-        Filters
-        <Show when={props.applied > 0}> ({formatCount(props.applied)} applied)</Show>
-      </button>
-      <form
-        ref={(element) => {
-          form = element;
-        }}
-        id={id()}
-        class="filters-form"
-        aria-label={props.label}
-        onReset={props.onReset}
-        onSubmit={onSubmit}
-      >
-        <div class="filters-row">{props.firstRow}</div>
-        <div class="filters-row">
-          {props.children}
-          <span class="filter-act">
-            <Button variant="outline" type="submit" disabled={pending()} focusableWhenDisabled>
+    <div class="list-filters">
+      {/* In the body, as FormDialog is, so rows a poll adds behind the sheet are inert too. */}
+      <Sheet controller={sheet} container={document.body}>
+        <SheetTrigger id={triggerId()} class={buttonVariants({ variant: "outline" })}>
+          Filters
+        </SheetTrigger>
+        {/* Kept mounted so edits not yet applied survive closing the sheet. */}
+        <SheetContent keepMounted>
+          <SheetHeader>
+            <SheetTitle>{props.title}</SheetTitle>
+          </SheetHeader>
+          <form
+            ref={(element) => {
+              form = element;
+            }}
+            id={formId}
+            class="sheet-b"
+            onReset={props.onReset}
+            onSubmit={onSubmit}
+          >
+            {props.children}
+          </form>
+          <SheetFooter>
+            <Button type="submit" form={formId} disabled={pending()} focusableWhenDisabled>
               Apply
             </Button>
-            <Show when={props.applied > 0}>
-              <ClearFiltersLink to={props.to}>Clear</ClearFiltersLink>
-            </Show>
-          </span>
-        </div>
-      </form>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
+      <Show when={props.applied.length}>
+        <ul aria-label="Applied filters">
+          <For each={props.applied}>{(criterion) => <li>{criterion}</li>}</For>
+        </ul>
+        <ClearFiltersLink to={props.to}>Clear</ClearFiltersLink>
+      </Show>
     </div>
   );
 }
