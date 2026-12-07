@@ -268,7 +268,10 @@ export function JobTimeline(props: {
     // where the reader was.
     const wasShown = isShown(id);
     for (;;) {
-      await until(() => !events.isLoading() && !events.isReadingPage(), { signal });
+      // An initial history error has no rows yet. The next poll may recover the linked Event.
+      await until(() => (rows().length > 0 || events.isAtLatest()) && !events.isReadingPage(), {
+        signal,
+      });
       if (!rows().length) return;
       const side =
         id < (rows()[0]?.id ?? id) ? "earlier" : id > (last()?.id ?? id) ? "later" : undefined;

@@ -598,6 +598,17 @@ test("a link to an Event opens it: on arrival from an earlier page, on remount, 
   await expect.element(lateResult).toBeVisible();
 });
 
+test("an Event link opens when the initial history read recovers", async ({ hub, open }) => {
+  const journal = { job: runningJob("retry-first-history"), events: history(4) };
+  serve(hub, journal);
+  hub.jobs.events.rateLimits();
+  const page = await open(`jobs/${journal.job.id}#event-10`);
+  await runClockUntil(2_000, () => isVisible(page.getByText(/The Events could not be read/)));
+  serve(hub, journal);
+  const result = page.getByLabelText("Result of call-10");
+  await runClockUntil(5_000, () => isVisible(result));
+});
+
 test("retrying an interrupted Event link continues to the requested Event", async ({
   hub,
   open,
