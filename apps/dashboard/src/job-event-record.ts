@@ -75,7 +75,12 @@ const entry = z.discriminatedUnion("kind", [
     kind: z.literal("pi.tool-result"),
     model: z.tuple([toolResult]),
     data: z.optional(
-      z.object({ diagnostics: z.optional(z.array(z.object({ message: z.string() }))) }),
+      z.catch(
+        z.object({
+          diagnostics: z.optional(z.array(z.object({ severity: z.string(), message: z.string() }))),
+        }),
+        {},
+      ),
     ),
   }),
   z.object({

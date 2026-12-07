@@ -268,7 +268,8 @@ export function JobTimeline(props: {
     // where the reader was.
     const wasShown = isShown(id);
     for (;;) {
-      await until(() => rows().length && !events.isReadingPage(), { signal });
+      await until(() => !events.isLoading() && !events.isReadingPage(), { signal });
+      if (!rows().length) return;
       const side =
         id < (rows()[0]?.id ?? id) ? "earlier" : id > (last()?.id ?? id) ? "later" : undefined;
       if (!side || !events.hasPage(side)) break;
@@ -280,7 +281,7 @@ export function JobTimeline(props: {
       }
       flush();
     }
-    await until(() => rows().some((row) => row.id === id), { signal });
+    if (!rows().some((row) => row.id === id)) return;
     setOpen(id, true);
     flush();
     if (!isShown(id) && everything) everything.checked = true;
@@ -290,7 +291,7 @@ export function JobTimeline(props: {
   createEffect(linkedId, (id) => {
     if (id === undefined) return undefined;
     const left = new AbortController();
-    // An effect's callback has no owner, which `until` needs.
+    // Solid warns when the first `until` creates a reactive primitive directly in an effect callback.
     runWithOwner(owner, () => openLinked(id, left.signal)).catch((error: unknown) => {
       if (!left.signal.aborted) throw error;
     });

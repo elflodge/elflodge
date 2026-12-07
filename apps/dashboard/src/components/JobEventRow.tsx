@@ -173,18 +173,21 @@ function isShort(text: string) {
 
 function toolResult(record: Extract<ReadJobEvent["record"], { kind: "pi.tool-result" }>) {
   const message = record.model[0];
+  if (!message.isError) {
+    const text = messageText(message.content);
+    return { text: text.trim() ? text : undefined };
+  }
   const diagnostics = record.data?.diagnostics ?? [];
-  // pi ends the content with one part that renders the diagnostics.
+  // pi appends its rendered diagnostics as the last content part. Keep the failure visible
+  // and the rest, including any path to spilled output, available in the disclosure.
   const output = messageText(diagnostics.length ? message.content.slice(0, -1) : message.content);
-  const text = messageText(message.content);
-  if (!message.isError) return { text: text.trim() ? text : undefined };
-  // A tool can report an error in its content alone, which is then the failure to show.
-  return diagnostics.length
-    ? {
-        error: diagnostics.map((diagnostic) => diagnostic.message).join("\n"),
-        text: output.trim() ? text : undefined,
-      }
-    : { error: text };
+  const errors = diagnostics.filter(({ severity }) => severity === "error");
+  const error = errors.length ? errors.map(({ message }) => message).join("\n") : output;
+  const notes = diagnostics
+    .filter(({ severity }) => severity !== "error")
+    .map(({ severity, message }) => `[${severity}] ${message}`);
+  const text = [output.trim() === error.trim() ? "" : output, ...notes].filter(Boolean).join("\n");
+  return { error, text: text || undefined };
 }
 
 function foldedContent(row: ReadJobEvent, currentOutput?: boolean): Folded | undefined {

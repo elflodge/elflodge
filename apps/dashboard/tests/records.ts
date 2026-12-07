@@ -293,13 +293,21 @@ export function aFailedCommand(id: number, output: string): JobEvent {
       toolName: "bash",
       content: [
         { type: "text", text: output },
-        { type: "text", text: `<harness>\n[error] ${message}\n</harness>` },
+        {
+          type: "text",
+          text: `<harness>\n[info] Full output: build.log\n[error] ${message}\n</harness>`,
+        },
       ],
       isError: true,
       timestamp: NOW.getTime(),
     },
   ];
-  const data = { diagnostics: [{ severity: "error", code: "exit_code", message }] };
+  const data = {
+    diagnostics: [
+      { severity: "info", code: "full_output", message: "Full output: build.log" },
+      { severity: "error", code: "exit_code", message },
+    ],
+  };
   return {
     id,
     type: "entry",

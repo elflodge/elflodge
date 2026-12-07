@@ -31,6 +31,7 @@ import {
 } from "./dashboard.tsx";
 import {
   history,
+  eventsPage,
   type Journal,
   openJob,
   output,
@@ -550,12 +551,13 @@ test("a member reads what the agent said and what failed at once, and opens the 
   await page.getByRole("button", { name: "Expand all" }).click();
   await expect.element(page.getByLabelText("Result of call-10")).toMatchTextContent("Invoice 66");
   await expect.element(failedOutput).toMatchTextContent("ls: no May");
+  await expect.element(failedOutput).toMatchTextContent("[info] Full output: build.log");
   await page.getByRole("button", { name: "Collapse all" }).click();
   await expect.element(page.getByCSS("ol.timeline [aria-expanded=true]")).toHaveLength(0);
   await expect.element(timeline).toMatchTextContent("Error. Command exited with code 2");
 });
 
-test("a link to an Event opens it: on arrival from an earlier page, on reload, from the page, and on Back", async ({
+test("a link to an Event opens it: on arrival from an earlier page, on remount, from the page, and on Back", async ({
   hub,
   open,
 }) => {
@@ -594,6 +596,26 @@ test("a link to an Event opens it: on arrival from an earlier page, on reload, f
   await expect.element(lateResult).toHaveLength(0);
   window.history.forward();
   await expect.element(lateResult).toBeVisible();
+});
+
+test("retrying an interrupted Event link continues to the requested Event", async ({
+  hub,
+  open,
+}) => {
+  const journal = { job: runningJob("retry-linked-event"), events: history(305) };
+  serve(hub, journal);
+  hub.jobs.events.answers((input) => {
+    if (input.order === "desc" && input.after === 0) {
+      hub.jobs.events.refuses("FORBIDDEN", { message: "History unavailable" });
+    }
+    return eventsPage(journal, input);
+  });
+  const page = await open(`jobs/${journal.job.id}#event-10`);
+  const edge = page.getByCSS(".events-edge-note");
+  await expect.element(edge.getByRole("alert")).toMatchTextContent("History unavailable");
+  serve(hub, journal);
+  await edge.getByRole("button", { name: "Show earlier Events" }).click();
+  await expect.element(page.getByLabelText("Result of call-10")).toBeVisible();
 });
 
 test("a member can retry a refused earlier page from its own box", async ({ hub, open }) => {
