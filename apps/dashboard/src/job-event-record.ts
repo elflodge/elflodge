@@ -136,7 +136,11 @@ export function readJobEvent(event: JobEvent) {
     lifecycle: record && JOB_LIFECYCLE.get(record.kind),
     isError:
       record?.kind === JOB_FAILED ||
-      (message?.role === "assistant" && message.stopReason === "error") ||
+      (message?.role === "assistant" &&
+        (message.stopReason === "error" ||
+          message.content.some(
+            (part) => part.type === "toolCall" && part.argumentsError !== undefined,
+          ))) ||
       (message?.role === "toolResult" && message.isError),
   };
 }

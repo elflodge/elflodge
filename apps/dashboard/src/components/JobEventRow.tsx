@@ -65,10 +65,11 @@ function callSummary({ name, arguments: args }: EventToolCall) {
 function Call(props: { call: EventToolCall }) {
   function argumentsBody() {
     const { name, id, arguments: args } = props.call;
-    if (name === "bash" && typeof args["command"] === "string")
+    if (name === "bash" && Object.keys(args).length === 1 && typeof args["command"] === "string")
       return <Code text={args["command"]} label={`Command for ${id}`} wraps />;
     if (
       name === "write" &&
+      Object.keys(args).length === 2 &&
       typeof args["path"] === "string" &&
       typeof args["content"] === "string"
     ) {

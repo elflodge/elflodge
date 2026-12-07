@@ -271,10 +271,15 @@ export function JobTimeline(props: {
       await until(() => rows().length && !events.isReadingPage(), { signal });
       const side =
         id < (rows()[0]?.id ?? id) ? "earlier" : id > (last()?.id ?? id) ? "later" : undefined;
-      if (!side || !events.hasPage(side) || !(await events.readPage(side))) break;
+      if (!side || !events.hasPage(side)) break;
+      const edge = () => (side === "earlier" ? rows()[0]?.id : last()?.id);
+      const previous = edge();
+      if (!(await events.readPage(side))) {
+        // Resume after the reader retries the failed page, even when the link is several pages away.
+        await until(() => edge() !== previous, { signal });
+      }
       flush();
     }
-    // After a refused read, the member's own retry can still bring it.
     await until(() => rows().some((row) => row.id === id), { signal });
     setOpen(id, true);
     flush();
