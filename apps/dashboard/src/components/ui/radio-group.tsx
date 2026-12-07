@@ -1,7 +1,17 @@
 import type { ComponentProps } from "@solidjs/web";
-import { Radio as SdkRadio, RadioIndicator as SdkRadioIndicator } from "@ui-sdk/solid/radio";
+import {
+  Radio as SdkRadio,
+  RadioIndicator as SdkRadioIndicator,
+  RadioGroup as SdkRadioGroup,
+} from "@ui-sdk/solid/radio";
 
 import { cn } from "~/lib/utils";
+type RadioGroupProps = Omit<ComponentProps<typeof SdkRadioGroup>, "class"> & {
+  class?: string;
+};
+const RadioGroup = (props: RadioGroupProps) => (
+  <SdkRadioGroup {...props} class={cn("grid gap-2 w-full", props.class)} />
+);
 type RadioGroupItemProps = Omit<ComponentProps<typeof SdkRadio>, "class"> & {
   class?: string;
 };
@@ -20,4 +30,4 @@ const RadioGroupItem = (props: RadioGroupItemProps) => (
     </SdkRadioIndicator>
   </SdkRadio>
 );
-export { RadioGroupItem };
+export { RadioGroup, RadioGroupItem, type RadioGroupItemProps, type RadioGroupProps };

@@ -101,7 +101,7 @@ export function AddRunner(props: AddRunnerProps) {
   return (
     <Dialog dismissible={!pending()} closeOnOutsidePress={false} container={document.body}>
       <DialogTrigger class={buttonVariants({ variant: "default" })}>Add Runner</DialogTrigger>
-      <DialogContent class="sm:max-w-2xl" initialFocus="content">
+      <DialogContent showCloseButton={false} class="sm:max-w-2xl" initialFocus="content">
         {() => <Instructions {...props} pending={pending()} onPendingChange={setPending} />}
       </DialogContent>
     </Dialog>

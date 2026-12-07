@@ -1,13 +1,46 @@
 // Inline SVG icons from Lucide (https://lucide.dev), ISC License, Copyright (c) Lucide Icons and Contributors.
-import type { ComponentProps } from "@solidjs/web";
+import { dynamic, type ComponentProps, type ValidComponent, type JSX } from "@solidjs/web";
+import { isStatic, createContext, omit, useContext, type Accessor } from "solid-js";
 
 import { cn } from "~/lib/utils";
 
-const Breadcrumb = (props: ComponentProps<"nav">) => (
-  <nav aria-label="breadcrumb" data-slot="breadcrumb" {...props} />
-);
+type PolymorphicProps<T extends ValidComponent, P> = Omit<P, "as" | "class" | "children"> &
+  Omit<ComponentProps<T>, keyof P | "as" | "class" | "children" | "onChange"> & {
+    as?: T;
+    class?: string | undefined;
+    children?: JSX.Element;
+  };
 
-const BreadcrumbList = (props: ComponentProps<"ol">) => (
+const SeparatorContext = createContext<Accessor<JSX.Element>>();
+
+type BreadcrumbProps<T extends ValidComponent = "nav"> = PolymorphicProps<
+  T,
+  ComponentProps<"nav"> & { separator?: ComponentProps<"span">["children"] }
+> &
+  Pick<ComponentProps<T>, "class">;
+
+const Breadcrumb = <T extends ValidComponent = "nav">(props: BreadcrumbProps<T>) => {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Solid UI uses the default nav prop type for the spread. The caller supplies the props for its chosen element, which receives them unchanged.
+  const others = omit(props as BreadcrumbProps, "class", "as", "separator");
+  const separator = () => props.separator;
+  const Comp = dynamic(() => props.as ?? "nav", {
+    static: isStatic(props, "as"),
+  });
+  return (
+    <SeparatorContext value={separator}>
+      <Comp
+        aria-label="breadcrumb"
+        class={cn("", props.class)}
+        data-slot="breadcrumb"
+        {...others}
+      />
+    </SeparatorContext>
+  );
+};
+
+type BreadcrumbListProps = ComponentProps<"ol">;
+
+const BreadcrumbList = (props: BreadcrumbListProps) => (
   <ol
     data-slot="breadcrumb-list"
     {...props}
@@ -18,7 +51,9 @@ const BreadcrumbList = (props: ComponentProps<"ol">) => (
   />
 );
 
-const BreadcrumbItem = (props: ComponentProps<"li">) => (
+type BreadcrumbItemProps = ComponentProps<"li">;
+
+const BreadcrumbItem = (props: BreadcrumbItemProps) => (
   <li
     data-slot="breadcrumb-item"
     {...props}
@@ -26,30 +61,116 @@ const BreadcrumbItem = (props: ComponentProps<"li">) => (
   />
 );
 
-const BreadcrumbSeparator = (props: ComponentProps<"span">) => (
+type BreadcrumbLinkProps<T extends ValidComponent = "a"> = PolymorphicProps<
+  T,
+  ComponentProps<"a">
+> &
+  Pick<ComponentProps<T>, "class">;
+
+const BreadcrumbLink = <T extends ValidComponent = "a">(props: BreadcrumbLinkProps<T>) => {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Solid UI uses the default a prop type for the spread. The caller supplies the props for its chosen element, which receives them unchanged.
+  const others = omit(props as BreadcrumbLinkProps, "class", "as");
+  const Comp = dynamic(() => props.as ?? "a", { static: isStatic(props, "as") });
+  return (
+    <Comp
+      class={cn("transition-colors hover:text-foreground", props.class)}
+      data-slot="breadcrumb-link"
+      {...others}
+    />
+  );
+};
+
+type BreadcrumbPageProps = ComponentProps<"span">;
+
+const BreadcrumbPage = (props: BreadcrumbPageProps) => (
+  <span
+    aria-current="page"
+    aria-disabled="true"
+    data-slot="breadcrumb-page"
+    role="link"
+    {...props}
+    class={cn("font-normal text-foreground", props.class)}
+  />
+);
+
+type BreadcrumbSeparatorProps<T extends ValidComponent = "span"> = PolymorphicProps<
+  T,
+  ComponentProps<"span">
+> &
+  Pick<ComponentProps<T>, "class">;
+
+const BreadcrumbSeparator = <T extends ValidComponent = "span">(
+  props: BreadcrumbSeparatorProps<T>,
+) => {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Solid UI uses the default span prop type for the spread. The caller supplies the props for its chosen element, which receives them unchanged.
+  const others = omit(props as BreadcrumbSeparatorProps, "class", "as");
+  const separator = useContext(SeparatorContext);
+  const Comp = dynamic(() => props.as ?? "span", {
+    static: isStatic(props, "as"),
+  });
+  return (
+    <Comp
+      aria-hidden="true"
+      class={cn("[&>svg]:size-3.5", props.class)}
+      data-slot="breadcrumb-separator"
+      role="presentation"
+      {...others}
+    >
+      {props.children ?? separator?.() ?? (
+        <svg
+          width="24"
+          height="24"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+          class=""
+        >
+          <path d="m9 18 6-6-6-6" />
+        </svg>
+      )}
+    </Comp>
+  );
+};
+
+type BreadcrumbEllipsisProps = ComponentProps<"span">;
+
+const BreadcrumbEllipsis = (props: BreadcrumbEllipsisProps) => (
   <span
     aria-hidden="true"
-    data-slot="breadcrumb-separator"
+    data-slot="breadcrumb-ellipsis"
     role="presentation"
     {...props}
-    class={cn("[&>svg]:size-3.5", props.class)}
+    class={cn("size-5 [&>svg]:size-4 flex items-center justify-center", props.class)}
   >
-    {props.children ?? (
-      <svg
-        width="24"
-        height="24"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-      >
-        <path d="m9 18 6-6-6-6" />
-      </svg>
-    )}
+    <svg
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="1" />
+      <circle cx="19" cy="12" r="1" />
+      <circle cx="5" cy="12" r="1" />
+    </svg>
+    <span class="sr-only">More</span>
   </span>
 );
 
-export { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbSeparator };
+export {
+  Breadcrumb,
+  BreadcrumbEllipsis,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+};

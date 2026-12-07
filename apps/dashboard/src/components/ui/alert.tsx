@@ -5,7 +5,7 @@ import { omit } from "solid-js";
 import { cn } from "~/lib/utils";
 
 const alertVariants = cva(
-  "group/alert grid gap-0.5 rounded-lg border px-2.5 py-2 text-left text-sm has-[>svg]:grid-cols-[auto_1fr] has-[>svg]:gap-x-2 *:[svg]:row-span-2 *:[svg]:translate-y-0.5 *:[svg]:text-current *:[svg:not([class*='size-'])]:size-4",
+  "group/alert grid gap-0.5 rounded-lg border px-2.5 py-2 text-left text-sm has-data-[slot=alert-action]:relative has-data-[slot=alert-action]:pr-18 has-[>svg]:grid-cols-[auto_1fr] has-[>svg]:gap-x-2 *:[svg]:row-span-2 *:[svg]:translate-y-0.5 *:[svg]:text-current *:[svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
@@ -34,6 +34,16 @@ const Alert = (props: AlertProps) => {
   );
 };
 
+type AlertTitleProps = ComponentProps<"h5">;
+
+const AlertTitle = (props: AlertTitleProps) => (
+  <h5
+    data-slot="alert-title"
+    {...props}
+    class={cn("font-medium group-has-[>svg]/alert:col-start-2", props.class)}
+  />
+);
+
 type AlertDescriptionProps = ComponentProps<"div">;
 
 const AlertDescription = (props: AlertDescriptionProps) => (
@@ -47,4 +57,20 @@ const AlertDescription = (props: AlertDescriptionProps) => (
   />
 );
 
-export { Alert, AlertDescription };
+type AlertActionProps = ComponentProps<"div">;
+
+const AlertAction = (props: AlertActionProps) => (
+  <div data-slot="alert-action" {...props} class={cn("absolute top-2 right-2", props.class)} />
+);
+
+export {
+  Alert,
+  AlertAction,
+  AlertDescription,
+  AlertTitle,
+  alertVariants,
+  type AlertActionProps,
+  type AlertDescriptionProps,
+  type AlertProps,
+  type AlertTitleProps,
+};

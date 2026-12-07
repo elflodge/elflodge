@@ -102,7 +102,11 @@ export function FormDialog<A, T = undefined>(props: FormDialogProps<A, T>) {
       closeOnOutsidePress={false}
       {...root}
     >
-      <DialogContent<T> class={props.wide ? "sm:max-w-2xl" : undefined} finalFocus={finalFocus}>
+      <DialogContent<T>
+        showCloseButton={false}
+        class={props.wide ? "sm:max-w-2xl" : undefined}
+        finalFocus={finalFocus}
+      >
         {(state) => (
           <OpenForm
             {...props}
