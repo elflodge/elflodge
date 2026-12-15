@@ -4,7 +4,6 @@ import { For, Show } from "solid-js";
 import {
   Table,
   TableBody,
-  TableCaption,
   TableCell,
   TableHead,
   TableHeader,
@@ -27,7 +26,7 @@ export function ToolCallsLedger(props: { calls: ToolCalls | undefined }) {
       <details>
         <summary>Show tool calls</summary>
         <Table>
-          <TableCaption class="sr-only m-0">Tool calls by tool</TableCaption>
+          <caption class="sr-only">Tool calls by tool</caption>
           <TableHeader>
             <TableRow>
               <TableHead scope="col">Tool</TableHead>

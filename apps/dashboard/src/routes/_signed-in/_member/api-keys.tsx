@@ -328,7 +328,7 @@ function CreateKey(props: { controller: DialogController }) {
         ),
         children: (created, focus) => (
           <>
-            <div class="grid min-w-0 gap-1">
+            <div class="copyable">
               <pre class="code wraps select-all" tabindex="0" aria-label="The new API key">
                 <mark class="key">{created.key}</mark>
               </pre>
@@ -339,7 +339,7 @@ function CreateKey(props: { controller: DialogController }) {
                 buttonRef={focus.buttonRef}
               />
             </div>
-            <p class="rounded-md bg-muted px-3 py-2" role="note" id={shownOnceId}>
+            <p class="shown-once" role="note" id={shownOnceId}>
               <b>Shown this once:</b> copy it now. The hub keeps only its hash, and this page will
               not show it again.
             </p>
@@ -410,11 +410,11 @@ function KeyItems(props: { keys: ApiKey[]; confirmRevoke: AlertDialogController<
       <For each={props.keys} keyed={(key) => key.id}>
         {(key) => (
           <Item role="listitem" variant="outline" size="xs">
-            <ItemContent class="min-w-0 wrap-anywhere">
-              <ItemTitle class="line-clamp-none max-w-full">
+            <ItemContent>
+              <ItemTitle>
                 <KeyName name={key().name} />
               </ItemTitle>
-              <dl class="grid-cols-[auto_minmax(0,1fr)] gap-x-3 [&>*]:border-0 [&>*]:p-0">
+              <dl class="compact">
                 <dt>Starts with</dt>
                 <dd class="font-mono">{key().start ?? ""}</dd>
                 <dt>Permissions</dt>

@@ -617,8 +617,8 @@ function OrganizationPage(props: { organizationId: string }) {
 
                 return (
                   <Item role="listitem" variant="outline" size="xs">
-                    <ItemContent class="min-w-0 wrap-anywhere">
-                      <ItemTitle class="line-clamp-none max-w-full">
+                    <ItemContent>
+                      <ItemTitle>
                         {name()}
                         <Show when={own()}>
                           <small class="text-muted-foreground"> (you)</small>
@@ -700,8 +700,8 @@ function OrganizationPage(props: { organizationId: string }) {
                 <For each={liveInvitations()} keyed={(i) => i.id}>
                   {(invite) => (
                     <Item role="listitem" variant="outline" size="xs">
-                      <ItemContent class="min-w-0 basis-64 wrap-anywhere">
-                        <ItemTitle class="line-clamp-none max-w-full">
+                      <ItemContent class="basis-64">
+                        <ItemTitle>
                           <span class="font-mono">{invite().email}</span>
                         </ItemTitle>
                         <div class="flex flex-wrap gap-x-3">

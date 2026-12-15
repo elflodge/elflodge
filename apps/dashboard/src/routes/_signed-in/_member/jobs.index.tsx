@@ -92,10 +92,7 @@ function Jobs() {
           />
         }
       >
-        <a
-          class="sr-only focus:not-sr-only focus:inline-flex focus:min-h-11 focus:items-center"
-          href={`#${listPages["/jobs"].end}`}
-        >
+        <a class="skip-list" href={`#${listPages["/jobs"].end}`}>
           Skip to the end of the list
         </a>
         <JobsTable
@@ -240,7 +237,7 @@ function JobRow(props: { job: ListedJob; runnerIds: Map<string, string>; readAt:
       <TableCell>
         <span class="flex items-baseline gap-2">
           <Link
-            class="stands-alone inline-block max-w-48 content-center truncate font-mono @xl:max-w-80"
+            class="cut stands-alone max-w-48 font-mono @xl:max-w-80"
             title={props.job.customId}
             to="/jobs/$id"
             params={{ id: props.job.id }}
@@ -256,7 +253,7 @@ function JobRow(props: { job: ListedJob; runnerIds: Map<string, string>; readAt:
         <Link
           to="/batches/$id"
           params={{ id: props.job.batchId }}
-          class="stands-alone inline-block max-w-48 content-center truncate font-mono"
+          class="cut stands-alone max-w-48 font-mono"
           title={props.job.batchId}
         >
           {props.job.batchId}
@@ -309,8 +306,7 @@ function Labels(props: { labels: ListedJob["labels"] }) {
         {([key, value]) => (
           <li>
             <span class="cut" title={`${key}=${value}`}>
-              <span class="text-muted-foreground">{key}</span>
-              <span class="mx-0.5 text-muted-foreground">=</span>
+              <span class="text-muted-foreground">{key}=</span>
               {value}
             </span>
           </li>

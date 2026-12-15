@@ -112,14 +112,18 @@ function SignedIn() {
           </span>
           <Popover controller={menu}>
             <PopoverTrigger
-              class={buttonVariants({ variant: "ghost", class: "min-w-0 shrink max-sm:px-1" })}
+              class={buttonVariants({
+                variant: "ghost",
+                class: "min-w-0 shrink max-sm:px-1 touch:min-w-11",
+              })}
             >
               <span class="max-w-56 truncate" title={session().user.name}>
                 {session().user.name}
               </span>
               <ChevronDown />
             </PopoverTrigger>
-            {/* Keep a pending Sign out locked if the menu is closed and opened again. */}
+            {/* Keep focus on the member’s name, which labels the menu, so Tab reaches the first link.
+                Keep a pending Sign out locked if the menu is closed and opened again. */}
             <PopoverContent
               class="max-h-(--available-height) max-w-[calc(100vw-2rem)] overflow-y-auto wrap-anywhere"
               align="end"
@@ -129,6 +133,7 @@ function SignedIn() {
               <p class="border-b p-2 pb-3 text-muted-foreground">
                 <strong class="text-foreground">{session().user.name}</strong>
                 <br />
+                {/* The mono keeps dots in addresses distinct from adjacent round letters. */}
                 <span class="font-mono">{session().user.email}</span>
                 <Show when={memberOrganization()} keyed>
                   {(organization) => (

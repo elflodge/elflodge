@@ -203,7 +203,7 @@ function Instructions(
             />
           }
         >
-          <p id={noteId} class="rounded-md bg-muted px-3 py-2" role="note">
+          <p id={noteId} class="shown-once" role="note">
             <b>Shown this once:</b> the registration key in the command. Until it expires, in a day,
             anyone with it can register a Runner for {props.organizationName ?? "the Organization"}.
             API keys lists it, where it can be revoked.
@@ -217,7 +217,7 @@ function Instructions(
             When you run the command, your shell may save the registration key in its history.
           </span>
         </p>
-        <div class="grid min-w-0 gap-1">
+        <div class="copyable">
           <pre
             class="code wraps select-all"
             tabindex="0"

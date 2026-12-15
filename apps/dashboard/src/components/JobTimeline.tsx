@@ -342,7 +342,6 @@ export function JobTimeline(props: {
       <div class="tl-head flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
         <h2
           id="job-events"
-          class="m-0"
           tabindex="-1"
           ref={(el) => {
             heading = el;
@@ -351,8 +350,8 @@ export function JobTimeline(props: {
           Events
         </h2>
         <Show when={rows().length}>
-          {/* Reserve room for the added-page announcement so the controls stay in place. */}
-          <span class="w-[46ch] max-w-full text-xs text-muted-foreground" role="status">
+          {/* Keep the controls in place for “100 earlier Events added. The latest 200 read.” */}
+          <span class="w-80 max-w-full text-xs text-muted-foreground" role="status">
             {readCount()}
           </span>
           <div class="flex flex-wrap items-center gap-x-3 gap-y-2 sm:ms-auto">

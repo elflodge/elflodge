@@ -167,7 +167,7 @@ export function InviteMember(props: {
         ),
         children: (created, focus) => (
           <>
-            <div class="grid min-w-0 gap-1">
+            <div class="copyable">
               <pre class="code wraps select-all" tabindex="0" aria-label="Invitation link">
                 <Show when={isLoopback(created.link.hostname)} fallback={created.link.origin}>
                   <mark class="placeholder">{created.link.origin}</mark>

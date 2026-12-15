@@ -245,10 +245,7 @@ export function DraftJobs(props: {
               <p class="note">No jobs yet. Files can also be dropped here.</p>
             </Show>
             <Show when={props.rows.length}>
-              <a
-                class="sr-only focus:not-sr-only focus:inline-flex focus:min-h-11 focus:items-center"
-                href={`#${props.after}`}
-              >
+              <a class="skip-list" href={`#${props.after}`}>
                 Skip the jobs
               </a>
               <div class="@container">
@@ -317,7 +314,7 @@ export function DraftJobs(props: {
                             <Show
                               when={first.kind === "file" && first}
                               fallback={
-                                <div class="space-y-1 @max-xl:col-span-2 @max-xl:col-start-2 @max-xl:row-start-2">
+                                <div class="draft-input">
                                   <textarea
                                     class={textareaClass}
                                     id={rowControlId(first.key, "input")}
@@ -349,7 +346,7 @@ export function DraftJobs(props: {
                                   id={rowControlId(first.key, "file")}
                                   role="group"
                                   aria-labelledby={`${id}-filename`}
-                                  class="group min-w-0 space-y-1 pt-1.5 @max-xl:col-span-2 @max-xl:col-start-2 @max-xl:row-start-2"
+                                  class="draft-input group pt-1.5"
                                   aria-invalid={holdsError() ? "true" : undefined}
                                   aria-describedby={holdsError() ? `${id}-file-error` : undefined}
                                   tabindex={holdsError() ? -1 : undefined}

@@ -52,6 +52,8 @@ Put the page heading and its controls in a wrapping `.head`. Use a router link w
 
 Each page names itself in its document title, the name first so a narrow tab keeps it, then the product, with a middle dot between as in GitHub's titles ("Issues · owner/repo · GitHub"): "Jobs · Elflodge". Its route sets it with the router's `head` option through `pageHead` (`src/page-title.ts`), which writes the product's name from the one constant the root's title uses too, or, for a page about the Organization, `memberPageHead` with the route context `_member` gives. A list or form inside the shell takes its heading's words; the pages without the shell are titled by what they are for, "Sign in", "Set up" and "Invitation", whatever their heading reads. A job is titled as its heading names it, by its Custom ID or else its ID, from the cache its loader warmed, and a Batch by its ID. A page that could not be read keeps its name, as a list or the invitation page does; a job that could not be read is titled by the ID in its address. A page the route's load puts in place of another carries its own heading: "Page not found", "Job not found", "Batch not found", or "Organization access" for an account that is no member. A title is set when a route loads, so a job that a later read finds deleted or missing keeps the title it had. The product alone is the title where no page's applies: on a signed-in page whose session could not be read, and on a page opened from another while it shows that it is loading. A page whose loader only fetches hints, as Submit a job's limits, has its title at once.
 
+Use `.skip-list` for a link that appears on keyboard focus and skips a long list.
+
 Keep explanations to a comfortable line length. Put supporting text beside what it explains and a field hint above the control.
 
 ### Empty
@@ -72,7 +74,7 @@ What failed is said in an alert notice above "Try again". A read that fails says
 
 ### Fields
 
-A plain form uses `form.fields` to stack fields up to 24rem wide, with the button at the start of the last line. A checkbox with its words is one `label.check`. A form for multiline editing, such as writing a job's input or a JSON Schema, uses `form.fields.is-wide`, up to 44rem wide, like the Runner command dialog. Its textareas take the full width and its one-line fields keep the plain form’s 24rem.
+A plain form uses `form.fields` to stack fields up to 24rem wide, with the button at the start of the last line. A checkbox with its words is one `label.check`. A form for multiline editing, such as writing a job's input or a JSON Schema, uses `form.fields.is-wide`, up to 42rem wide (`max-w-2xl`), like the Runner command dialog. Its textareas take the full width and its one-line fields keep the plain form’s 24rem.
 
 Use `Field` (`src/components/Field.tsx`) for a single control. Inside `div.field` it draws the label, an optional hint as `p.note` (pass `undefined` when absent), the control and, when refused, the reason as `p.field-error`. The error mark and words are small and in the failed colour. Several reasons appear on separate lines.
 
@@ -155,11 +157,11 @@ A Runner's model has its thinking level beside it in `span.unit`, such as "think
 
 Use Solid UI’s Table for comparing rows. Keep status and identifying links together at the start of a record table. Let the table scroll horizontally within the page. Hide secondary columns on narrow screens only when their values are available on the record page. A long ID that links to its record can shorten with the full value in its title.
 
-Use Solid UI’s Item for managing individual Runners, members, invitations and API keys. Keep the actions with the details that distinguish each record. Wrap names and addresses in full.
+Use Solid UI’s Item for managing individual Runners, members, invitations and API keys. Keep the actions with the details that distinguish each record. Wrap names and addresses in full. Use `dl.compact` for the short facts inside an API key Item so the label and value stay together on phones.
 
 ### Drafts
 
-Lay out the editable lists of jobs and Labels with CSS Grid. Each row uses the parent’s column tracks so its controls line up under the headings. When the job list is narrow, keep the number, Custom ID and Remove together and put the input or file below. Keep both Label fields beside Remove. Name each control by row, as in “Custom ID of job 3”.
+Lay out the editable lists of jobs and Labels with CSS Grid. Each row uses the parent’s column tracks so its controls line up under the headings. When the job list is narrow, keep the number, Custom ID and Remove together and put the input or file below in the same `.draft-input` cell. Keep both Label fields beside Remove. Name each control by row, as in “Custom ID of job 3”.
 
 The form holds the typed values. Read it when a field commits, a row or Label is added or removed, and on submit. Update the totals and check Custom IDs on those reads. Keep only what the form cannot supply alongside each row, such as its file and any problems found when adding it. Label rows use UI SDK’s Input and Field. Draft jobs use native inputs and textareas with Solid UI styles to keep adding up to 1,000 jobs responsive.
 
@@ -275,7 +277,7 @@ Under “Its jobs”, all six ledger rows keep their places when a count reaches
 
 ### Command to copy, and a secret shown once
 
-What a person copies to run elsewhere, such as the command that starts a Runner, is a `pre` with `select-all`, with a `CopyButton` (`src/components/CopyButton.tsx`) under it that says when it has copied. The result appears beside the button. UI SDK’s shared announcer reads “Copied.” or the instructions for copying by hand. Only the result message goes to the announcer. `pre.code` is typed text on a band. When it scrolls, give it `tabindex="0"` and an `aria-label` for keyboard users. `.code.wraps` wraps it at any character instead, for a command whose lines are long or a key with no space to break at. `select-all` selects it whole with one press, for a browser that does not allow copying, as over plain HTTP from another machine. In it, `mark.key` marks a secret and `mark.placeholder`, outlined, what the reader puts in its place. At the end of Add Runner, a status line shows the pending mark until a newly listed Runner appears. The line keeps its `role="status"` from the start. The line names each currently listed Runner that was absent when the dialog opened, with its short ID. Other people can register Runners while the dialog is open. Its contents are empty during a failed read. A note describes the focused Copy button when the hub gives a secret only once. It precedes the command in Add Runner and follows the key in Create key.
+What a person copies to run elsewhere, such as the command that starts a Runner, is a `pre` with `select-all`, with a `CopyButton` (`src/components/CopyButton.tsx`) under it that says when it has copied. The result appears beside the button. UI SDK’s shared announcer reads “Copied.” or the instructions for copying by hand. Only the result message goes to the announcer. `pre.code` is typed text on a band. When it scrolls, give it `tabindex="0"` and an `aria-label` for keyboard users. `.code.wraps` wraps it at any character instead, for a command whose lines are long or a key with no space to break at. `select-all` selects it whole with one press, for a browser that does not allow copying, as over plain HTTP from another machine. In it, `mark.key` marks a secret and `mark.placeholder`, outlined, what the reader puts in its place. At the end of Add Runner, a status line shows the pending mark until a newly listed Runner appears. The line keeps its `role="status"` from the start. The line names each currently listed Runner that was absent when the dialog opened, with its short ID. Other people can register Runners while the dialog is open. Its contents are empty during a failed read. Group the text and Copy control in `.copyable`. A `.shown-once` note describes the focused Copy button when the hub gives a secret only once. It precedes the command in Add Runner and follows the key in Create key.
 
 ### Runner record
 

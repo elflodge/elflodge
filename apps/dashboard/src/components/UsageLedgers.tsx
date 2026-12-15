@@ -20,6 +20,8 @@ import { groupings, usageGrouping } from "../usage-grouping.ts";
 import { JobSubmitter, RunnerReference, submitterName } from "./JobReferences.tsx";
 import { STATUS_WORDS } from "./JobStatus.tsx";
 
+const groupHeading = "wrap-anywhere whitespace-normal";
+
 type Figures = Pick<UsageReport, "jobEnds" | "usage">;
 
 function renderRows<Row extends Figures>(groups: () => Row[], name: (row: Row) => JSX.Element) {
@@ -28,7 +30,7 @@ function renderRows<Row extends Figures>(groups: () => Row[], name: (row: Row) =
     <For each={groups()}>
       {(row) => (
         <TableRow>
-          <TableHead scope="row" class="w-full max-w-0 font-normal wrap-anywhere whitespace-normal">
+          <TableHead scope="row" class={`w-full max-w-0 font-normal ${groupHeading}`}>
             {name(row)}
           </TableHead>
           <FigureCells figures={row} largest={largest()} />
@@ -153,7 +155,7 @@ function Ledger(props: {
       >
         <TableHeader>
           <TableRow>
-            <TableHead scope="col" class="wrap-anywhere whitespace-normal">
+            <TableHead scope="col" class={groupHeading}>
               {props.column}
             </TableHead>
             <TableHead scope="col" class="text-end">
@@ -192,7 +194,7 @@ function Ledger(props: {
           {(total) => (
             <TableFooter>
               <TableRow>
-                <TableHead scope="row" class="wrap-anywhere whitespace-normal">
+                <TableHead scope="row" class={groupHeading}>
                   {props.footer}
                 </TableHead>
                 <FigureCells figures={total} />
@@ -261,7 +263,7 @@ export function UsageLedgers(props: {
                 >
                   {(other) => (
                     <TableRow>
-                      <TableHead scope="row" class="wrap-anywhere whitespace-normal">
+                      <TableHead scope="row" class={groupHeading}>
                         {formatCount(other.groups)} other{" "}
                         {plural(other.groups, words.one, words.many)}
                       </TableHead>
@@ -299,11 +301,8 @@ export function UsageLedgers(props: {
                     <TableRow
                       class={date().getUTCDay() === 0 ? "border-muted-foreground" : undefined}
                     >
-                      <TableHead scope="row" class="wrap-anywhere whitespace-normal">
-                        <time
-                          datetime={day().date}
-                          class="whitespace-normal [overflow-wrap:normal]"
-                        >
+                      <TableHead scope="row" class={groupHeading}>
+                        <time datetime={day().date} class="whitespace-normal wrap-normal">
                           <span class="text-muted-foreground">{UTC_WEEKDAY.format(date())}</span>{" "}
                           <span class="@sm:whitespace-nowrap">{UTC_DAY.format(date())}</span>
                         </time>

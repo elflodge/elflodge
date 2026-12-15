@@ -230,8 +230,8 @@ function RunnerList(props: {
           const sid = () => props.shortId(runner());
           return (
             <Item role="listitem" variant="outline" id={runner().id}>
-              <ItemContent class="min-w-0">
-                <h2 class="wrap-anywhere">
+              <ItemContent>
+                <h2>
                   <span class="font-mono">{runner().name}</span> <span class="sid">{sid()}</span>
                 </h2>
                 <Show

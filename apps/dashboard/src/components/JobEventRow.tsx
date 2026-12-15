@@ -380,7 +380,7 @@ export function JobEventRow(props: RowProps) {
             <Collapsible class="contents" open={props.open} onOpenChange={props.onOpenChange}>
               <CollapsibleTrigger
                 class={cn(
-                  buttonVariants({ variant: "ghost", size: "sm" }),
+                  buttonVariants({ variant: "ghost" }),
                   "group -my-1 min-w-0 flex-[1_1_16rem] justify-start px-1 font-normal touch:my-0",
                 )}
               >

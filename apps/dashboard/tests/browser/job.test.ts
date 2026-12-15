@@ -499,6 +499,9 @@ test("a member reads the latest hundred Events in journal order, then earlier on
     .poll(() => texts(page.getByCSS("ol.timeline .ev-id")))
     .toEqual(Array.from({ length: 100 }, (_, index) => String((index + 103) * 10)));
   const earlier = page.getByRole("button", { name: "Show earlier Events" });
+  // The fixture mounts the document’s styles with the page. Measure paging after the fonts
+  // have settled, since the fallback font can wrap the Events heading onto another line.
+  await document.fonts.ready;
   await focus(earlier);
   const top = (await earlier.findElement()).getBoundingClientRect().top;
   await userEvent.keyboard("{Enter}");

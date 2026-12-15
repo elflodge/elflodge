@@ -8,7 +8,6 @@ import { Skeleton } from "~/components/ui/skeleton";
 import {
   Table,
   TableBody,
-  TableCaption,
   TableCell,
   TableFooter,
   TableHead,
@@ -170,7 +169,7 @@ function BatchJobs(props: { batch: Batch; current: boolean }) {
       <h2 id="batch-jobs">Its jobs</h2>
       <Show when={total()} fallback={<p>It has no jobs.</p>}>
         <Table class="text-xs sm:text-sm">
-          <TableCaption class="sr-only m-0">Jobs by status</TableCaption>
+          <caption class="sr-only">Jobs by status</caption>
           <TableHeader>
             <TableRow>
               <TableHead scope="col">Status</TableHead>
@@ -277,8 +276,7 @@ function BatchFacts(props: { batch: Batch }) {
               <For each={Object.entries(props.batch.labels)}>
                 {(entry) => (
                   <li>
-                    <span class="text-muted-foreground">{entry[0]}</span>
-                    <span class="mx-0.5 text-muted-foreground">=</span>
+                    <span class="text-muted-foreground">{entry[0]}=</span>
                     {entry[1]}
                   </li>
                 )}

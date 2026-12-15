@@ -77,8 +77,7 @@ export function JobFacts(props: { job: Job; readAt: number }) {
               <For each={Object.entries(props.job.labels ?? {})}>
                 {(entry) => (
                   <li>
-                    <span class="text-muted-foreground">{entry[0]}</span>
-                    <span class="mx-0.5 text-muted-foreground">=</span>
+                    <span class="text-muted-foreground">{entry[0]}=</span>
                     {entry[1]}
                   </li>
                 )}

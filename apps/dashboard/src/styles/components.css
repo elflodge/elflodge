@@ -39,6 +39,10 @@
   @apply inline-flex min-h-6 min-w-6 items-center touch:min-h-11 touch:min-w-11;
 }
 
+.skip-list {
+  @apply sr-only focus:not-sr-only focus:inline-flex focus:min-h-11 focus:items-center;
+}
+
 /* Keep errors adjacent to the field UI SDK associates them with. */
 .fields {
   @apply grid max-w-sm gap-4;
@@ -85,6 +89,15 @@
 [data-slot="file-input-dropzone"][data-dragging] .drop-note + .note {
   display: none;
 }
+.draft-input {
+  @apply min-w-0 space-y-1 @max-xl:col-span-2 @max-xl:col-start-2 @max-xl:row-start-2;
+}
+dl.compact {
+  @apply grid-cols-[auto_minmax(0,1fr)] gap-x-3;
+}
+dl.compact > * {
+  @apply border-0 p-0;
+}
 .fields > dl {
   @apply border-t;
 }
@@ -113,8 +126,15 @@ thead .unit {
 .dialog-b > :is([data-slot="alert-dialog-description"], .withdrawal) {
   display: contents;
 }
+.copyable {
+  @apply grid min-w-0 gap-1;
+}
+.shown-once,
 .code {
-  @apply block max-w-full overflow-x-auto rounded-md bg-muted px-3 py-2 text-xs leading-normal whitespace-pre;
+  @apply rounded-md bg-muted px-3 py-2;
+}
+.code {
+  @apply block max-w-full overflow-x-auto text-xs leading-normal whitespace-pre;
 }
 .code.wraps {
   @apply whitespace-pre-wrap wrap-anywhere;
@@ -189,7 +209,8 @@ p mark.placeholder {
 .facts-aside {
   @apply min-w-0 border-t pt-3;
 }
-.record-with-aside h2 {
+.record-sections h2,
+.facts-aside h2 {
   @apply mb-2;
 }
 
@@ -324,7 +345,7 @@ meter::-moz-meter-bar {
 .tl:has(.view-records:checked) :is(.ev:not(.is-runner, .is-error, .is-live), .jump-content) {
   display: none;
 }
-@media (width < 40rem) {
+@variant max-sm {
   .ev {
     grid-template-columns: auto minmax(0, 1fr);
     grid-template-areas: "number time" ". body" ". rail";

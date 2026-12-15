@@ -98,10 +98,7 @@ function BatchList() {
           />
         }
       >
-        <a
-          class="sr-only focus:not-sr-only focus:inline-flex focus:min-h-11 focus:items-center"
-          href={`#${listPages["/batches"].end}`}
-        >
+        <a class="skip-list" href={`#${listPages["/batches"].end}`}>
           Skip to the end of the list
         </a>
         <BatchTable batches={list.data.batches} />
@@ -167,7 +164,7 @@ function BatchTable(props: { batches?: ListedBatch[] }) {
                       to="/batches/$id"
                       params={{ id: batch().id }}
                       title={batch().id}
-                      class="stands-alone inline-block max-w-48 content-center truncate font-mono @xl:max-w-96"
+                      class="cut stands-alone max-w-48 font-mono @xl:max-w-96"
                     >
                       {batch().id}
                     </Link>
