@@ -57,7 +57,6 @@ jobs:
       - run: vp run --no-cache hub#db:draft-auth-migration --check
       # The committed database types must be what the migrations produce.
       - run: vp run --no-cache hub#db:types
-      # The build also records the CLI's bundled dependencies in its package.json.
       - name: Fail if generated files differ
         run: |
           if [ -n "$(git status --porcelain)" ]; then

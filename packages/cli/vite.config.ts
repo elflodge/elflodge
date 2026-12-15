@@ -19,6 +19,9 @@ export default defineConfig({
     // to `dist`. `elf` is the short name of the same command.
     exports: {
       devExports: true,
+      // Record the bundled versions in the tarball. Keeping them in source would require a
+      // second edit on dependency updates. The postpack script removes the field after packing.
+      inlinedDependencies: process.env.npm_lifecycle_event === "prepack",
       // In the order the formatter sorts package.json into, so a build leaves it unchanged.
       bin: { elf: "./src/bin.ts", elflodge: "./src/bin.ts" },
       exclude: ["bin"],
