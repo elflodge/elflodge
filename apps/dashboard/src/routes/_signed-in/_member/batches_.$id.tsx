@@ -186,7 +186,7 @@ function BatchJobs(props: { batch: Batch; current: boolean }) {
             </TableRow>
           </TableHeader>
           {/* Keep the row height steady when a count reaches zero and its link goes away. */}
-          <TableBody class="[&_tr]:h-10 touch:[&_tr]:h-11 [&_td]:py-0">
+          <TableBody class="[&_tr]:h-10 touch:[&_tr]:h-12 [&_td]:py-0">
             {jobStatusSchema.options.map((status) => (
               <TableRow>
                 <TableHead scope="row">

@@ -142,6 +142,14 @@ function keyLabel(key: Revocation) {
   return key.start ? `${name} ${key.start}` : name;
 }
 
+function KeyName(props: Pick<ApiKey, "name">) {
+  return (
+    <span class={props.name ? "font-mono wrap-anywhere" : "text-muted-foreground"}>
+      {props.name || "Unnamed"}
+    </span>
+  );
+}
+
 function KeyList() {
   const queryClient = useQueryClient();
   const [revoked, setRevoked] = createSignal<string>();
@@ -239,8 +247,7 @@ function KeyList() {
         controller={confirmRevoke}
         heading={(key) => (
           <>
-            Revoke <span class={key.name ? "font-mono" : "unnamed"}>{key.name || "Unnamed"}</span>{" "}
-            <span class="sid">{key.start ?? ""}</span>?
+            Revoke <KeyName name={key.name} /> <span class="sid">{key.start ?? ""}</span>?
           </>
         )}
         confirm={(key) => `Revoke ${keyLabel(key)}`}
@@ -315,8 +322,7 @@ function CreateKey(props: { controller: DialogController }) {
       answer={{
         heading: (created) => (
           <>
-            The new key,{" "}
-            <span class={created.name ? "font-mono" : "unnamed"}>{created.name || "Unnamed"}</span>
+            The new key, <KeyName name={created.name} />
           </>
         ),
         children: (created, focus) => (
@@ -428,50 +434,45 @@ function KeyTable(props: { keys: ApiKey[]; confirmRevoke: AlertDialogController<
       </thead>
       <tbody role="rowgroup">
         <For each={props.keys} keyed={(key) => key.id}>
-          {(key) => {
-            const name = () => key().name || "Unnamed";
-            return (
-              <tr role="row">
-                <td role="cell" class="is-id">
-                  <span class={!key().name ? "cut unnamed" : "cut font-mono"} title={name()}>
-                    {name()}
-                  </span>
-                </td>
-                <td role="cell" data-l="Starts with">
-                  <span class="font-mono">{key().start ?? ""}</span>
-                </td>
-                <td role="cell" data-l="Permissions">
-                  <Permissions permissions={key().permissions} />
-                </td>
-                <td role="cell" data-l="Created by" class="whitespace-normal wrap-anywhere">
-                  <Show when={key().creator} fallback="Unknown" keyed>
-                    {(creator) => (
-                      <>
-                        {creator.name}
-                        {creator.isMember ? "" : " (no longer a member)"}
-                      </>
-                    )}
-                  </Show>
-                </td>
-                <td role="cell" data-l="Created">
-                  <Instant value={key().createdAt} />
-                </td>
-                <td role="cell" data-l="Expires">
-                  <Expiry expiresAt={key().expiresAt} />
-                </td>
-                <td role="cell" class="is-act">
-                  <AlertDialogTrigger
-                    controller={props.confirmRevoke}
-                    payload={{ id: key().id, name: key().name, start: key().start }}
-                    class={buttonVariants({ variant: "destructive" })}
-                    aria-label={`Revoke ${keyLabel(key())}`}
-                  >
-                    Revoke
-                  </AlertDialogTrigger>
-                </td>
-              </tr>
-            );
-          }}
+          {(key) => (
+            <tr role="row">
+              <td role="cell" class="is-id">
+                <KeyName name={key().name} />
+              </td>
+              <td role="cell" data-l="Starts with">
+                <span class="font-mono">{key().start ?? ""}</span>
+              </td>
+              <td role="cell" data-l="Permissions">
+                <Permissions permissions={key().permissions} />
+              </td>
+              <td role="cell" data-l="Created by" class="whitespace-normal wrap-anywhere">
+                <Show when={key().creator} fallback="Unknown" keyed>
+                  {(creator) => (
+                    <>
+                      {creator.name}
+                      {creator.isMember ? "" : " (no longer a member)"}
+                    </>
+                  )}
+                </Show>
+              </td>
+              <td role="cell" data-l="Created">
+                <Instant value={key().createdAt} />
+              </td>
+              <td role="cell" data-l="Expires">
+                <Expiry expiresAt={key().expiresAt} />
+              </td>
+              <td role="cell" class="is-act">
+                <AlertDialogTrigger
+                  controller={props.confirmRevoke}
+                  payload={{ id: key().id, name: key().name, start: key().start }}
+                  class={buttonVariants({ variant: "destructive" })}
+                  aria-label={`Revoke ${keyLabel(key())}`}
+                >
+                  Revoke
+                </AlertDialogTrigger>
+              </td>
+            </tr>
+          )}
         </For>
       </tbody>
     </table>

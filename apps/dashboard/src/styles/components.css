@@ -141,7 +141,7 @@ thead .unit {
   align-content: center;
 }
 /* ---------- Records table: records that each have a page, one ruled line each; a block each on a phone ----------
-   The identifier column takes what the others leave and cuts its value; the others keep their values whole.
+   The identifier column takes the remaining space. A link can shorten, a name wraps.
    At 640px and below a record is a block: the identifier on its own line, then each other value after its name
    and unit (data-l), the column heads hidden but read. The table carries explicit roles, since the block layout
    drops a table's implicit ones. */
@@ -156,7 +156,7 @@ p:has(> button) + .prose {
   width: 100%;
   max-width: 0;
 }
-.records td.is-id :is(a, span).cut {
+.records td.is-id a.cut {
   @apply block content-center;
 }
 /* The record's one action, such as Revoke, at the line's end. */
