@@ -153,7 +153,7 @@ A Runner's model has its thinking level beside it in `span.unit`, such as "think
 
 ### Tables and lists
 
-Use Solid UI’s Table for comparing rows. Keep identifying columns first. Let the table scroll horizontally within the page. Hide secondary columns on narrow screens only when their values are available on the record page. A long ID that links to its record can shorten with the full value in its title.
+Use Solid UI’s Table for comparing rows. Keep status and identifying links together at the start of a record table. Let the table scroll horizontally within the page. Hide secondary columns on narrow screens only when their values are available on the record page. A long ID that links to its record can shorten with the full value in its title.
 
 Use Solid UI’s Item for managing individual Runners, members, invitations and API keys. Keep the actions with the details that distinguish each record. Wrap names and addresses in full.
 
