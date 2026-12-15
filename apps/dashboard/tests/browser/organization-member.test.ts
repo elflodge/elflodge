@@ -26,7 +26,7 @@ test("leaving shows what happened, and nothing that acts on the Organization, un
     .toHaveFocus();
   const main = page.getByRole("main");
   await expect.element(main.getByRole("button")).toHaveLength(0);
-  await expect.element(main.getByRole("table")).toHaveLength(0);
+  await expect.element(main.getByRole("list", { name: "Members" })).toHaveLength(0);
   hub.session.answers(withoutMembership(member));
   session.release();
   await expect.element(page.getByRole("heading", { name: "Organization access" })).toHaveFocus();

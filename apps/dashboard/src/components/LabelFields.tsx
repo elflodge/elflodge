@@ -55,11 +55,11 @@ export function LabelFields(props: {
 }) {
   let nextRow = 0;
   const [rows, setRows] = createSignal<readonly number[]>([]);
-  let table: HTMLTableElement | undefined;
+  let list: HTMLUListElement | undefined;
   let addButton: HTMLButtonElement | undefined;
   function markRepeatedKeys() {
     const seen = new Set<string>();
-    for (const input of table?.querySelectorAll<HTMLInputElement>("input[data-label-key]") ?? []) {
+    for (const input of list?.querySelectorAll<HTMLInputElement>("input[data-label-key]") ?? []) {
       const repeated = input.value !== "" && seen.has(input.value);
       input.setCustomValidity(repeated ? "Another Label has this key" : "");
       seen.add(input.value);
@@ -82,53 +82,37 @@ export function LabelFields(props: {
   return (
     <FieldGroup label="Labels" hint={props.hint} error={props.refused("labels")}>
       <Show when={rows().length}>
-        <table
-          class="records is-draft is-pairs"
-          role="table"
-          ref={(element) => {
-            table = element;
-          }}
-          onInput={markRepeatedKeys}
-        >
-          <caption class="sr-only">Labels</caption>
-          <thead role="rowgroup">
-            <tr role="row">
-              <th scope="col" role="columnheader" class="is-id">
-                Key
-              </th>
-              <th scope="col" role="columnheader">
-                Value
-              </th>
-              <th scope="col" role="columnheader" class="is-act">
-                <span class="sr-only">Remove</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody role="rowgroup">
+        <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-x-2 wrap-anywhere">
+          <span class="font-medium">Key</span>
+          <span class="font-medium">Value</span>
+          <ul
+            aria-label="Labels"
+            class="col-span-full grid grid-cols-subgrid gap-y-2 pt-1"
+            ref={(element) => {
+              list = element;
+            }}
+            onInput={markRepeatedKeys}
+          >
             <For each={rows()}>
               {(row, index) => {
                 const error = () => props.refused(valueName(row));
                 return (
-                  <tr role="row">
-                    <td role="cell" class="is-id">
-                      <Input
-                        id={`label-${row}-key`}
-                        name={keyName(row)}
-                        aria-label={`Key of Label ${index() + 1}`}
-                        class="font-mono"
-                        required
-                        pattern={LABEL_KEY_PATTERN.source}
-                        title={`A name of at most ${MAX_LABEL_NAME_LENGTH} letters, digits, -, _ and ., beginning and ending with a letter or digit, optionally behind a DNS subdomain and /`}
-                        spellcheck={false}
-                        autocapitalize="off"
-                        readonly={props.pending}
-                        data-label-key
-                      />
-                    </td>
-                    <Field
-                      invalid={error() !== undefined}
-                      render={(part) => <td {...part} role="cell" />}
-                    >
+                  <li class="col-span-full grid grid-cols-subgrid items-start">
+                    <Input
+                      id={`label-${row}-key`}
+                      name={keyName(row)}
+                      aria-label={`Key of Label ${index() + 1}`}
+                      class="font-mono"
+                      required
+                      pattern={LABEL_KEY_PATTERN.source}
+                      title={`A name of at most ${MAX_LABEL_NAME_LENGTH} letters, digits, -, _ and ., beginning and ending with a letter or digit, optionally behind a DNS subdomain and /`}
+                      spellcheck={false}
+                      autocapitalize="off"
+                      readonly={props.pending}
+                      data-label-key
+                    />
+
+                    <Field invalid={error() !== undefined} class="min-w-0 space-y-1">
                       <Input
                         name={valueName(row)}
                         aria-label={`Value of Label ${index() + 1}`}
@@ -136,23 +120,22 @@ export function LabelFields(props: {
                       />
                       <RefusalDescription error={error()} />
                     </Field>
-                    <td role="cell" class="is-act">
-                      <Button
-                        variant="outline"
-                        aria-label={`Remove Label ${index() + 1}`}
-                        disabled={props.pending}
-                        focusableWhenDisabled
-                        onClick={(event) => remove(row, event.currentTarget)}
-                      >
-                        Remove
-                      </Button>
-                    </td>
-                  </tr>
+
+                    <Button
+                      variant="outline"
+                      aria-label={`Remove Label ${index() + 1}`}
+                      disabled={props.pending}
+                      focusableWhenDisabled
+                      onClick={(event) => remove(row, event.currentTarget)}
+                    >
+                      Remove
+                    </Button>
+                  </li>
                 );
               }}
             </For>
-          </tbody>
-        </table>
+          </ul>
+        </div>
       </Show>
       <div class="controls">
         <Button

@@ -71,9 +71,9 @@ test("an admin changing their own role immediately loses the management controls
   await expect
     .element(
       page
-        .getByRole("row")
+        .getByRole("listitem")
         .filter({ hasText: admin.user.email })
-        .getByRole("cell", { name: "Member" }),
+        .getByText("Member", { exact: true }),
     )
     .toBeVisible();
   expect(hub.auth.organization.updateMemberRole.calls).toEqual([
@@ -158,7 +158,7 @@ test("a Remove the members list has overtaken says why: one removed elsewhere is
   await expect
     .element(page.getByRole("status").filter({ hasText: "Gone Gil is already gone." }))
     .toHaveFocus();
-  await expect.element(page.getByRole("row").filter({ hasText: "Gone Gil" })).toHaveLength(0);
+  await expect.element(page.getByRole("listitem").filter({ hasText: "Gone Gil" })).toHaveLength(0);
   expect(hub.auth.organization.listMembers.calls).toHaveLength(reads + 1);
 
   // Made an owner elsewhere: Better Auth's refusal arrives before the read of the members that

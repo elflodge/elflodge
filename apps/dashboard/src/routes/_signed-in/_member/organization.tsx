@@ -16,6 +16,7 @@ import {
 } from "solid-js";
 
 import { buttonVariants } from "~/components/ui/button";
+import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from "~/components/ui/item";
 
 import {
   HUB_DEADLINE_MS,
@@ -103,25 +104,6 @@ function canChangeRole(list: Member[], reader: Member, target: Member) {
   if (reader.id === target.id && soleOwner(list, reader.userId)) return false;
   return (
     grant.includes("owner") || (grant.includes("admin") && !rolesOf(target.role).includes("owner"))
-  );
-}
-
-function TableHead(props: { columns: string[] }) {
-  return (
-    <thead role="rowgroup">
-      <tr role="row">
-        <For each={props.columns}>
-          {(column) => (
-            <th scope="col" role="columnheader">
-              {column}
-            </th>
-          )}
-        </For>
-        <th scope="col" role="columnheader">
-          <span class="sr-only">Actions</span>
-        </th>
-      </tr>
-    </thead>
   );
 }
 
@@ -574,7 +556,7 @@ function OrganizationPage(props: { organizationId: string }) {
           </Show>
         </div>
       </Show>
-      {/* The notice and the failed reads' notices, live regions, stay outside the tables: UI SDK leaves
+      {/* The notice and the failed reads' notices, live regions, stay outside the lists: UI SDK leaves
           live regions and their ancestors out of what an open confirmation makes inert, so a row's
           controls beside one, a row a read adds included, would stay pressable behind it. */}
       <Show when={notice()} keyed>
@@ -618,87 +600,79 @@ function OrganizationPage(props: { organizationId: string }) {
             {roster().total} {plural(roster().total, "member", "members")}
           </p>
           <p class="note">{timeZoneNote()}</p>
-          <table class="records is-fit w-auto max-w-full" role="table">
-            <caption class="sr-only">Members</caption>
-            <TableHead columns={["Name", "Email", "Role", "Joined"]} />
-            <tbody role="rowgroup">
-              <For each={ordered()} keyed={(m) => m.id}>
-                {(row) => {
-                  const own = () => isOwn(row());
-                  const canChange = () => {
-                    const reader = roster().members.find(isOwn);
-                    return (
-                      manages() &&
-                      reader !== undefined &&
-                      canChangeRole(roster().members, reader, row())
-                    );
-                  };
-                  const name = () => row().user.name;
-
+          <ItemGroup aria-label="Members">
+            <For each={ordered()} keyed={(m) => m.id}>
+              {(row) => {
+                const own = () => isOwn(row());
+                const canLeave = () => own() && !onlyOwner();
+                const canChange = createMemo(() => {
+                  const reader = roster().members.find(isOwn);
                   return (
-                    <tr role="row">
-                      <td role="cell" class="is-id">
+                    manages() &&
+                    reader !== undefined &&
+                    canChangeRole(roster().members, reader, row())
+                  );
+                });
+                const name = () => row().user.name;
+
+                return (
+                  <Item role="listitem" variant="outline" size="xs">
+                    <ItemContent class="min-w-0 wrap-anywhere">
+                      <ItemTitle class="line-clamp-none max-w-full">
                         {name()}
                         <Show when={own()}>
-                          {" "}
-                          <small class="note">you</small>
+                          <small class="text-muted-foreground"> (you)</small>
                         </Show>
-                      </td>
-                      <td
-                        role="cell"
-                        data-l="Email"
-                        class="font-mono whitespace-normal wrap-anywhere"
-                      >
-                        {row().user.email}
-                      </td>
-                      <td role="cell" data-l="Role">
-                        {roleLabel(row().role)}
-                      </td>
-                      <td role="cell" data-l="Joined">
-                        <Instant value={row().createdAt} />
-                      </td>
-                      <td role="cell" class="is-act">
-                        <div class="controls">
-                          <Show when={canChange()}>
-                            <DialogTrigger
-                              class={buttonVariants({ variant: "outline" })}
-                              controller={changeRoleDialog}
-                              payload={row()}
-                              aria-label={
-                                own() ? "Change role for yourself" : `Change role for ${name()}`
-                              }
-                            >
-                              Change role
-                            </DialogTrigger>
-                          </Show>
-                          <Show when={!own() && canChange()}>
-                            <AlertDialogTrigger
-                              controller={confirmRemove}
-                              payload={{ member: row(), organization: org()?.name }}
-                              class={buttonVariants({ variant: "destructive" })}
-                              aria-label={`Remove ${name()}`}
-                            >
-                              Remove
-                            </AlertDialogTrigger>
-                          </Show>
-                          <Show when={own() && !onlyOwner()}>
-                            <AlertDialogTrigger
-                              controller={confirmLeave}
-                              payload={{ member: row(), organization: org()?.name }}
-                              class={buttonVariants({ variant: "destructive" })}
-                              aria-label={`Leave ${org()?.name}`}
-                            >
-                              Leave
-                            </AlertDialogTrigger>
-                          </Show>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                }}
-              </For>
-            </tbody>
-          </table>
+                      </ItemTitle>
+                      <div class="font-mono">{row().user.email}</div>
+                      <div class="flex flex-wrap gap-x-3">
+                        <span>{roleLabel(row().role)}</span>
+                        <span class="text-muted-foreground">
+                          Joined <Instant value={row().createdAt} />
+                        </span>
+                      </div>
+                    </ItemContent>
+                    <Show when={canChange() || canLeave()}>
+                      <ItemActions class="max-w-full flex-wrap max-sm:w-full">
+                        <Show when={canChange()}>
+                          <DialogTrigger
+                            class={buttonVariants({ variant: "outline" })}
+                            controller={changeRoleDialog}
+                            payload={row()}
+                            aria-label={
+                              own() ? "Change role for yourself" : `Change role for ${name()}`
+                            }
+                          >
+                            Change role
+                          </DialogTrigger>
+                        </Show>
+                        <Show when={!own() && canChange()}>
+                          <AlertDialogTrigger
+                            controller={confirmRemove}
+                            payload={{ member: row(), organization: org()?.name }}
+                            class={buttonVariants({ variant: "destructive" })}
+                            aria-label={`Remove ${name()}`}
+                          >
+                            Remove
+                          </AlertDialogTrigger>
+                        </Show>
+                        <Show when={canLeave()}>
+                          <AlertDialogTrigger
+                            controller={confirmLeave}
+                            payload={{ member: row(), organization: org()?.name }}
+                            class={buttonVariants({ variant: "destructive" })}
+                            aria-label={`Leave ${org()?.name}`}
+                          >
+                            Leave
+                          </AlertDialogTrigger>
+                        </Show>
+                      </ItemActions>
+                    </Show>
+                  </Item>
+                );
+              }}
+            </For>
+          </ItemGroup>
           <Show when={onlyOwner()}>
             <p class="note">
               You are the only owner, so you cannot leave or change your own role. To hand the
@@ -722,54 +696,51 @@ function OrganizationPage(props: { organizationId: string }) {
             </p>
             <Show when={liveInvitations().length} fallback={<p>No invitations are waiting.</p>}>
               <InvitationAddressNote />
-              <table class="records is-fit w-auto max-w-full" role="table">
-                <caption class="sr-only">Invitations</caption>
-                <TableHead columns={["Email", "Role", "Invited by", "Expires"]} />
-                <tbody role="rowgroup">
-                  <For each={liveInvitations()} keyed={(i) => i.id}>
-                    {(invite) => (
-                      <tr role="row">
-                        <td class="is-id font-mono" role="cell">
-                          {invite().email}
-                        </td>
-                        <td data-l="Role" role="cell">
-                          {roleLabel(invite().role)}
-                        </td>
-                        <td data-l="Invited by" role="cell" class="whitespace-normal wrap-anywhere">
-                          {invite().inviter.id === context().user.id
-                            ? "you"
-                            : invite().inviter.name}
-                        </td>
-                        <td data-l="Expires" role="cell">
-                          <Instant value={invite().expiresAt} />
-                        </td>
-                        <td class="is-act" role="cell">
-                          <div class="controls">
-                            <CopyButton
-                              showTextOnFailure
-                              label="Copy link"
-                              accessibleLabel={`Copy link for ${invite().email}`}
-                              text={invitationLink(invite().id).href}
-                            />
-                            <AlertDialogTrigger
-                              controller={confirmRevoke}
-                              payload={{
-                                id: invite().id,
-                                email: invite().email,
-                                role: invite().role,
-                              }}
-                              class={buttonVariants({ variant: "destructive" })}
-                              aria-label={`Revoke the invitation for ${invite().email}`}
-                            >
-                              Revoke
-                            </AlertDialogTrigger>
-                          </div>
-                        </td>
-                      </tr>
-                    )}
-                  </For>
-                </tbody>
-              </table>
+              <ItemGroup aria-label="Invitations">
+                <For each={liveInvitations()} keyed={(i) => i.id}>
+                  {(invite) => (
+                    <Item role="listitem" variant="outline" size="xs">
+                      <ItemContent class="min-w-0 wrap-anywhere">
+                        <ItemTitle class="line-clamp-none max-w-full">
+                          <span class="font-mono">{invite().email}</span>
+                        </ItemTitle>
+                        <div class="flex flex-wrap gap-x-3">
+                          <span>{roleLabel(invite().role)}</span>
+                          <span>
+                            Invited by{" "}
+                            {invite().inviter.id === context().user.id
+                              ? "you"
+                              : invite().inviter.name}
+                          </span>
+                          <span class="text-muted-foreground">
+                            Expires <Instant value={invite().expiresAt} />
+                          </span>
+                        </div>
+                      </ItemContent>
+                      <ItemActions class="max-w-full flex-wrap max-sm:w-full">
+                        <CopyButton
+                          showTextOnFailure
+                          label="Copy link"
+                          accessibleLabel={`Copy link for ${invite().email}`}
+                          text={invitationLink(invite().id).href}
+                        />
+                        <AlertDialogTrigger
+                          controller={confirmRevoke}
+                          payload={{
+                            id: invite().id,
+                            email: invite().email,
+                            role: invite().role,
+                          }}
+                          class={buttonVariants({ variant: "destructive" })}
+                          aria-label={`Revoke the invitation for ${invite().email}`}
+                        >
+                          Revoke
+                        </AlertDialogTrigger>
+                      </ItemActions>
+                    </Item>
+                  )}
+                </For>
+              </ItemGroup>
             </Show>
           </section>
         </Show>

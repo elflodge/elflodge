@@ -80,9 +80,9 @@ export function withoutRefusals<T extends { readonly fields: ReadonlyMap<string,
  * place, or of the one before, or else to `fallback`.
  */
 export function focusNextRemove(button: HTMLElement, fallback: HTMLElement | undefined) {
-  const line = button.closest("tr");
+  const line = button.closest("li");
   const next = line?.nextElementSibling ?? line?.previousElementSibling;
-  (next?.querySelector<HTMLElement>("td.is-act button") ?? fallback)?.focus();
+  (next?.querySelector<HTMLElement>("button") ?? fallback)?.focus();
 }
 
 /** Restore keyboard focus when it is lost or the focused element is hidden. */

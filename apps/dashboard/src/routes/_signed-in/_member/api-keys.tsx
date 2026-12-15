@@ -25,6 +25,7 @@ import {
 import { buttonVariants } from "~/components/ui/button";
 import { Empty } from "~/components/ui/empty";
 import { Input } from "~/components/ui/input";
+import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from "~/components/ui/item";
 import { NativeSelect } from "~/components/ui/native-select";
 
 import { api, hubFailureDetail, readFromHub, secretAnswerFailure } from "../../../api-client.ts";
@@ -241,7 +242,7 @@ function KeyList() {
           </Empty>
         }
       >
-        <KeyTable keys={list()} confirmRevoke={confirmRevoke} />
+        <KeyItems keys={list()} confirmRevoke={confirmRevoke} />
       </Show>
       <ConfirmDialog
         controller={confirmRevoke}
@@ -403,79 +404,58 @@ function CreateKey(props: { controller: DialogController }) {
   );
 }
 
-function KeyTable(props: { keys: ApiKey[]; confirmRevoke: AlertDialogController<Revocation> }) {
+function KeyItems(props: { keys: ApiKey[]; confirmRevoke: AlertDialogController<Revocation> }) {
   return (
-    <table class="records is-narrow" role="table">
-      <caption class="sr-only">API keys</caption>
-      <thead role="rowgroup">
-        <tr role="row">
-          <th scope="col" role="columnheader">
-            Name
-          </th>
-          <th scope="col" role="columnheader">
-            Starts with
-          </th>
-          <th scope="col" role="columnheader">
-            Permissions
-          </th>
-          <th scope="col" role="columnheader">
-            Created by
-          </th>
-          <th scope="col" role="columnheader">
-            Created
-          </th>
-          <th scope="col" role="columnheader">
-            Expires
-          </th>
-          <th scope="col" role="columnheader">
-            <span class="sr-only">Revoke</span>
-          </th>
-        </tr>
-      </thead>
-      <tbody role="rowgroup">
-        <For each={props.keys} keyed={(key) => key.id}>
-          {(key) => (
-            <tr role="row">
-              <td role="cell" class="is-id">
+    <ItemGroup aria-label="API keys" class="mb-4">
+      <For each={props.keys} keyed={(key) => key.id}>
+        {(key) => (
+          <Item role="listitem" variant="outline" size="xs">
+            <ItemContent class="min-w-0 wrap-anywhere">
+              <ItemTitle class="line-clamp-none max-w-full">
                 <KeyName name={key().name} />
-              </td>
-              <td role="cell" data-l="Starts with">
-                <span class="font-mono">{key().start ?? ""}</span>
-              </td>
-              <td role="cell" data-l="Permissions">
-                <Permissions permissions={key().permissions} />
-              </td>
-              <td role="cell" data-l="Created by" class="whitespace-normal wrap-anywhere">
-                <Show when={key().creator} fallback="Unknown" keyed>
-                  {(creator) => (
-                    <>
-                      {creator.name}
-                      {creator.isMember ? "" : " (no longer a member)"}
-                    </>
-                  )}
-                </Show>
-              </td>
-              <td role="cell" data-l="Created">
-                <Instant value={key().createdAt} />
-              </td>
-              <td role="cell" data-l="Expires">
-                <Expiry expiresAt={key().expiresAt} />
-              </td>
-              <td role="cell" class="is-act">
-                <AlertDialogTrigger
-                  controller={props.confirmRevoke}
-                  payload={{ id: key().id, name: key().name, start: key().start }}
-                  class={buttonVariants({ variant: "destructive" })}
-                  aria-label={`Revoke ${keyLabel(key())}`}
-                >
-                  Revoke
-                </AlertDialogTrigger>
-              </td>
-            </tr>
-          )}
-        </For>
-      </tbody>
-    </table>
+              </ItemTitle>
+              <dl class="grid-cols-[auto_minmax(0,1fr)] gap-x-3 [&>*]:border-0 [&>*]:p-0">
+                <dt>Starts with</dt>
+                <dd class="font-mono">{key().start ?? ""}</dd>
+                <dt>Permissions</dt>
+                <dd>
+                  <Permissions permissions={key().permissions} />
+                </dd>
+                <dt>Created by</dt>
+                <dd>
+                  <Show when={key().creator} fallback="Unknown" keyed>
+                    {(creator) => (
+                      <>
+                        {creator.name}
+                        {creator.isMember ? "" : " (no longer a member)"}
+                      </>
+                    )}
+                  </Show>
+                </dd>
+                <dt>Created</dt>
+                <dd>
+                  <Instant value={key().createdAt} />
+                </dd>
+                <dt>Expires</dt>
+                <dd>
+                  <Expiry expiresAt={key().expiresAt} />
+                </dd>
+              </dl>
+            </ItemContent>
+            <ItemActions class="max-sm:w-full">
+              <AlertDialogTrigger
+                controller={props.confirmRevoke}
+                payload={{ id: key().id, name: key().name, start: key().start }}
+                class={buttonVariants({ variant: "destructive" })}
+                aria-label={`Revoke ${keyLabel(key())}`}
+              >
+                Revoke
+              </AlertDialogTrigger>
+            </ItemActions>
+          </Item>
+        )}
+      </For>
+    </ItemGroup>
   );
 }
 

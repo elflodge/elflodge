@@ -4,6 +4,14 @@ import type { ListedJob, Runner } from "contract";
 import { For, Repeat, Show, createMemo } from "solid-js";
 
 import { Skeleton } from "~/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "~/components/ui/table";
 
 import { hubFailureDetail, readFromHub } from "../../../api-client.ts";
 import { FailedReadNotice, ReadErrorPage } from "../../../components/FailedReadNotice.tsx";
@@ -107,55 +115,61 @@ function Jobs() {
   );
 }
 
+// Keep both links, status, time and spend in the scrollable table at every width.
+// The job page has the other details when the list has no room for them.
+const submitterColumn = "hidden @7xl:table-cell";
+const labelsColumn = "hidden @6xl:table-cell";
+const runnerColumn = "hidden @5xl:table-cell";
+const tokensColumn = "hidden text-end @6xl:table-cell";
 const COLUMNS = [
-  { cell: "c-status", heading: "Status" },
-  { cell: "c-job", heading: "Job" },
-  { cell: "c-batch", heading: "Batch" },
-  { cell: "c-submitter", heading: "Submitter" },
-  { cell: "c-labels", heading: "Labels" },
-  { cell: "c-runner", heading: "Runner" },
-  { cell: "c-time", heading: "Time" },
-  { cell: "c-tokens num", heading: "Tokens", unit: "so far" },
-  { cell: "c-cost num", heading: "Cost of budget", unit: "so far, USD, est." },
+  { heading: "Status" },
+  { heading: "Job" },
+  { heading: "Batch" },
+  { heading: "Time" },
+  { cell: "text-end", heading: "Cost of budget", unit: "so far, USD, est." },
+  { cell: runnerColumn, heading: "Runner" },
+  { cell: tokensColumn, heading: "Tokens", unit: "so far" },
+  { cell: labelsColumn, heading: "Labels" },
+  { cell: submitterColumn, heading: "Submitter" },
 ];
 
 function ListHead() {
   return (
-    <thead role="rowgroup">
-      <tr role="row">
+    <TableHeader>
+      <TableRow>
         {COLUMNS.map(({ cell, heading, unit }) => (
-          <th class={cell} scope="col" role="columnheader">
+          <TableHead class={cell} scope="col">
             {heading}
             <Show when={unit}>
               <span class="unit">{unit}</span>
             </Show>
-          </th>
+          </TableHead>
         ))}
-      </tr>
-    </thead>
+      </TableRow>
+    </TableHeader>
   );
 }
 
 function LoadingList() {
   return (
     <>
-      <div class="job-list-frame" aria-busy="true">
-        <table class="job-list" aria-hidden="true">
+      <div class="@container" aria-busy="true">
+        <Table aria-hidden="true">
           <ListHead />
-          <tbody>
+          <TableBody>
             <Repeat count={8}>
               {() => (
-                <tr class="sk-row">
+                <TableRow>
                   {COLUMNS.map(({ cell }) => (
-                    <td class={cell}>
-                      <Skeleton class="h-3" />
-                    </td>
+                    <TableCell class={cell}>
+                      <Skeleton class="h-3 max-w-32" />
+                    </TableCell>
                   ))}
-                </tr>
+                </TableRow>
               )}
             </Repeat>
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
       <p class="sr-only" role="status">
         Loading jobs
@@ -177,17 +191,22 @@ function JobsTable(props: { jobs: ListedJob[]; runners: Runner[]; readAt: number
   );
   const readDay = () => new Date(props.readAt);
   return (
-    <div class="job-list-frame">
-      <table class="job-list" role="table">
+    <div class="@container">
+      <Table>
         <caption class="sr-only">Jobs</caption>
         <ListHead />
         <For each={days()} keyed={([day]) => day}>
           {(group) => {
             const createdAt = () => group()[1][0].createdAt;
             return (
-              <tbody role="rowgroup">
-                <tr class="day-line" role="row">
-                  <th colspan={COLUMNS.length} scope="rowgroup" role="rowheader">
+              <TableBody>
+                <TableRow class="bg-muted/50">
+                  <TableHead
+                    class="text-xs"
+                    colspan={COLUMNS.length}
+                    scope="rowgroup"
+                    role="rowheader"
+                  >
                     Created {group()[0] === LOCAL_ISO_DATE.format(props.readAt) && "today, "}
                     <time datetime={group()[0]}>
                       {(createdAt().getFullYear() === readDay().getFullYear()
@@ -195,16 +214,16 @@ function JobsTable(props: { jobs: ListedJob[]; runners: Runner[]; readAt: number
                         : DAY_YEAR
                       ).format(createdAt())}
                     </time>
-                  </th>
-                </tr>
+                  </TableHead>
+                </TableRow>
                 <For each={group()[1]} keyed={(job) => job.id}>
                   {(job) => <JobRow job={job()} runnerIds={ids()} readAt={props.readAt} />}
                 </For>
-              </tbody>
+              </TableBody>
             );
           }}
         </For>
-      </table>
+      </Table>
     </div>
   );
 }
@@ -213,15 +232,15 @@ function JobRow(props: { job: ListedJob; runnerIds: Map<string, string>; readAt:
   // The tail distinguishes jobs created together, which share their UUIDv7 timestamp prefix.
   const shortId = () => `…${props.job.id.slice(-8)}`;
   return (
-    <tr role="row" class="job-row">
-      <td role="cell" class="c-status">
+    <TableRow>
+      <TableCell class="max-w-48">
         <JobStatus status={props.job.status} lastRecorded={!!props.job.statusUnknown} />
         <BesideStatus job={props.job} />
-      </td>
-      <td role="cell" class="c-job">
-        <span class="cell-line">
+      </TableCell>
+      <TableCell>
+        <span class="flex items-baseline gap-2">
           <Link
-            class="cut font-mono stands-alone"
+            class="stands-alone inline-block max-w-48 content-center truncate font-mono @xl:max-w-80"
             title={props.job.customId}
             to="/jobs/$id"
             params={{ id: props.job.id }}
@@ -232,56 +251,60 @@ function JobRow(props: { job: ListedJob; runnerIds: Map<string, string>; readAt:
             {shortId()}
           </span>
         </span>
-      </td>
-      <td role="cell" class="c-batch">
+      </TableCell>
+      <TableCell>
         <Link
           to="/batches/$id"
           params={{ id: props.job.batchId }}
-          class="cut font-mono stands-alone"
+          class="stands-alone inline-block max-w-48 content-center truncate font-mono"
           title={props.job.batchId}
         >
           {props.job.batchId}
         </Link>
-      </td>
-      <td role="cell" class="c-submitter">
-        <span class="cell-line">
-          <JobSubmitter submitter={props.job.submitter} inList />
-        </span>
-      </td>
-      <td role="cell" class="c-labels">
-        <Labels labels={props.job.labels} />
-      </td>
-      <td role="cell" class="c-runner">
-        <Show when={props.job.runner} keyed>
-          {(runner) => (
-            <RunnerReference
-              runner={runner}
-              shortId={props.runnerIds.get(runner.id) ?? runner.id}
-            />
-          )}
-        </Show>
-      </td>
-      <td role="cell" class="c-time">
+      </TableCell>
+      <TableCell>
         <JobTime job={props.job} readAt={props.readAt} />
-      </td>
-      <td role="cell" class="c-tokens num">
-        <Show when={props.job.startedAt}>{formatCount(props.job.usage.totalTokens)}</Show>
-      </td>
-      <td role="cell" class="c-cost num">
+      </TableCell>
+      <TableCell class="text-end">
         <Show when={props.job.startedAt}>
           {formatUsd(props.job.usage.cost.totalUsd)}
-          <span class="unit-inline"> USD,&nbsp;est.</span>
-          <span class="of"> of {USD_BUDGET.format(props.job.modelBudgetUsd)}</span>
+          <span class="text-muted-foreground">
+            {" "}
+            of {USD_BUDGET.format(props.job.modelBudgetUsd)}
+          </span>
         </Show>
-      </td>
-    </tr>
+      </TableCell>
+      <TableCell class={runnerColumn}>
+        <Show when={props.job.runner} keyed>
+          {(runner) => (
+            <div class="max-w-48">
+              <RunnerReference
+                runner={runner}
+                shortId={props.runnerIds.get(runner.id) ?? runner.id}
+              />
+            </div>
+          )}
+        </Show>
+      </TableCell>
+      <TableCell class={tokensColumn}>
+        <Show when={props.job.startedAt}>{formatCount(props.job.usage.totalTokens)}</Show>
+      </TableCell>
+      <TableCell class={labelsColumn}>
+        <Labels labels={props.job.labels} />
+      </TableCell>
+      <TableCell class={submitterColumn}>
+        <span class="block max-w-48 whitespace-normal wrap-anywhere">
+          <JobSubmitter submitter={props.job.submitter} inList />
+        </span>
+      </TableCell>
+    </TableRow>
   );
 }
 
 function Labels(props: { labels: ListedJob["labels"] }) {
   const entries = createMemo(() => Object.entries(props.labels));
   return (
-    <ul class="labels is-line">
+    <ul class="labels is-line max-w-44">
       <Show when={entries()[0]} keyed>
         {([key, value]) => (
           <li>
@@ -322,7 +345,7 @@ function JobTime(props: { job: ListedJob; readAt: number }) {
     <>
       {moment()[0]} <Instant value={moment()[1]} format={sameDay() ? TIME : DAY_TIME} />
       <Show when={sameDay() && !props.job.endedAt}>
-        <span class="age">, {elapsedSince(moment()[1], props.readAt)}</span>
+        <span class="text-muted-foreground">, {elapsedSince(moment()[1], props.readAt)}</span>
       </Show>
     </>
   );

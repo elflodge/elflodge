@@ -14,7 +14,7 @@ Use Solid UI components in `src/components/ui/` and their existing variants firs
 
 - `src/styles/solid-ui.css` supplies the preset. `tokens.css` holds theme changes.
 - `elements.css` sets page typography, visible focus, native controls and reduced motion. It keeps facts in a definition list readable when labels and values need separate lines.
-- `components.css` includes the responsive record tables, meters and journal. `app.css` imports the layers and defines the touch variant.
+- `components.css` includes shared form styles, meters and the journal. `app.css` imports the layers and defines the touch variant.
 
 In `app.css`, the dashboard layer follows UI SDK and Tailwind’s reset. Utilities come last so a component’s own classes win. Link the fonts in the root document to include their licences in the build. Keep notices for copied assets at the start of the stylesheet, where the build preserves them.
 
@@ -140,7 +140,7 @@ An address, a host name or a file name shown as data always goes in the mono; a 
 
 `src/format.ts` writes them with the platform's `Intl` in British English, for every reader: a date day first, "18 Nov 2026", and a time on the 24-hour clock, "15:41", which no reader takes for another day or hour, and a figure as "12,279". Being fixed, the widths a page is laid out for hold.
 
-- **An instant** is an `Instant` (`src/components/Instant.tsx`): a `time` element whose `datetime` is the exact instant in UTC, showing it in the reader's own time zone, by default its day and time (`DATE_TIME`). Its `title` gives it in full, to the second and with the zone (`FULL`). A zone's abbreviation or offset is true of one instant only, so it is never said for more than one. A page that lists instants names the reader's zone once, in a note line above the list, by the name that holds all year: "Times are in United Kingdom Time." `timeZoneNote()` in `src/format.ts` writes that sentence with Intl's `longGeneric` name; where that name is an offset, as for UTC, it uses the short name: "Times are in UTC." Column heads and folded labels name no zone: "Created", "Expires", "Time". An instant alone, with no note on its page or in a part the shell shows everywhere, carries its own short zone, `format={TIME_ZONED}`: "15:41 GMT" in January, "15:41 BST" in July. An invitation shows its expiry date and zoned time with `DATE_TIME_ZONED`, for example "22 Nov, 15:42 UTC". The year is omitted because the invitation lasts 48 hours. An instant alone on a page that has the note carries none.
+- **An instant** is an `Instant` (`src/components/Instant.tsx`): a `time` element whose `datetime` is the exact instant in UTC, showing it in the reader's own time zone, by default its day and time (`DATE_TIME`). Its `title` gives it in full, to the second and with the zone (`FULL`). A zone's abbreviation or offset is true of one instant only, so it is never said for more than one. A page that lists instants names the reader's zone once, in a note line above the list, by the name that holds all year: "Times are in United Kingdom Time." `timeZoneNote()` in `src/format.ts` writes that sentence with Intl's `longGeneric` name; where that name is an offset, as for UTC, it uses the short name: "Times are in UTC." Column heads and field labels name no zone: "Created", "Expires", "Time". An instant alone, with no note on its page or in a part the shell shows everywhere, carries its own short zone, `format={TIME_ZONED}`: "15:41 GMT" in January, "15:41 BST" in July. An invitation shows its expiry date and zoned time with `DATE_TIME_ZONED`, for example "22 Nov, 15:42 UTC". The year is omitted because the invitation lasts 48 hours. An instant alone on a page that has the note carries none.
 - **Last contact** gives the elapsed time in one unit at the read that reported it, then the instant to the second. On the same local day it reads "41 sec ago, at 03:49:02" (`TIME_SECONDS`), and on another day "3 days ago, 16 Nov 2026, 03:42:10" (`DATE_TIME_SECONDS`). A failed read and the last successful read also use `TIME_SECONDS` when the page names the zone.
 - **A count**, of tokens or of jobs, is written with `formatCount`. The unit is not part of the figure: it goes in the column head, or after the figure in `span.unit`.
 - **An amount in US dollars** is written with `formatUsd`, to four decimal places or at most two significant digits, whichever gives more precision. Its budget uses `USD_BUDGET` with the same rounding and a minimum of two decimal places. A figure a member types against, such as the cost a new budget must exceed or the hub's default and largest budget in Submit a job's hint, is exact, with `USD_THRESHOLD`.
@@ -151,25 +151,25 @@ An address, a host name or a file name shown as data always goes in the mono; a 
 
 A Runner's model has its thinking level beside it in `span.unit`, such as "thinking low".
 
-### Records table
+### Tables and lists
 
-Use Solid UI’s Table for comparisons that stay tabular. For lists where scrolling sideways would separate a record’s values from its identifier, keep the identifier first and put the values below it on a phone. Keep both the identifier and its action reachable.
+Use Solid UI’s Table for comparing rows. Keep identifying columns first. Let the table scroll horizontally within the page. Hide secondary columns on narrow screens only when their values are available on the record page. A long ID that links to its record can shorten with the full value in its title.
 
-A record with a page links to it and can shorten the name when the full text is available there. Let other identifiers wrap. Keep the column headers available to assistive technology and use explicit table roles when changing the display of rows and cells. The visible labels on folded cells have an empty text alternative because the header already names each value.
+Use Solid UI’s Item for managing individual Runners, members, invitations and API keys. Keep the actions with the details that distinguish each record. Wrap names and addresses in full.
 
-Draft jobs and Labels use fixed columns so the browser can lay out a thousand rows without measuring every value. On a phone, keep the job number, Custom ID and Remove together, with the input or file below. Label keys and values share a line with Remove. Keep the first line’s headings visible and name each control by row, as in “Custom ID of job 3”.
+### Drafts
+
+Lay out the editable lists of jobs and Labels with CSS Grid. Each row uses the parent’s column tracks so its controls line up under the headings. When the job list is narrow, keep the number, Custom ID and Remove together and put the input or file below. Keep both Label fields beside Remove. Name each control by row, as in “Custom ID of job 3”.
 
 The form holds the typed values. Read it when a field commits, a row or Label is added or removed, and on submit. Update the totals and check Custom IDs on those reads. Keep only what the form cannot supply alongside each row, such as its file and any problems found when adding it. Label rows use UI SDK’s Input and Field. Draft jobs use native inputs and textareas with Solid UI styles to keep adding up to 1,000 jobs responsive.
 
 Show each problem once below its field and associate it with the control. After submission, count affected rows separately for local problems, hub refusals and failed file reads or uploads. Link to the affected controls, showing up to ten links and the remaining count. Update the summary as the draft changes. Remove the retry message when no failed uploads remain and clear a count refusal when the count is valid.
 
-Show file names in monospace beside their sizes. If a name is cut short, keep it whole in the title. Mark a refused file’s name in the error colour and give its cell `aria-invalid` and `tabindex="-1"` so the summary link can focus it.
+Show file names in monospace beside their sizes. If a name is cut short, keep it whole in the title. Mark a refused file’s name in the error colour and give the file group `aria-invalid` and `tabindex="-1"` so the summary link can focus it.
 
 ### Jobs list
 
-The Jobs table groups records by local creation day. Each day has a row group heading spanning all columns. Keep the status and any condition in one cell so an ordinary job leaves the full remaining width for its name. Job and Batch IDs link to their records. Long IDs have the full text in the link title and on the destination page.
-
-As the table narrows, hide the submitter first, then Labels and tokens, then the Runner. The column widths depend on the space around the table. Below 64rem, group the cells by job and keep its short ID, status, Batch link, time and cost together. Below 30rem give the name, status and Batch their own lines. Keep table roles and the column headings for assistive technology when cells change layout.
+Group jobs by local creation day. Each day has a row group heading spanning all columns. Keep the status and any condition together. Show both the Job and Batch links, time and cost at every width. As space allows, add the Runner, tokens and Labels, then the submitter.
 
 ### Job page
 
@@ -227,7 +227,7 @@ Applying unchanged filters on the first page reads the list again in place, pres
 
 Usage keeps its form in the page. Put each field’s validation message under its control and let fields stack on narrow screens.
 
-The time-zone note sits below the filters when the list has records or a read failed. On navigation within the dashboard a slow read keeps the heading and the address's filter values over the loading table. Both lists show eight skeleton rows in table layout. The folded Batches table shows two records. On a direct visit the shell waits for its first read, as on Runners. A failed refresh puts the failed-read notice under the note and keeps the earlier list. A failed first read shows the list’s error page with a way to clear any filters in the address. When Try again recovers a page, its heading receives focus if the member has not moved on.
+The time-zone note sits below the filters when the list has records or a read failed. On navigation within the dashboard a slow read keeps the heading and the address's filter values over the loading table. Both lists show eight skeleton rows. On a direct visit the shell waits for its first read, as on Runners. A failed refresh puts the failed-read notice under the note and keeps the earlier list. A failed first read shows the list’s error page with a way to clear any filters in the address. When Try again recovers a page, its heading receives focus if the member has not moved on.
 
 ### The end of a list
 
@@ -241,7 +241,7 @@ A dialog offering roles labels UI SDK’s `RadioGroup` with a `Field`, each radi
 
 ### Batches list
 
-Inside `div.batch-list`, the Records table shows the Batch ID, status, unfinished jobs, failed jobs, all jobs, creator and creation time. The status and its condition share a cell. The creator uses the Jobs submitter measure and can wrap. In table layout the rules end at Created. A `div.batch-id` around each `a.cut.font-mono.stands-alone` lets the column fit the longest ID up to 30rem and shrink when the other columns need room. A short ID keeps its minimum link target. The whole ID is in its title. This table folds when its frame is 48rem wide or narrower to leave about 12rem for the ID beside the other six columns. The folded record keeps every value. The form follows [Filters](#filters), and the skip link leads to [the end of the list](#the-end-of-a-list).
+Keep the Batch ID, status and counts of unfinished, failed and total jobs together in the table. Show creation time and then the creator as the table gains space. The Batch page shows both. The form follows [Filters](#filters), and the skip link leads to [the end of the list](#the-end-of-a-list).
 
 An active Batch may take jobs even when all of its jobs have ended. A waiting cancel or a pause’s cause appears under the status word in the list. A row with jobs waiting for its Canary shows their count beside the blocked mark.
 

@@ -104,7 +104,7 @@ test("what a row cannot send is told when it is added and stops Submit before an
     ["scan.pdf", "second scan"],
   ]);
   await expect
-    .element(page.getByRole("cell", { name: /^Report: Q3\.pdf \d/ }))
+    .element(page.getByRole("group", { name: /^Report: Q3\.pdf \d/ }))
     .toHaveAccessibleDescription(
       /Must be a relative path of file names valid on Linux, macOS and Windows/,
     );
@@ -133,9 +133,9 @@ test("what a row cannot send is told when it is added and stops Submit before an
       .element(page.getByLabelText(`Custom ID of job ${job}`))
       .not.toHaveAttribute("aria-invalid", "true");
   await expect.element(alert).toHaveTextContent("1 job cannot be sent. It says why at its row: 1");
-  // The link leads to the cell that carries the words.
+  // The link leads to the file that carries the words.
   await alert.getByRole("link", { name: "1" }).click();
-  await expect.element(page.getByRole("cell", { name: /^Report: Q3\.pdf \d/ })).toHaveFocus();
+  await expect.element(page.getByRole("group", { name: /^Report: Q3\.pdf \d/ })).toHaveFocus();
   // The alert tells what stands now.
   await page.getByRole("button", { name: "Remove job 1" }).click();
   await expect.element(alert).toHaveLength(0);
@@ -193,7 +193,7 @@ test("Submit again after a stop and after a failed upload uploads only what is m
       "1 file was not uploaded. No Batch was created. It says why at its row: 2 Submit again reads the files again and uploads only what the hub does not hold.",
     );
   await expect
-    .element(page.getByRole("cell", { name: /^b\.txt \d/ }))
+    .element(page.getByRole("group", { name: /^b\.txt \d/ }))
     .toHaveAccessibleDescription(/The hub is busy\./);
   expect(new Set(uploaded().slice(tried))).toEqual(new Set(["b.txt", "c.txt"]));
   expect(uploaded().slice(tried)).toHaveLength(2);
