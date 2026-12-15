@@ -1,5 +1,5 @@
 import {
-  COMMON_ERROR_STATUS_MAP,
+  COMMON_ERROR_STATUSES,
   createORPCErrorFromJson,
   ORPCError,
   ResponseError,
@@ -74,14 +74,14 @@ export type ProblemDetails = z.infer<typeof problemDetailsSchema>;
 /** The oRPC code for `status`, such as `NOT_FOUND` for 404. */
 export function errorCodeOf(status: number): string {
   return (
-    Object.entries(COMMON_ERROR_STATUS_MAP).find(([, codeStatus]) => codeStatus === status)?.[0] ??
+    Object.entries(COMMON_ERROR_STATUSES).find(([, codeStatus]) => codeStatus === status)?.[0] ??
     String(status)
   );
 }
 
 /** The API's error codes and HTTP statuses, including numeric codes for errors oRPC has no name for. */
-export const errorStatusMap: Record<string, number> = {
-  ...COMMON_ERROR_STATUS_MAP,
+export const errorStatuses: Record<string, number> = {
+  ...COMMON_ERROR_STATUSES,
   ...Object.fromEntries(
     statuses.codes.filter((status) => status >= 400).map((status) => [status, status]),
   ),
