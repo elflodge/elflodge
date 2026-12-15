@@ -1,5 +1,4 @@
-import { type ComponentProps } from "@solidjs/web";
-import { Button as SdkButton } from "@ui-sdk/solid/button";
+import { Button as SdkButton, type ButtonProps as SdkButtonProps } from "@ui-sdk/solid/button";
 import { cva, type VariantProps } from "class-variance-authority";
 import { merge, omit } from "solid-js";
 
@@ -51,7 +50,7 @@ const variants = cva(
 // a trigger or link drawn with these classes looks like a Button.
 const buttonVariants = (props?: Parameters<typeof variants>[0]) => cn(variants(props));
 
-type ButtonProps = Omit<ComponentProps<typeof SdkButton>, "class"> &
+type ButtonProps = Omit<SdkButtonProps, "class"> &
   VariantProps<typeof buttonVariants> & {
     class?: string;
   };
