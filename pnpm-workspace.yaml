@@ -66,15 +66,15 @@ catalog:
   "@tanstack/solid-router": 2.0.0-rc.12
   "@tanstack/solid-start": 2.0.0-rc.12
   "@testcontainers/postgresql": ^12.2.2
-  "@types/folder-hash": ^4.0.4
+  "@types/folder-hash": ^4.0.5
   "@types/node": ^22.20.7
   "@types/pg": ^8.23.1
   "@types/ms": ^2.1.0
   "@types/proper-lockfile": ^4.1.4
   "@types/statuses": ^2.0.6
   "@types/ws": ^8.18.2
-  "@ui-sdk/core": 0.1.0-beta.24
-  "@ui-sdk/solid": 0.1.0-beta.24
+  "@ui-sdk/core": 0.1.0-beta.25
+  "@ui-sdk/solid": 0.1.0-beta.25
   # At the Vitest version Vite+ bundles, which it takes as a peer.
   "@vitest/browser-playwright": 5.1.1
   atomically: ^2.1.1
@@ -158,5 +158,4 @@ patchedDependencies:
   # only skips it for an absolute path, see JOB_SHELL in apps/runner/src/sandbox.ts) and the part of
   # #597 that puts a refusal's reason in the body of a plain-HTTP 403.
   "@anthropic-ai/sandbox-runtime@0.0.83": patches/@anthropic-ai__sandbox-runtime@0.0.83.patch
-  "@types/folder-hash@4.0.4": patches/@types__folder-hash@4.0.4.patch
   generate-license-file: patches/generate-license-file.patch
