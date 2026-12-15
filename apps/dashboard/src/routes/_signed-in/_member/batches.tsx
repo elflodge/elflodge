@@ -63,7 +63,7 @@ function Batches() {
     const { status, labelKey, labelValue } = appliedFilters();
     const words: string[] = [];
     if (status) words.push(`Status: ${status.map((one) => BATCH_STATUS_WORDS[one]).join(", ")}`);
-    if (labelKey) words.push(`Label: ${labelKey}=${labelValue}`);
+    if (labelKey) words.push(`Label: ${labelKey}=${JSON.stringify(labelValue)}`);
     return words;
   };
   const [draftValue, setDraftValue] = createSignal<string>();

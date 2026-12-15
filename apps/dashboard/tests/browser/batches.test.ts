@@ -2,7 +2,7 @@ import { expect, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser/context";
 
 import { aBatch, aJob, aListedJob, jobsCounted, NOW } from "../records.ts";
-import { check, mountAgain, test, texts } from "./dashboard.tsx";
+import { check, innerText, mountAgain, test, texts } from "./dashboard.tsx";
 
 // The Batches list and a Batch's page: its filters and pages, its controls, and the ledger of its
 // jobs. Which Batches match a filter is the hub's (batches.test.ts).
@@ -11,7 +11,7 @@ test("a member pages through Batches matching a status and a Label, including on
   hub,
   open,
 }) => {
-  const team = { "example.com/team": "East & West" };
+  const team = { "example.com/team": "East  & West" };
   const statements = Array.from({ length: 51 }, (_, index) =>
     aBatch(`statements-${50 - index}`, { labels: team }),
   );
@@ -33,12 +33,12 @@ test("a member pages through Batches matching a status and a Label, including on
   await filters.click();
   await check(page.getByRole("checkbox", { name: "Active" }));
   await page.getByLabelText("Label key").fill("example.com/team");
-  await page.getByLabelText("Label value").fill("East & West");
+  await page.getByLabelText("Label value").fill("East  & West");
   await page.getByRole("button", { name: "Apply" }).click();
   await expect.element(filters).toHaveFocus();
-  await expect
-    .poll(() => texts(applied))
-    .toEqual(["Status: Active", "Label: example.com/team=East & West"]);
+  await expect.element(applied).toHaveLength(2);
+  await expect.poll(() => innerText(applied.first())).toBe("Status: Active");
+  expect(await innerText(applied.last())).toBe('Label: example.com/team="East  & West"');
   const links = page.getByRole("table", { name: "Batches" }).getByRole("link");
   await expect.element(links).toHaveLength(50);
   await expect.element(links.first()).toHaveTextContent("statements-50");
@@ -62,6 +62,7 @@ test("a member pages through Batches matching a status and a Label, including on
   await expect.poll(() => texts(links)).toEqual(["other-team"]);
   const empty = { status: ["active"], labels: { "example.com/team": "" }, limit: 50 };
   expect(asked()).toEqual(empty);
+  expect(await innerText(applied.last())).toBe('Label: example.com/team=""');
   reads = hub.batches.list.calls.length;
   mountAgain();
   await expect.poll(() => texts(links)).toEqual(["other-team"]);

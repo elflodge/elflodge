@@ -1488,6 +1488,7 @@ p mark.placeholder {
 /* Its items wrap among the button and Clear, so a few words take no line of their own. */
 .list-filters > ul {
   display: contents;
+  white-space: pre-wrap;
   list-style: none;
 }
 /* A sheet's fields, which scroll between its title and its footer. */
