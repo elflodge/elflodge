@@ -19,6 +19,7 @@ import { v5 as uuidv5 } from "uuid";
 import type * as z from "zod/mini";
 
 import { OrganizationId, UserId } from "../../hub/src/db/types.ts";
+import type { EventToolCall } from "../src/job-event-record.ts";
 import type { Member, MemberRole } from "../src/organization.ts";
 import type { Session } from "./hub.ts";
 
@@ -281,6 +282,61 @@ export function aToolResult(id: number, lines: number): JobEvent {
     },
   ];
   return { id, type: "entry", record: { id, conversationId: 1, kind: "pi.tool-result", model } };
+}
+
+/** pi's entry for a `bash` command that printed `output` and exited with code 2. */
+export function aFailedCommand(id: number, output: string): JobEvent {
+  const message = "Command exited with code 2";
+  const model = [
+    {
+      role: "toolResult",
+      toolCallId: `call-${id}`,
+      toolName: "bash",
+      content: [
+        { type: "text", text: output },
+        {
+          type: "text",
+          text: `<harness>\n[info] Full output: build.log\n[error] ${message}\n</harness>`,
+        },
+      ],
+      isError: true,
+      timestamp: NOW.getTime(),
+    },
+  ];
+  const data = {
+    diagnostics: [
+      { severity: "info", code: "full_output", message: "Full output: build.log" },
+      { severity: "error", code: "exit_code", message },
+    ],
+  };
+  return {
+    id,
+    type: "entry",
+    record: { id, conversationId: 1, kind: "pi.tool-result", model, data },
+  };
+}
+
+/** An assistant message and the tools it called. */
+export function anAgentStep(
+  id: number,
+  step: { thinking: string; text: string; calls: EventToolCall[] },
+): JobEvent {
+  const model = [
+    {
+      role: "assistant",
+      content: [
+        { type: "thinking", thinking: step.thinking },
+        { type: "text", text: step.text },
+        ...step.calls,
+      ],
+      stopReason: "toolUse",
+      provider: "test",
+      model: "model",
+      usage: { totalTokens: 1200, cost: { total: 0.01 } },
+      timestamp: NOW.getTime(),
+    },
+  ];
+  return { id, type: "entry", record: { id, conversationId: 1, kind: "pi.assistant", model } };
 }
 
 /** The Runner's entry for the job's success with `output`. */

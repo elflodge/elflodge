@@ -17,6 +17,12 @@ test("a plain member gets no owner's actions on Runners and API keys", async ({ 
   await expect.element(record).toBeVisible();
   await expect.element(record.getByRole("button", { name: /^Remove / })).toHaveLength(0);
 
+  await record.getByRole("button", { name: "Runner details" }).click();
+  await expect.element(record.getByText("Registered")).toBeVisible();
+  await expect
+    .element(record.getByText("It has reported nothing this hub can read."))
+    .toBeVisible();
+
   // Add Runner gives the command, for a key the member holds.
   await page.getByRole("button", { name: "Add Runner" }).click();
   const dialog = page.getByRole("dialog", { name: "Add Runner" });

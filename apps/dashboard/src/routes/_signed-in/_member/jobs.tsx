@@ -17,12 +17,7 @@ import { NativeSelect } from "~/components/ui/native-select";
 
 import { Field } from "../../../components/Field.tsx";
 import { STATUS_WORDS } from "../../../components/JobStatus.tsx";
-import {
-  ListFilterPanel,
-  ListFilters,
-  StatusFilters,
-  statusFilter,
-} from "../../../components/ListFilters.tsx";
+import { ListFilters, StatusFilters, statusFilter } from "../../../components/ListFilters.tsx";
 import { memberPageHead } from "../../../page-title.ts";
 import { orpc } from "../../../query.ts";
 import { optionalText } from "../../../search-form.ts";
@@ -80,7 +75,7 @@ function Jobs() {
     runners.dataUpdatedAt ? latest(() => deep(runners.data)) : undefined,
   );
   return (
-    <ListFilterPanel>
+    <>
       <div hidden={listFailed()}>
         <div class="head">
           <h1>Jobs</h1>
@@ -93,62 +88,77 @@ function Jobs() {
         <Filters filters={filters()} runners={roster() ?? []} />
       </div>
       <Outlet />
-    </ListFilterPanel>
+    </>
   );
 }
+
+const STATUS_UNKNOWN_WORDS = { true: "Only status unknown", false: "Only status known" };
 
 /** The filters, as one form that applies them all at once. */
 function Filters(props: { filters: z.infer<typeof jobsFiltersSchema>; runners: Runner[] }) {
   const [draftRunner, setDraftRunner] = createSignal<string>();
+  const runnerNames = createMemo(() => {
+    const ids = shortIds(props.runners.map(({ id }) => id));
+    return new Map<string, string>(
+      props.runners.map(({ id, name }) => [
+        id,
+        props.runners.some((other) => other.id !== id && other.name === name)
+          ? `${name} (${ids.get(id)})`
+          : name,
+      ]),
+    );
+  });
   // Keep a chosen Runner identifiable when the roster changes, even before Apply.
   const runnerOptions = createMemo(() => {
-    const ids = shortIds(props.runners.map(({ id }) => id));
-    const options = props.runners.map(({ id, name }) => ({
-      id,
-      label: props.runners.some((other) => other.id !== id && other.name === name)
-        ? `${name} (${ids.get(id)})`
-        : name,
-    }));
+    const options = [...runnerNames()].map(([id, label]) => ({ id, label }));
     for (const id of [props.filters.runnerId, draftRunner()]) {
       if (id && !options.some((option) => option.id === id))
         options.push({ id, label: `Runner ID: ${id}` });
     }
     return options;
   });
+  const applied = () => {
+    const { status, statusUnknown, batchId, runnerId } = props.filters;
+    const words: string[] = [];
+    if (status) words.push(`Status: ${status.map((one) => STATUS_WORDS[one]).join(", ")}`);
+    if (statusUnknown !== undefined) words.push(STATUS_UNKNOWN_WORDS[`${statusUnknown}`]);
+    if (batchId) words.push(`Batch: ${batchId}`);
+    if (runnerId) {
+      const name = runnerNames().get(runnerId);
+      words.push(name === undefined ? `Runner ID: ${runnerId}` : `Runner: ${name}`);
+    }
+    return words;
+  };
 
   return (
     <ListFilters
       to="/jobs"
+      title="Filter the jobs"
       schema={jobsSearchSchema}
       filters={props.filters}
       queryKey={(input) => orpc.jobs.list.queryKey({ input })}
-      label="Filter the jobs"
-      applied={filterCount(props.filters)}
+      applied={applied()}
       onReset={() => setDraftRunner(undefined)}
-      firstRow={
-        <>
-          <StatusFilters
-            statuses={jobStatusSchema.options}
-            words={STATUS_WORDS}
-            selected={props.filters.status}
-          />
-          <Field class="filter-field" label="Status unknown">
-            <FieldControl render={(part) => <NativeSelect {...part} />} name="statusUnknown">
-              <option value="" defaultSelected={props.filters.statusUnknown === undefined}>
-                Any
-              </option>
-              <option value="true" defaultSelected={props.filters.statusUnknown === true}>
-                Only status unknown
-              </option>
-              <option value="false" defaultSelected={props.filters.statusUnknown === false}>
-                Only status known
-              </option>
-            </FieldControl>
-          </Field>
-        </>
-      }
     >
-      <Field class="filter-field" label="Batch">
+      <StatusFilters
+        statuses={jobStatusSchema.options}
+        words={STATUS_WORDS}
+        selected={props.filters.status}
+      />
+      <Field label="Status unknown">
+        <FieldControl render={(part) => <NativeSelect {...part} />} name="statusUnknown">
+          <option value="" defaultSelected={props.filters.statusUnknown === undefined}>
+            Any
+          </option>
+          <option value="true" defaultSelected={props.filters.statusUnknown === true}>
+            {STATUS_UNKNOWN_WORDS.true}
+          </option>
+          <option value="false" defaultSelected={props.filters.statusUnknown === false}>
+            {STATUS_UNKNOWN_WORDS.false}
+          </option>
+        </FieldControl>
+      </Field>
+      <Field label="Batch">
         <Input
           name="batchId"
           pattern={BATCH_ID_PATTERN.source}
@@ -156,7 +166,7 @@ function Filters(props: { filters: z.infer<typeof jobsFiltersSchema>; runners: R
           defaultValue={props.filters.batchId ?? ""}
         />
       </Field>
-      <Field class="filter-field" label="Runner">
+      <Field label="Runner">
         <FieldControl
           render={(part) => <NativeSelect {...part} />}
           name="runnerId"

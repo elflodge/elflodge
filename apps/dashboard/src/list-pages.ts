@@ -1,4 +1,4 @@
-/** The names used for each list and the IDs its filter controls and skip link target. */
+/** The names used for each list, and the IDs of its Filters button and of its end. */
 export const listPages = {
   "/jobs": {
     title: "Jobs",

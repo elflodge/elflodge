@@ -1,4 +1,5 @@
 import { buttonVariants } from "~/components/ui/button";
+import { Item, ItemContent, ItemGroup } from "~/components/ui/item";
 import { Skeleton } from "~/components/ui/skeleton";
 export function LoadingRunners() {
   return (
@@ -11,21 +12,17 @@ export function LoadingRunners() {
           </button>
         </div>
       </div>
-      <ul class="runners" aria-busy="true">
+      <ItemGroup aria-busy="true">
         {Array.from({ length: 3 }, () => (
-          <li class="runner" aria-hidden="true">
-            <div>
-              <Skeleton class="my-1 h-5 w-48" />
+          <Item role="listitem" variant="outline" aria-hidden="true">
+            <ItemContent>
+              <Skeleton class="h-5 w-48 max-w-full" />
               <Skeleton class="h-3 w-24" />
-            </div>
-            <div>
-              <Skeleton class="h-3" />
-              <Skeleton class="h-3 w-[70%]" />
-              <Skeleton class="h-3 w-[70%]" />
-            </div>
-          </li>
+              <Skeleton class="h-7 w-28" />
+            </ItemContent>
+          </Item>
         ))}
-      </ul>
+      </ItemGroup>
       <p class="vh" role="status">
         Loading Runners
       </p>
