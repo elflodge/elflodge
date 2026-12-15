@@ -257,6 +257,7 @@ export function DraftJobs(props: {
                   <span class="font-medium">Custom ID</span>
                   <span class="hidden font-medium @xl:block">Input or file</span>
                   <ol
+                    role="list"
                     aria-label="The Batch’s jobs"
                     class="col-span-full grid grid-cols-subgrid divide-y"
                   >

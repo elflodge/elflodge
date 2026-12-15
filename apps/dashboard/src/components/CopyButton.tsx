@@ -13,7 +13,7 @@ export function CopyButton(props: {
   text: string;
   label: string;
   accessibleLabel?: string;
-  /** A table button has no adjacent copyable text unless a clipboard write fails. */
+  /** Show the text for manual copying where it would otherwise be hidden, as with invitation links. */
   showTextOnFailure?: boolean;
   /** The ID of what the button's purpose depends on, such as a note that the text is shown once. */
   describedBy?: string;

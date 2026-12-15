@@ -700,7 +700,7 @@ function OrganizationPage(props: { organizationId: string }) {
                 <For each={liveInvitations()} keyed={(i) => i.id}>
                   {(invite) => (
                     <Item role="listitem" variant="outline" size="xs">
-                      <ItemContent class="min-w-0 wrap-anywhere">
+                      <ItemContent class="min-w-0 basis-64 wrap-anywhere">
                         <ItemTitle class="line-clamp-none max-w-full">
                           <span class="font-mono">{invite().email}</span>
                         </ItemTitle>

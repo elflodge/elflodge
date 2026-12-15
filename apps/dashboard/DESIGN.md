@@ -147,7 +147,7 @@ An address, a host name or a file name shown as data always goes in the mono; a 
 - **A size in bytes** is written with `formatBytes` (`src/format-bytes.ts`, apart so that only the pages that write sizes load Effect's `ByteSize`) in the binary units the contract states its limits in, the unit chosen by the size, to one decimal place without a trailing zero: "614 B", "1.3 KiB", "146 KiB", "16 MiB", as the contract's refusals write its limits.
 - **A figure past its limit**, among the facts a form shows before Submit, shows an error icon and the figure in the destructive colour, with the limit and how far past it in words, "16 MiB of at most 16 MiB, 100 B over", "each at most 100 MiB, 1 file over". The mark is not read, and a rounded figure can hide a small excess, so the words say it.
 
-`.num` sets a figure in the mono and aligns it right. In a column head it stays in the sans, and a `span.unit` in the head goes on its own line under the name.
+Use tabular figures and align numeric columns and their headings with `text-end`. Show a column’s unit on its own line beneath the heading.
 
 A Runner's model has its thinking level beside it in `span.unit`, such as "thinking low".
 

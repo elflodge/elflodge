@@ -86,6 +86,7 @@ export function LabelFields(props: {
           <span class="font-medium">Key</span>
           <span class="font-medium">Value</span>
           <ul
+            role="list"
             aria-label="Labels"
             class="col-span-full grid grid-cols-subgrid gap-y-2 pt-1"
             ref={(element) => {
