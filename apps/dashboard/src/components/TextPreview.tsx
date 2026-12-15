@@ -45,12 +45,7 @@ export function TextPreview(props: {
 
   return (
     <CodeBlock size="sm" class="preview mt-2">
-      <CodeBlockContent
-        id={props.id}
-        wrap={props.wraps}
-        class="data-wrap:wrap-anywhere"
-        aria-label={props.label}
-      >
+      <CodeBlockContent id={props.id} wrap={props.wraps} aria-label={props.label}>
         <CodeBlockLine
           ref={(element) => {
             text = element;

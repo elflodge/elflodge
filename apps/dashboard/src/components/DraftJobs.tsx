@@ -189,6 +189,8 @@ export function DraftJobs(props: {
           addFiles(details.added);
         }}
       >
+        {/* A pending submission disables intake. Dimming the entire editor would
+            also dim the rows and the focused button’s ring. */}
         <FileUploadDropzone class="group/drop items-stretch p-2 text-start text-wrap data-disabled:opacity-100 sm:p-4">
           <FieldGroup label="Jobs" hint={props.hint} error={props.error}>
             <div class="controls">

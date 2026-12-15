@@ -1,12 +1,13 @@
-// Inline SVG icons from Lucide (https://lucide.dev), ISC License, Copyright (c) Lucide Icons and Contributors.
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { cva, type VariantProps } from "class-variance-authority";
 import { children, For, omit } from "solid-js";
 
 import { cn } from "~/lib/utils";
 
+// The ring is a shadow, which disappears in forced colours. Put the fallback
+// outline on the frame since its overflow would clip one on the pre.
 const codeBlockVariants = cva(
-  "rounded-lg text-sm has-[>[data-slot=code-block-content]:focus-visible]:ring-3 has-[>[data-slot=code-block-content]:focus-visible]:ring-ring/50 data-[size=sm]:text-xs group/code-block relative flex w-full min-w-0 flex-col overflow-hidden",
+  "rounded-lg text-sm has-[>[data-slot=code-block-content]:focus-visible]:outline-hidden has-[>[data-slot=code-block-content]:focus-visible]:ring-3 has-[>[data-slot=code-block-content]:focus-visible]:ring-ring/50 data-[size=sm]:text-xs group/code-block relative flex w-full min-w-0 flex-col overflow-hidden",
   {
     variants: {
       variant: {
@@ -97,7 +98,9 @@ export function CodeBlockContent(
         ...props.style,
       }}
       class={cn(
-        "px-3 py-3 leading-relaxed group-has-data-[slot=code-block-footer]/code-block:pb-2 group-has-data-[slot=code-block-header]/code-block:pt-2 group-data-[size=sm]/code-block:px-2.5 group-data-[size=sm]/code-block:py-2.5 group-data-[size=sm]/code-block:group-has-data-[slot=code-block-header]/code-block:pt-1.5 min-h-0 min-w-0 scrollbar-thin overflow-auto scroll-fade-x text-start font-mono outline-none data-wrap:scroll-fade-y data-wrap:wrap-break-word data-wrap:whitespace-pre-wrap",
+        // Unbroken keys must fit the grid even at its minimum width.
+        // Without a scroll timeline the preset masks the ends even when all the text fits.
+        "px-3 py-3 leading-relaxed group-has-data-[slot=code-block-footer]/code-block:pb-2 group-has-data-[slot=code-block-header]/code-block:pt-2 group-data-[size=sm]/code-block:px-2.5 group-data-[size=sm]/code-block:py-2.5 group-data-[size=sm]/code-block:group-has-data-[slot=code-block-header]/code-block:pt-1.5 min-h-0 min-w-0 scrollbar-thin overflow-auto supports-[animation-timeline:scroll()]:scroll-fade-x text-start font-mono outline-none data-wrap:wrap-anywhere data-wrap:whitespace-pre-wrap",
         props.class,
       )}
     >

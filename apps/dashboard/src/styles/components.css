@@ -23,7 +23,7 @@
   @apply flex items-center gap-1;
 }
 .field-error {
-  @apply text-xs whitespace-pre-line text-destructive;
+  @apply text-sm font-normal whitespace-pre-line text-destructive;
 }
 .stands-alone {
   @apply inline-flex min-h-6 min-w-6 items-center touch:min-h-11 touch:min-w-11;

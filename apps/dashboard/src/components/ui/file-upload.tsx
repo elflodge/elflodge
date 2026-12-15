@@ -1,4 +1,3 @@
-// Inline SVG icons from Lucide (https://lucide.dev), ISC License, Copyright (c) Lucide Icons and Contributors.
 import type { ComponentProps } from "@solidjs/web";
 import * as FileInputPrimitive from "@ui-sdk/solid/file-input";
 import { omit } from "solid-js";

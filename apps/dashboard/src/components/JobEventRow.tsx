@@ -41,11 +41,7 @@ function formatLines(text: string) {
 function Code(props: { text: string; label: string; wraps?: boolean; error?: boolean }) {
   return (
     <CodeBlock size="sm" variant={props.error ? "destructive" : "default"}>
-      <CodeBlockContent
-        aria-label={props.label}
-        wrap={props.wraps || props.error}
-        class="data-wrap:wrap-anywhere"
-      >
+      <CodeBlockContent aria-label={props.label} wrap={props.wraps || props.error}>
         {props.text}
       </CodeBlockContent>
     </CodeBlock>
@@ -359,26 +355,6 @@ export function JobEventRow(props: RowProps) {
   const assistant = () =>
     props.row.record?.kind === "pi.assistant" ? props.row.record.model[0] : undefined;
   const folded = createMemo(() => foldedContent(props.row, props.currentOutput));
-  function label() {
-    return (
-      <strong class={["block", { "text-destructive": props.row.isError }]}>
-        <Show when={props.row.isError}>
-          <CircleX />{" "}
-        </Show>
-        {props.subAgent && "Sub-agent: "}
-        {eventLabel(props.row)}
-      </strong>
-    );
-  }
-  function shown() {
-    return (
-      <ShownContent
-        row={props.row}
-        shortRunId={props.shortRunId}
-        currentOutput={props.currentOutput}
-      />
-    );
-  }
   return (
     <li
       class={[
@@ -408,30 +384,32 @@ export function JobEventRow(props: RowProps) {
           { "border-s border-muted-foreground ps-3": !!props.subAgent },
         ]}
       >
-        <Show
-          when={folded()}
-          keyed
-          fallback={
-            <>
-              {label()}
-              {shown()}
-            </>
-          }
-        >
+        <strong class={{ "text-destructive": props.row.isError }}>
+          <Show when={props.row.isError}>
+            <CircleX />{" "}
+          </Show>
+          {props.subAgent && "Sub-agent: "}
+          {eventLabel(props.row)}
+        </strong>{" "}
+        <ShownContent
+          row={props.row}
+          shortRunId={props.shortRunId}
+          currentOutput={props.currentOutput}
+        />
+        <Show when={folded()} keyed>
           {(payload) => (
-            <Collapsible class="space-y-1" open={props.open} onOpenChange={props.onOpenChange}>
-              <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                {label()}
-                <CollapsibleTrigger
-                  class={buttonVariants({ variant: "ghost", class: "group min-w-0 max-w-full" })}
-                >
-                  <ChevronRight class="group-data-open:rotate-90" />
-                  <span class="truncate">{payload.summary}</span>
-                  <span class="sr-only">(Event {props.row.id})</span>
-                </CollapsibleTrigger>
-              </div>
-              {shown()}
-              <CollapsibleContent class="space-y-1">{payload.content()}</CollapsibleContent>
+            <Collapsible class="contents" open={props.open} onOpenChange={props.onOpenChange}>
+              <CollapsibleTrigger
+                class={buttonVariants({
+                  variant: "ghost",
+                  class: "group min-w-0 max-w-full align-middle",
+                })}
+              >
+                <ChevronRight class="group-data-open:rotate-90" />
+                <span class="truncate">{payload.summary}</span>
+                <span class="sr-only">(Event {props.row.id})</span>
+              </CollapsibleTrigger>
+              <CollapsibleContent class="mt-1 space-y-1">{payload.content()}</CollapsibleContent>
             </Collapsible>
           )}
         </Show>

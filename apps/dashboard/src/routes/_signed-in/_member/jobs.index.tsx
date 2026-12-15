@@ -236,12 +236,12 @@ function JobRow(props: { job: ListedJob; runnerIds: Map<string, string>; readAt:
         <BesideStatus job={props.job} />
       </TableCell>
       <TableCell>
-        <span class="flex items-baseline gap-2">
+        <span class="flex flex-col items-start @sm:flex-row @sm:items-baseline @sm:gap-2">
           <RecordLink
             to="/jobs/$id"
             id={props.job.id}
             name={jobName(props.job)}
-            class="max-w-48 @xl:max-w-80"
+            class="max-w-40 @sm:max-w-48 @xl:max-w-80"
           />
           <span class="sid" title={props.job.id}>
             {shortId()}

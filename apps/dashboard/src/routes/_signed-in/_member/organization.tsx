@@ -717,7 +717,7 @@ function OrganizationPage(props: { organizationId: string }) {
                       </ItemContent>
                       <ItemActions class="max-w-full flex-wrap max-sm:w-full">
                         <CopyButton
-                          showTextOnFailure
+                          manualCopyLabel="Invitation link"
                           label="Copy link"
                           accessibleLabel={`Copy link for ${invite().email}`}
                           text={invitationLink(invite().id).href}
