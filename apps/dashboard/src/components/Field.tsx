@@ -8,6 +8,8 @@ import {
 } from "@ui-sdk/solid/field";
 import { Show, omit } from "solid-js";
 
+import * as UI from "~/components/ui/field";
+
 import { FieldError } from "./FieldError.tsx";
 
 type FieldProps = {
@@ -36,23 +38,35 @@ type FieldLayout =
 export function Field(props: FieldProps & FieldLayout & { children: JSX.Element }) {
   return (
     <SDKField
-      class={
-        props.layout === "inline"
-          ? "grid min-w-0 items-center gap-1 md:inline-grid md:grid-cols-[auto_auto] md:gap-x-2"
-          : "field"
-      }
+      render={(part) => (
+        <UI.Field
+          {...part}
+          role={undefined}
+          orientation={props.layout === "inline" ? "horizontal" : "vertical"}
+          class={
+            props.layout === "inline"
+              ? "grid min-w-0 md:w-auto md:grid-cols-[auto_minmax(0,1fr)]"
+              : "min-w-0"
+          }
+        />
+      )}
       invalid={props.error !== undefined}
     >
-      <FieldLabel class="font-medium">
+      <FieldLabel render={(part) => <UI.FieldLabel {...part} />}>
         {props.label}
         {/* The space sits inside the unit's text: Chromium drops a separate space text node from
             the label's accessible name, which would read "budgetUSD". */}
         <Show when={props.unit}>{(unit) => <span class="unit">{` ${unit()}`}</span>}</Show>
       </FieldLabel>
-      {/* Hints are present from the start or absent throughout. A hint first mounted during a
+      {/* Keep the gap above the hint steady when a refusal follows the control.
+          Hints are present from the start or absent throughout. A hint first mounted during a
           refusal would register after it. Updating a hub limit keeps the hint registered first. */}
       <Show when={!!props.hint}>
-        <FieldDescription class="note">{props.hint}</FieldDescription>
+        <FieldDescription
+          render={(part) => <UI.FieldDescription {...part} class="nth-last-2:mt-0" />}
+        >
+          {props.hint}
+        </FieldDescription>
       </Show>
       {props.children}
       <RefusalDescription error={props.error} inline={props.layout === "inline"} />
@@ -99,12 +113,15 @@ export function FieldGroup(
       disabled={props.disabled === "" || props.disabled}
       style={props.style === false ? undefined : props.style}
       aria-invalid={props.error !== undefined ? "true" : undefined}
-      class={["field", props.class]}
+      render={(part) => <UI.FieldSet {...part} />}
+      class={props.class}
       tabindex="-1"
     >
-      <FieldLegend>{props.label}</FieldLegend>
+      <FieldLegend render={(part) => <UI.FieldLegend {...part} />}>{props.label}</FieldLegend>
       <Show when={!!props.hint}>
-        <FieldDescription class="note">{props.hint}</FieldDescription>
+        <FieldDescription render={(part) => <UI.FieldDescription {...part} />}>
+          {props.hint}
+        </FieldDescription>
       </Show>
       {props.children}
       <RefusalDescription error={props.error} />

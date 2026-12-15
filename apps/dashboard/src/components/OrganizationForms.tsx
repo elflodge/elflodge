@@ -21,7 +21,7 @@ import {
   type Member,
   type MemberRole,
 } from "../organization.ts";
-import { CopyButton } from "./CopyButton.tsx";
+import { CopyableCode } from "./CopyButton.tsx";
 import { Field } from "./Field.tsx";
 import { FormDialog } from "./FormDialog.tsx";
 import { Instant } from "./Instant.tsx";
@@ -167,21 +167,19 @@ export function InviteMember(props: {
         ),
         children: (created, focus) => (
           <>
-            <div class="copyable">
-              <pre class="code wraps select-all" tabindex="0" aria-label="Invitation link">
-                <Show when={isLoopback(created.link.hostname)} fallback={created.link.origin}>
-                  <mark class="placeholder">{created.link.origin}</mark>
-                </Show>
-                {created.link.pathname}
-                {created.link.hash}
-              </pre>
-              <CopyButton
-                text={created.link.href}
-                label="Copy the link"
-                describedBy={instructionsId}
-                buttonRef={focus.buttonRef}
-              />
-            </div>
+            <CopyableCode
+              name="Invitation link"
+              text={created.link.href}
+              label="Copy the link"
+              describedBy={instructionsId}
+              buttonRef={focus.buttonRef}
+            >
+              <Show when={isLoopback(created.link.hostname)} fallback={created.link.origin}>
+                <mark class="placeholder">{created.link.origin}</mark>
+              </Show>
+              {created.link.pathname}
+              {created.link.hash}
+            </CopyableCode>
             <InvitationAddressNote />
             <p id={instructionsId}>
               Send this link to <span class="font-mono">{created.email}</span> yourself. It works

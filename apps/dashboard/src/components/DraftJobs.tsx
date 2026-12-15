@@ -6,7 +6,6 @@ import {
   createConfirm,
   type AlertDialogController,
 } from "@ui-sdk/solid/alert-dialog";
-import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/solid/file-input";
 import { For, Show, createSignal, flush } from "solid-js";
 
 import {
@@ -17,6 +16,7 @@ import {
   AlertDialogFooter,
 } from "~/components/ui/alert-dialog";
 import { Button } from "~/components/ui/button";
+import { FileUpload, FileUploadDropzone, FileUploadTrigger } from "~/components/ui/file-upload";
 import { inputClass } from "~/components/ui/input";
 import { textareaClass } from "~/components/ui/textarea";
 
@@ -181,7 +181,7 @@ export function DraftJobs(props: {
       {/* Each choice, drop or paste is taken from `added` and the change canceled, so the part keeps
           no files and the same file chosen again is added again. Canceling also leaves unsaid the
           part's own "1 file accepted.", which the words about the rows replace. */}
-      <FileInput
+      <FileUpload
         multiple
         disabled={props.pending}
         onValueChange={(_, details) => {
@@ -189,34 +189,18 @@ export function DraftJobs(props: {
           addFiles(details.added);
         }}
       >
-        <FileInputDropzone class="group/drop">
-          {/* Draw around the fieldset so the highlight meets its legend. */}
-          <FieldGroup
-            class="group-data-dragging/drop:bg-muted group-data-dragging/drop:outline-1 group-data-dragging/drop:outline-offset-8 group-data-dragging/drop:outline-dashed group-data-dragging/drop:outline-input"
-            label="Jobs"
-            hint={props.hint}
-            error={props.error}
-          >
+        <FileUploadDropzone class="group/drop items-stretch p-2 text-start text-wrap data-disabled:opacity-100 sm:p-4">
+          <FieldGroup label="Jobs" hint={props.hint} error={props.error}>
             <div class="controls">
-              <FileInputTrigger
+              <FileUploadTrigger
                 ref={(element) => {
                   // Some screen readers announce only into a live region that was there before.
                   prepareAnnouncements(element.ownerDocument);
                   addFilesButton = element;
                 }}
-                // UI SDK's Button, so that, disabled while the form is pending, it keeps the focus it
-                // has, as the group's other buttons do; the part's own trigger would lose it.
-                render={(trigger, state) => (
-                  <Button
-                    variant="outline"
-                    {...trigger}
-                    disabled={state.disabled}
-                    focusableWhenDisabled
-                  />
-                )}
               >
                 Add files
-              </FileInputTrigger>
+              </FileUploadTrigger>
               <Button
                 variant="outline"
                 ref={(element) => {
@@ -403,8 +387,8 @@ export function DraftJobs(props: {
               </div>
             </Show>
           </FieldGroup>
-        </FileInputDropzone>
-      </FileInput>
+        </FileUploadDropzone>
+      </FileUpload>
       <RemoveAllDialog
         controller={confirmRemoveAll.controller}
         opener={() => removeAllButton}

@@ -1,6 +1,6 @@
 import { skipToken, useQuery } from "@tanstack/solid-query";
 import { Link, createFileRoute, notFound, useRouteContext } from "@tanstack/solid-router";
-import { jobRefSchema, problemOf, type Job } from "contract";
+import { jobRefSchema, problemOf } from "contract";
 import {
   Match,
   Show,
@@ -20,6 +20,7 @@ import { Instant } from "../../../components/Instant.tsx";
 import { JobActivity } from "../../../components/JobActivity.tsx";
 import { JobControls } from "../../../components/JobControls.tsx";
 import { JobFacts, JobLimits, JobOutputOrFailure } from "../../../components/JobRecord.tsx";
+import { jobName } from "../../../components/JobReferences.tsx";
 import { RunSentence } from "../../../components/JobRun.tsx";
 import { JobTimeline } from "../../../components/JobTimeline.tsx";
 import { RecordCrumbs } from "../../../components/RecordCrumbs.tsx";
@@ -36,11 +37,6 @@ import { browserOnline, readIsFresh } from "../../../read-freshness.ts";
 // UUIDs in addresses accept either case. The hub returns them in lowercase, including on a control.
 function jobQuery(id: string) {
   return orpc.jobs.get.queryOptions({ input: { id: id.toLowerCase() } });
-}
-
-/** What names a job in its heading and title: its Custom ID unless blank, else its ID. */
-function jobName(job: Pick<Job, "id" | "customId">) {
-  return job.customId?.trim() ? job.customId : job.id;
 }
 
 export const Route = createFileRoute("/_signed-in/_member/jobs_/$id")({
@@ -83,11 +79,11 @@ function MissingJob(props: { id: string; deleted?: boolean; replaced?: boolean }
   return (
     <FallbackPage heading={props.deleted ? "This job was deleted" : "Job not found"}>
       <Show when={!props.deleted}>
-        <p class="prose">
+        <p class="intro">
           No job with the ID <code class="wrap-anywhere">{props.id}</code>.
         </p>
       </Show>
-      <p class="prose">
+      <p class="intro">
         <Link
           to="/jobs"
           class="stands-alone"

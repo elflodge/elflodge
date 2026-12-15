@@ -9,6 +9,7 @@ import {
 import { type Runner, type RunnerCapabilities, problemOf } from "contract";
 import { For, Show, createMemo, createSignal, deep, flush, latest } from "solid-js";
 
+import { PageHeader } from "~/components/PageHeader.tsx";
 import { buttonVariants } from "~/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "~/components/ui/collapsible";
 import { Empty } from "~/components/ui/empty";
@@ -111,18 +112,15 @@ function Runners() {
 
   return (
     <>
-      <div class="head">
-        <h1>Runners</h1>
-        <div class="controls">
-          <AddRunner
-            organizationName={context().member?.organization.name}
-            managesKeys={context().managesKeys}
-            runners={list()}
-            readFailed={runners.isError}
-            shortId={shortId}
-          />
-        </div>
-      </div>
+      <PageHeader title="Runners">
+        <AddRunner
+          organizationName={context().member?.organization.name}
+          managesKeys={context().managesKeys}
+          runners={list()}
+          readFailed={runners.isError}
+          shortId={shortId}
+        />
+      </PageHeader>
       {/* Keep the note before notices and mounted so it stays inert if a Runner arrives. */}
       <div hidden={!runners.isError && list().length === 0}>
         <p class="note">

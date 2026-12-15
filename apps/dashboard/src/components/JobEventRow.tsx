@@ -14,8 +14,8 @@ import { For, Show, createMemo } from "solid-js";
 import * as z from "zod/mini";
 
 import { buttonVariants } from "~/components/ui/button";
+import { CodeBlock, CodeBlockContent } from "~/components/ui/code-block";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "~/components/ui/collapsible";
-import { cn } from "~/lib/utils";
 
 import { TIME_SECONDS, formatCount, formatUsd, plural } from "../format.ts";
 import type { EventToolCall, ReadJobEvent } from "../job-event-record.ts";
@@ -38,11 +38,17 @@ function formatLines(text: string) {
   return `${formatCount(count)} ${plural(count, "line", "lines")}`;
 }
 
-function Code(props: { text: string; label: string; wraps?: boolean }) {
+function Code(props: { text: string; label: string; wraps?: boolean; error?: boolean }) {
   return (
-    <pre class={["code", { wraps: !!props.wraps }]} tabindex="0" aria-label={props.label}>
-      {props.text}
-    </pre>
+    <CodeBlock size="sm" variant={props.error ? "destructive" : "default"}>
+      <CodeBlockContent
+        aria-label={props.label}
+        wrap={props.wraps || props.error}
+        class="data-wrap:wrap-anywhere"
+      >
+        {props.text}
+      </CodeBlockContent>
+    </CodeBlock>
   );
 }
 
@@ -79,7 +85,7 @@ function Call(props: { call: EventToolCall }) {
     );
   }
   return (
-    <div class="call">
+    <div class="space-y-1">
       <p>
         Tool call <b>{props.call.name}</b> <code>{props.call.id}</code>
       </p>
@@ -270,17 +276,23 @@ function ShownContent(props: Pick<RowProps, "row" | "shortRunId" | "currentOutpu
       case JOB_RESUMED:
       case JOB_RECOVERED:
         return (
-          <p class="rec text-muted-foreground">
+          <p class="text-muted-foreground">
             run <code title={record.data.runId}>{props.shortRunId}</code> on a Runner at version{" "}
             {record.data.runnerVersion}
           </p>
         );
       case JOB_FAILED:
         return (
-          <div class="rec text-muted-foreground">
+          <div class="space-y-1 text-muted-foreground">
             <FailureReason reason={record.data.reason} />
             <Show when={FAILURE_WORDS.get(record.data.reason)}>{(words) => <> — {words()}</>}</Show>
-            {record.data.message && <pre class="code wraps">{record.data.message}</pre>}
+            {record.data.message && (
+              <Code
+                error
+                text={record.data.message}
+                label={`Failure message in Event ${props.row.id}`}
+              />
+            )}
           </div>
         );
       case JOB_SUCCEEDED:
@@ -295,9 +307,7 @@ function ShownContent(props: Pick<RowProps, "row" | "shortRunId" | "currentOutpu
         const { error, text } = toolResult(record);
         if (error !== undefined) {
           return (
-            <pre class="code wraps">
-              <b>Error.</b> {error}
-            </pre>
+            <Code error text={`Error. ${error}`} label={`Tool error in Event ${props.row.id}`} />
           );
         }
         return text === undefined && <span>No output</span>;
@@ -312,11 +322,15 @@ function ShownContent(props: Pick<RowProps, "row" | "shortRunId" | "currentOutpu
                   return <p class="max-w-prose whitespace-pre-wrap">{part.text}</p>;
                 if (part.type === "toolCall" && part.argumentsError !== undefined) {
                   return (
-                    <div class="call">
+                    <div class="space-y-1">
                       <p>
                         Tool call <b>{part.name}</b> <code>{part.id}</code> with invalid arguments
                       </p>
-                      <pre class="code wraps">{part.argumentsError}</pre>
+                      <Code
+                        error
+                        text={part.argumentsError}
+                        label={`Invalid arguments of ${part.id}`}
+                      />
                     </div>
                   );
                 }
@@ -324,7 +338,13 @@ function ShownContent(props: Pick<RowProps, "row" | "shortRunId" | "currentOutpu
               }}
             </For>
             <Show when={agentStop(message.stopReason)}>{(stop) => <p>{stop()}</p>}</Show>
-            {message.errorMessage && <pre class="code wraps">{message.errorMessage}</pre>}
+            {message.errorMessage && (
+              <Code
+                error
+                text={message.errorMessage}
+                label={`Model error in Event ${props.row.id}`}
+              />
+            )}
           </>
         );
       }
@@ -339,6 +359,26 @@ export function JobEventRow(props: RowProps) {
   const assistant = () =>
     props.row.record?.kind === "pi.assistant" ? props.row.record.model[0] : undefined;
   const folded = createMemo(() => foldedContent(props.row, props.currentOutput));
+  function label() {
+    return (
+      <strong class={["block", { "text-destructive": props.row.isError }]}>
+        <Show when={props.row.isError}>
+          <CircleX />{" "}
+        </Show>
+        {props.subAgent && "Sub-agent: "}
+        {eventLabel(props.row)}
+      </strong>
+    );
+  }
+  function shown() {
+    return (
+      <ShownContent
+        row={props.row}
+        shortRunId={props.shortRunId}
+        currentOutput={props.currentOutput}
+      />
+    );
+  }
   return (
     <li
       class={[
@@ -364,38 +404,34 @@ export function JobEventRow(props: RowProps) {
       </span>
       <div
         class={[
-          "ev-body flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 max-sm:col-start-2",
+          "min-w-0 space-y-1 max-sm:col-start-2",
           { "border-s border-muted-foreground ps-3": !!props.subAgent },
         ]}
       >
-        <strong class={{ "text-destructive": props.row.isError }}>
-          <Show when={props.row.isError}>
-            <CircleX />{" "}
-          </Show>
-          {props.subAgent && "Sub-agent: "}
-          {eventLabel(props.row)}
-        </strong>
-        <ShownContent
-          row={props.row}
-          shortRunId={props.shortRunId}
-          currentOutput={props.currentOutput}
-        />
-        <Show when={folded()} keyed>
+        <Show
+          when={folded()}
+          keyed
+          fallback={
+            <>
+              {label()}
+              {shown()}
+            </>
+          }
+        >
           {(payload) => (
-            <Collapsible class="contents" open={props.open} onOpenChange={props.onOpenChange}>
-              <CollapsibleTrigger
-                class={cn(
-                  buttonVariants({ variant: "ghost" }),
-                  "group -my-1 min-w-0 flex-[1_1_16rem] justify-start px-1 font-normal touch:my-0",
-                )}
-              >
-                <ChevronRight class="group-data-open:rotate-90" />
-                <span class="truncate">{payload.summary}</span>
-                <span class="sr-only">(Event {props.row.id})</span>
-              </CollapsibleTrigger>
-              <CollapsibleContent class="mt-1 min-w-0 basis-full space-y-2">
-                {payload.content()}
-              </CollapsibleContent>
+            <Collapsible class="space-y-1" open={props.open} onOpenChange={props.onOpenChange}>
+              <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                {label()}
+                <CollapsibleTrigger
+                  class={buttonVariants({ variant: "ghost", class: "group min-w-0 max-w-full" })}
+                >
+                  <ChevronRight class="group-data-open:rotate-90" />
+                  <span class="truncate">{payload.summary}</span>
+                  <span class="sr-only">(Event {props.row.id})</span>
+                </CollapsibleTrigger>
+              </div>
+              {shown()}
+              <CollapsibleContent class="space-y-1">{payload.content()}</CollapsibleContent>
             </Collapsible>
           )}
         </Show>

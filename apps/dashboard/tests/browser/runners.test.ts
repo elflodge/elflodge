@@ -242,6 +242,8 @@ test("Add Runner cannot be left while its key is created, then shows the key in 
   expect(result.element().closest("[inert]") === null).toBe(true);
   const copied = await navigator.clipboard.readText();
   expect(copied === command.element().textContent).toBe(true);
+  await command.click();
+  expect(window.getSelection()?.toString() === copied).toBe(true);
   expect(live.elements().some((message) => message.textContent.includes(answer.key))).toBe(false);
 
   // Closing it forgets the key: opened again, it asks afresh.

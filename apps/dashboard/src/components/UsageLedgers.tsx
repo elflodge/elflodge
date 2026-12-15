@@ -1,8 +1,8 @@
 import type { JSX } from "@solidjs/web";
-import { Link } from "@tanstack/solid-router";
 import type { UsageGroupBy, UsageReport } from "contract";
 import { For, Repeat, Show, createMemo } from "solid-js";
 
+import { RecordLink } from "~/components/RecordLink.tsx";
 import { Skeleton } from "~/components/ui/skeleton";
 import {
   Table,
@@ -48,16 +48,7 @@ function groupRows(report: UsageReport) {
       // A Batch cannot be deleted, so its recorded ID still opens its page.
       return renderRows(
         () => report.groups,
-        ({ batchId }) => (
-          <Link
-            class="font-mono cut stands-alone"
-            title={batchId}
-            to="/batches/$id"
-            params={{ id: batchId }}
-          >
-            {batchId}
-          </Link>
-        ),
+        ({ batchId }) => <RecordLink to="/batches/$id" id={batchId} />,
       );
     case "status":
       return renderRows(

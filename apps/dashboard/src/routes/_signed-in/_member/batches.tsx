@@ -9,6 +9,7 @@ import { batchStatusSchema, LABEL_KEY_PATTERN, MAX_LABEL_NAME_LENGTH } from "con
 import { createSignal } from "solid-js";
 import * as z from "zod/mini";
 
+import { PageHeader } from "~/components/PageHeader.tsx";
 import { buttonVariants } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 
@@ -74,14 +75,11 @@ function Batches() {
   return (
     <>
       <div hidden={failed()}>
-        <div class="head">
-          <h1>Batches</h1>
-          <div class="controls">
-            <Link class={buttonVariants({ variant: "default" })} to="/batches/-/new">
-              Submit a Batch
-            </Link>
-          </div>
-        </div>
+        <PageHeader title="Batches">
+          <Link class={buttonVariants({ variant: "default" })} to="/batches/-/new">
+            Submit a Batch
+          </Link>
+        </PageHeader>
         <ListFilters
           to="/batches"
           title="Filter the Batches"

@@ -1,17 +1,15 @@
+import { PageHeader } from "~/components/PageHeader.tsx";
 import { buttonVariants } from "~/components/ui/button";
 import { Item, ItemContent, ItemGroup } from "~/components/ui/item";
 import { Skeleton } from "~/components/ui/skeleton";
 export function LoadingRunners() {
   return (
     <>
-      <div class="head">
-        <h1>Runners</h1>
-        <div class="controls">
-          <button class={buttonVariants({ variant: "default" })} type="button" disabled>
-            Add Runner
-          </button>
-        </div>
-      </div>
+      <PageHeader title="Runners">
+        <button class={buttonVariants({ variant: "default" })} type="button" disabled>
+          Add Runner
+        </button>
+      </PageHeader>
       <ItemGroup aria-busy="true">
         {Array.from({ length: 3 }, () => (
           <Item role="listitem" variant="outline" aria-hidden="true">

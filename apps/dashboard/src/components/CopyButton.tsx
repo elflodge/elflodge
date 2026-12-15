@@ -1,15 +1,22 @@
+import type { JSX } from "@solidjs/web";
 import { announce, prepareAnnouncements } from "@ui-sdk/core";
 import { asError } from "contract";
 import { createSignal } from "solid-js";
 
 import { buttonVariants } from "~/components/ui/button";
+import {
+  CodeBlock,
+  CodeBlockContent,
+  CodeBlockLine,
+  CodeBlockFooter,
+} from "~/components/ui/code-block";
 
 /**
  * A button that copies `text`, such as a command or a key shown beside it, then says it did. Where
  * the browser does not allow it, as on a page served over plain HTTP from another machine, it says
  * to select the text and copy it, which the text beside it allows.
  */
-export function CopyButton(props: {
+type CopyButtonProps = {
   text: string;
   label: string;
   accessibleLabel?: string;
@@ -18,7 +25,9 @@ export function CopyButton(props: {
   /** The ID of what the button's purpose depends on, such as a note that the text is shown once. */
   describedBy?: string;
   buttonRef?: (button: HTMLButtonElement) => void;
-}) {
+};
+
+export function CopyButton(props: CopyButtonProps) {
   const [result, setResult] = createSignal<{ text: string; message: string; manual?: boolean }>();
 
   async function copy() {
@@ -43,7 +52,7 @@ export function CopyButton(props: {
   }
 
   return (
-    <p class="flex flex-wrap items-center gap-x-3 gap-y-1">
+    <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
       <button
         class={buttonVariants({ variant: "outline" })}
         type="button"
@@ -61,9 +70,43 @@ export function CopyButton(props: {
       {result()?.text === props.text && (
         <>
           <span class="text-xs text-muted-foreground">{result()?.message}</span>
-          {result()?.manual && <code class="select-all wrap-anywhere">{props.text}</code>}
+          {result()?.manual && (
+            <CodeBlock size="sm">
+              <CodeBlockContent
+                wrap
+                class="select-all data-wrap:wrap-anywhere"
+                aria-label="Invitation link"
+              >
+                {props.text}
+              </CodeBlockContent>
+            </CodeBlock>
+          )}
         </>
       )}
-    </p>
+    </div>
+  );
+}
+
+/** Keep marks inline in one grid item so selecting the block copies the exact command or link. */
+export function CopyableCode(
+  props: Pick<CopyButtonProps, "text" | "label" | "describedBy" | "buttonRef"> & {
+    name: string;
+    children: JSX.Element;
+  },
+) {
+  return (
+    <CodeBlock size="sm">
+      <CodeBlockContent wrap class="select-all data-wrap:wrap-anywhere" aria-label={props.name}>
+        <CodeBlockLine>{props.children}</CodeBlockLine>
+      </CodeBlockContent>
+      <CodeBlockFooter>
+        <CopyButton
+          text={props.text}
+          label={props.label}
+          describedBy={props.describedBy}
+          buttonRef={props.buttonRef}
+        />
+      </CodeBlockFooter>
+    </CodeBlock>
   );
 }

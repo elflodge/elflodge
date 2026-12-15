@@ -20,6 +20,7 @@ import {
   onSettled,
 } from "solid-js";
 
+import { PageHeader } from "~/components/PageHeader.tsx";
 import { buttonVariants, Button } from "~/components/ui/button";
 import { Input, inputClass } from "~/components/ui/input";
 import { Progress } from "~/components/ui/progress";
@@ -483,9 +484,7 @@ function SubmitBatch() {
   return (
     <>
       <RecordCrumbs to="/batches" />
-      <div class="head">
-        <h1>Submit a Batch</h1>
-      </div>
+      <PageHeader title="Submit a Batch" />
       <form
         class="fields is-wide"
         ref={(form) => {

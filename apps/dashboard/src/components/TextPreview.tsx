@@ -2,7 +2,13 @@ import { size } from "effect/Iterable";
 import { linesIterator } from "effect/String";
 import { Show, createMemo, createSignal, flush, onSettled } from "solid-js";
 
-import { buttonVariants } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
+import {
+  CodeBlock,
+  CodeBlockContent,
+  CodeBlockLine,
+  CodeBlockFooter,
+} from "~/components/ui/code-block";
 
 import { formatCount } from "../format.ts";
 
@@ -38,47 +44,47 @@ export function TextPreview(props: {
   });
 
   return (
-    <div class="preview mt-2">
-      <pre
+    <CodeBlock size="sm" class="preview mt-2">
+      <CodeBlockContent
         id={props.id}
-        class={["code", { wraps: !!props.wraps }]}
-        tabindex="0"
+        wrap={props.wraps}
+        class="data-wrap:wrap-anywhere"
         aria-label={props.label}
       >
-        <code>
-          <span
-            ref={(element) => {
-              text = element;
-            }}
-          >
-            {props.text}
-          </span>
-        </code>
-      </pre>
+        <CodeBlockLine
+          ref={(element) => {
+            text = element;
+          }}
+        >
+          {props.text}
+        </CodeBlockLine>
+      </CodeBlockContent>
       <Show when={limitExceeded()} keyed>
         {(limit) => (
-          <button
-            class={buttonVariants({ variant: "outline", class: "mt-1" })}
-            type="button"
-            aria-controls={props.id}
-            aria-expanded={expanded() ? "true" : "false"}
-            onClick={(event) => {
-              const shortening = expanded();
-              setExpanded(!shortening);
-              if (shortening) {
-                flush();
-                event.currentTarget.scrollIntoView({ block: "nearest" });
-              }
-            }}
-          >
-            {expanded()
-              ? "Show the first lines only"
-              : lines() > limit
-                ? `Show all ${formatCount(lines())} lines`
-                : (props.wholeTextLabel ?? "Show the whole text")}
-          </button>
+          <CodeBlockFooter class="justify-center">
+            <Button
+              variant="ghost"
+              type="button"
+              aria-controls={props.id}
+              aria-expanded={expanded() ? "true" : "false"}
+              onClick={(event) => {
+                const shortening = expanded();
+                setExpanded(!shortening);
+                if (shortening) {
+                  flush();
+                  event.currentTarget.scrollIntoView({ block: "nearest" });
+                }
+              }}
+            >
+              {expanded()
+                ? "Show the first lines only"
+                : lines() > limit
+                  ? `Show all ${formatCount(lines())} lines`
+                  : (props.wholeTextLabel ?? "Show the whole text")}
+            </Button>
+          </CodeBlockFooter>
         )}
       </Show>
-    </div>
+    </CodeBlock>
   );
 }

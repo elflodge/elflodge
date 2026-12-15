@@ -3,6 +3,7 @@ import { Link, createFileRoute, useRouter } from "@tanstack/solid-router";
 import { BATCH_ID_PATTERN, MAX_BATCH_ID_LENGTH, batchCreationSchema } from "contract";
 import { Show, createSignal } from "solid-js";
 
+import { PageHeader } from "~/components/PageHeader.tsx";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
@@ -126,9 +127,7 @@ function SubmitJob() {
   return (
     <>
       <RecordCrumbs to="/jobs" />
-      <div class="head">
-        <h1>Submit a job</h1>
-      </div>
+      <PageHeader title="Submit a job" />
       <form
         class="fields is-wide"
         ref={(form) => {

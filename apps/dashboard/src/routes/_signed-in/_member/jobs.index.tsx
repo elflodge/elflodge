@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/solid-query";
-import { Link, createFileRoute } from "@tanstack/solid-router";
+import { createFileRoute } from "@tanstack/solid-router";
 import type { ListedJob, Runner } from "contract";
 import { For, Repeat, Show, createMemo } from "solid-js";
 
+import { RecordLink } from "~/components/RecordLink.tsx";
 import { Skeleton } from "~/components/ui/skeleton";
 import {
   Table,
@@ -16,7 +17,7 @@ import {
 import { hubFailureDetail, readFromHub } from "../../../api-client.ts";
 import { FailedReadNotice, ReadErrorPage } from "../../../components/FailedReadNotice.tsx";
 import { Instant } from "../../../components/Instant.tsx";
-import { JobSubmitter, RunnerReference } from "../../../components/JobReferences.tsx";
+import { JobSubmitter, RunnerReference, jobName } from "../../../components/JobReferences.tsx";
 import { BesideStatus, JobStatus } from "../../../components/JobStatus.tsx";
 import { EmptyList, ListEnd } from "../../../components/ListEnd.tsx";
 import { ClearFiltersLink } from "../../../components/ListFilters.tsx";
@@ -236,28 +237,19 @@ function JobRow(props: { job: ListedJob; runnerIds: Map<string, string>; readAt:
       </TableCell>
       <TableCell>
         <span class="flex items-baseline gap-2">
-          <Link
-            class="cut stands-alone max-w-48 font-mono @xl:max-w-80"
-            title={props.job.customId}
+          <RecordLink
             to="/jobs/$id"
-            params={{ id: props.job.id }}
-          >
-            {props.job.customId}
-          </Link>
+            id={props.job.id}
+            name={jobName(props.job)}
+            class="max-w-48 @xl:max-w-80"
+          />
           <span class="sid" title={props.job.id}>
             {shortId()}
           </span>
         </span>
       </TableCell>
       <TableCell>
-        <Link
-          to="/batches/$id"
-          params={{ id: props.job.batchId }}
-          class="cut stands-alone max-w-48 font-mono"
-          title={props.job.batchId}
-        >
-          {props.job.batchId}
-        </Link>
+        <RecordLink to="/batches/$id" id={props.job.batchId} class="max-w-48" />
       </TableCell>
       <TableCell>
         <JobTime job={props.job} readAt={props.readAt} />

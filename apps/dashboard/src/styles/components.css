@@ -2,16 +2,13 @@
 .page.is-alone {
   @apply mx-auto grid max-w-md gap-4 p-5 pt-16 wrap-anywhere;
 }
-.head {
-  @apply mb-5 flex flex-wrap items-center justify-between gap-3;
-}
 .controls {
   @apply flex flex-wrap gap-2;
 }
-.prose {
+.intro {
   @apply max-w-prose text-base;
 }
-:not(.is-alone) > .prose + .prose {
+:not(.is-alone) > .intro + .intro {
   @apply mt-2;
 }
 /* Forms, dialogs and signed-out pages already have a grid gap. */
@@ -43,14 +40,11 @@
 .fields.is-wide {
   @apply max-w-2xl;
 }
-.fields.is-wide .field > :is(input, [data-slot="native-select-wrapper"]) {
+.fields.is-wide [data-slot="field"] > input {
   @apply max-w-sm;
 }
 .fields > button {
   justify-self: start;
-}
-.field {
-  @apply grid min-w-0 gap-1.5;
 }
 .check {
   @apply inline-flex min-h-8 cursor-pointer items-center gap-1.5 touch:min-h-11;
@@ -70,26 +64,13 @@ thead .unit {
 .cut {
   @apply inline-block max-w-full truncate align-top;
 }
-.cut.stands-alone {
-  align-content: center;
-}
 
 /* A dialog can hold a whole command or a refusal containing an unbroken identifier. */
 .dialog-b {
   @apply grid gap-3 py-3 wrap-anywhere;
 }
-.copyable {
-  @apply grid min-w-0 gap-1;
-}
-.shown-once,
-.code {
+.shown-once {
   @apply rounded-md bg-muted px-3 py-2;
-}
-.code {
-  @apply block max-w-full overflow-x-auto text-xs leading-normal whitespace-pre;
-}
-.code.wraps {
-  @apply whitespace-pre-wrap wrap-anywhere;
 }
 mark.placeholder {
   @apply bg-transparent text-foreground outline-1 outline-offset-1 outline-dashed outline-muted-foreground;
@@ -156,14 +137,10 @@ meter::-moz-meter-bar {
   min-width: 1px;
 }
 
-/* Measure the full text inside the clipped code, even when a single line wraps. */
+/* Clip inside the padding. The full line stays measurable and selecting text
+   cannot scroll the collapsed preview past its first lines. */
 .preview {
   --job-preview-lines: 8;
-}
-.preview code,
-.preview code > span {
-  display: block;
-  font: inherit;
 }
 .preview:not(:has([aria-expanded="true"])) code {
   max-block-size: calc(var(--job-preview-lines) * 1lh);
@@ -190,12 +167,6 @@ meter::-moz-meter-bar {
   @variant sm {
     grid-template-columns: minmax(3ch, max-content) 8ch minmax(0, 1fr) minmax(0, 10rem);
   }
-}
-.ev-body > :is(p, .rec, .call, .code) {
-  @apply min-w-0 basis-full;
-}
-.ev-body :is(.call, .rec) .code {
-  @apply mt-1 text-foreground;
 }
 .tl:has(.view-records:checked) :is(.ev:not(.is-runner, .is-error), .jump-content) {
   display: none;

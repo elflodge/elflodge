@@ -71,11 +71,11 @@ export const Route = createFileRoute("/_signed-in/_member/batches_/$id")({
 function MissingBatch(props: { id: string }) {
   return (
     <FallbackPage heading="Batch not found">
-      <p class="prose">
+      <p class="intro">
         No Batch with the ID <code class="wrap-anywhere">{props.id}</code>. IDs are compared
         exactly, capitals included.
       </p>
-      <p class="prose">
+      <p class="intro">
         <Link to="/batches" class="stands-alone">
           Batches
         </Link>

@@ -2,18 +2,21 @@ import type { JSX } from "@solidjs/web";
 import type { Labels } from "contract";
 import { For, Show, createMemo } from "solid-js";
 
+import { PageHeader } from "~/components/PageHeader.tsx";
 import { Skeleton } from "~/components/ui/skeleton";
 
 type RecordKind = "Job" | "Batch";
 
 export function RecordHeading(props: { kind: RecordKind; children: JSX.Element }) {
   return (
-    <div class="head">
-      <h1 class="font-mono font-medium wrap-anywhere">
-        <span class="mb-1 block font-sans text-sm text-muted-foreground">{props.kind}</span>
-        {props.children}
-      </h1>
-    </div>
+    <PageHeader
+      title={
+        <span class="block font-mono font-medium wrap-anywhere">
+          <span class="mb-1 block font-sans text-sm text-muted-foreground">{props.kind}</span>
+          {props.children}
+        </span>
+      }
+    />
   );
 }
 

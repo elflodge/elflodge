@@ -88,7 +88,7 @@ function Setup() {
             <Show when={error()} keyed>
               {(message) => <Notice role="alert">{message}</Notice>}
             </Show>
-            <p class="prose">
+            <p class="intro">
               This hub is set up.{" "}
               <Link
                 to="/sign-in"
@@ -104,7 +104,7 @@ function Setup() {
         <Show
           when={token()}
           fallback={
-            <p class="prose">
+            <p class="intro">
               Open the setup link the hub printed when it started; it works for an hour. For a hub
               in Docker, <code>docker compose logs hub</code> shows it and{" "}
               <code>docker compose restart hub</code> prints a new one; for a hub on Workers,{" "}
@@ -112,7 +112,7 @@ function Setup() {
             </p>
           }
         >
-          <p class="prose">
+          <p class="intro">
             Create the hub's owner, who manages its members, API keys and Runners.
           </p>
           <form

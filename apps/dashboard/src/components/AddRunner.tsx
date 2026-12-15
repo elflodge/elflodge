@@ -20,7 +20,7 @@ import { version } from "../../package.json";
 import { api, hubWriteFailureMessage, secretAnswerFailure } from "../api-client.ts";
 import { isLoopback } from "../hub-address.ts";
 import { orpc } from "../query.ts";
-import { CopyButton } from "./CopyButton.tsx";
+import { CopyableCode } from "./CopyButton.tsx";
 import { Notice } from "./Notice.tsx";
 
 /**
@@ -219,27 +219,21 @@ function Instructions(
             When you run the command, your shell may save the registration key in its history.
           </span>
         </p>
-        <div class="copyable">
-          <pre
-            class="code wraps select-all"
-            tabindex="0"
-            aria-label="The command to run on the machine"
-          >
-            {command().map((piece) =>
-              piece.mark ? <mark class={piece.mark}>{piece.text}</mark> : piece.text,
-            )}
-          </pre>
-          <CopyButton
-            text={command()
-              .map((piece) => piece.text)
-              .join("")}
-            label="Copy the command"
-            describedBy={key() ? `${noteId} ${historyNoteId}` : historyNoteId}
-            buttonRef={(button) => {
-              copyCommand = button;
-            }}
-          />
-        </div>
+        <CopyableCode
+          name="The command to run on the machine"
+          text={command()
+            .map((piece) => piece.text)
+            .join("")}
+          label="Copy the command"
+          describedBy={key() ? `${noteId} ${historyNoteId}` : historyNoteId}
+          buttonRef={(button) => {
+            copyCommand = button;
+          }}
+        >
+          {command().map((piece) =>
+            piece.mark ? <mark class={piece.mark}>{piece.text}</mark> : piece.text,
+          )}
+        </CopyableCode>
         <p>
           <Show
             when={loopback}

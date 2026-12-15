@@ -22,6 +22,7 @@ import {
   onFlush,
 } from "solid-js";
 
+import { PageHeader } from "~/components/PageHeader.tsx";
 import { buttonVariants } from "~/components/ui/button";
 import { Empty } from "~/components/ui/empty";
 import { Input } from "~/components/ui/input";
@@ -30,7 +31,7 @@ import { NativeSelect } from "~/components/ui/native-select";
 
 import { api, hubFailureDetail, readFromHub, secretAnswerFailure } from "../../../api-client.ts";
 import { ConfirmDialog } from "../../../components/ConfirmDialog.tsx";
-import { CopyButton } from "../../../components/CopyButton.tsx";
+import { CopyableCode } from "../../../components/CopyButton.tsx";
 import { FailedReadNotice, ReadErrorPage } from "../../../components/FailedReadNotice.tsx";
 import { Field, FieldGroup } from "../../../components/Field.tsx";
 import { FormDialog } from "../../../components/FormDialog.tsx";
@@ -92,7 +93,7 @@ const EXPIRIES = [
 
 function OpenApiParagraph() {
   return (
-    <p class="prose">
+    <p class="intro">
       The <a href="/spec.json">OpenAPI document</a> describes the hub's API as JSON, for an API
       client or a code generator to read.
     </p>
@@ -105,20 +106,17 @@ function ApiKeys() {
 
   return (
     <>
-      <div class="head">
-        <h1>API keys</h1>
+      <PageHeader title="API keys">
         <Show when={context().managesKeys}>
-          <div class="controls">
-            <DialogTrigger controller={createKey} class={buttonVariants({ variant: "default" })}>
-              Create key
-            </DialogTrigger>
-          </div>
+          <DialogTrigger controller={createKey} class={buttonVariants({ variant: "default" })}>
+            Create key
+          </DialogTrigger>
         </Show>
-      </div>
+      </PageHeader>
       <Show
         when={context().managesKeys}
         fallback={
-          <p class="prose">
+          <p class="intro">
             Programs, scripts and Runners call the hub with API keys. Only owners and admins see and
             manage the Organization's keys; ask one for a key you need.
           </p>
@@ -328,17 +326,15 @@ function CreateKey(props: { controller: DialogController }) {
         ),
         children: (created, focus) => (
           <>
-            <div class="copyable">
-              <pre class="code wraps select-all" tabindex="0" aria-label="The new API key">
-                <mark class="key">{created.key}</mark>
-              </pre>
-              <CopyButton
-                text={created.key}
-                label="Copy the key"
-                describedBy={shownOnceId}
-                buttonRef={focus.buttonRef}
-              />
-            </div>
+            <CopyableCode
+              name="The new API key"
+              text={created.key}
+              label="Copy the key"
+              describedBy={shownOnceId}
+              buttonRef={focus.buttonRef}
+            >
+              <mark class="key">{created.key}</mark>
+            </CopyableCode>
             <p class="shown-once" role="note" id={shownOnceId}>
               <b>Shown this once:</b> copy it now. The hub keeps only its hash, and this page will
               not show it again.

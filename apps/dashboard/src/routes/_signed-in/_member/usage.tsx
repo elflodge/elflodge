@@ -20,6 +20,7 @@ import {
 import { For, Show, createMemo, createSignal, createEffect, deep, latest } from "solid-js";
 import * as z from "zod/mini";
 
+import { PageHeader } from "~/components/PageHeader.tsx";
 import { Button } from "~/components/ui/button";
 import { Input, inputClass } from "~/components/ui/input";
 import { NativeSelect } from "~/components/ui/native-select";
@@ -106,14 +107,12 @@ function Usage() {
       when={canReadUsage(session().membership)}
       fallback={
         <>
-          <div class="head">
-            <h1>Usage</h1>
-          </div>
-          <p class="prose">
+          <PageHeader title="Usage" />
+          <p class="intro">
             Usage shows what the Organization's jobs cost. Only owners and admins can read it. Each
             Batch's page shows what that Batch has used.
           </p>
-          <p class="prose">
+          <p class="intro">
             <Link class="stands-alone" to="/batches">
               Batches
             </Link>
@@ -151,17 +150,13 @@ function GrantedUsage() {
       when={problem()?.status !== 403}
       fallback={
         <>
-          <div class="head">
-            <h1>Usage</h1>
-          </div>
+          <PageHeader title="Usage" />
           <Notice role="alert">{hubFailureMessage(report.error)}</Notice>
         </>
       }
     >
       <div hidden={failed()}>
-        <div class="head">
-          <h1>Usage</h1>
-        </div>
+        <PageHeader title="Usage" />
         <ReportForm
           report={shownReport()}
           error={problem()?.status === 400 ? report.error : undefined}

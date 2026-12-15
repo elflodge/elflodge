@@ -15,6 +15,7 @@ import {
   onFlush,
 } from "solid-js";
 
+import { PageHeader } from "~/components/PageHeader.tsx";
 import { buttonVariants } from "~/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from "~/components/ui/item";
 
@@ -536,16 +537,13 @@ function OrganizationPage(props: { organizationId: string }) {
 
   return (
     <>
-      <div class="head">
-        <h1>Organization</h1>
+      <PageHeader title="Organization">
         <Show when={canInviteOrRename()}>
-          <div class="controls">
-            <DialogTrigger controller={inviteDialog} class={buttonVariants({ variant: "default" })}>
-              Invite a member
-            </DialogTrigger>
-          </div>
+          <DialogTrigger controller={inviteDialog} class={buttonVariants({ variant: "default" })}>
+            Invite a member
+          </DialogTrigger>
         </Show>
-      </div>
+      </PageHeader>
       <Show when={!left()}>
         <div class="mb-4 flex flex-wrap items-center gap-3 wrap-anywhere">
           <strong>{org()?.name}</strong>

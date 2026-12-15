@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/solid-query";
-import { Link, createFileRoute } from "@tanstack/solid-router";
+import { createFileRoute } from "@tanstack/solid-router";
 import type { ListedBatch } from "contract";
 import { For, Repeat, Show } from "solid-js";
 
+import { RecordLink } from "~/components/RecordLink.tsx";
 import { Skeleton } from "~/components/ui/skeleton";
 import {
   Table,
@@ -160,14 +161,7 @@ function BatchTable(props: { batches?: ListedBatch[] }) {
               {(batch) => (
                 <TableRow>
                   <TableCell>
-                    <Link
-                      to="/batches/$id"
-                      params={{ id: batch().id }}
-                      title={batch().id}
-                      class="cut stands-alone max-w-48 font-mono @xl:max-w-96"
-                    >
-                      {batch().id}
-                    </Link>
+                    <RecordLink to="/batches/$id" id={batch().id} class="max-w-48 @xl:max-w-96" />
                   </TableCell>
                   <TableCell class="max-w-48">
                     <BatchStatus batch={batch()} />

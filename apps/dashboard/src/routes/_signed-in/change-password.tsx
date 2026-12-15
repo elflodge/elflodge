@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/solid-router";
 import { FieldControl } from "@ui-sdk/solid/field";
 import { Show, createSignal } from "solid-js";
 
+import { PageHeader } from "~/components/PageHeader.tsx";
 import { Button } from "~/components/ui/button";
 import { inputClass } from "~/components/ui/input";
 
@@ -64,9 +65,7 @@ function ChangePassword() {
 
   return (
     <>
-      <div class="head">
-        <h1>Change password</h1>
-      </div>
+      <PageHeader title="Change password" />
       <form class="fields" onSubmit={onSubmit}>
         <Field
           label="Current password"

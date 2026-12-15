@@ -1,7 +1,12 @@
 import { Circle } from "@lucide/solid";
 import { Link } from "@tanstack/solid-router";
-import type { Submitter } from "contract";
+import type { Job, Submitter } from "contract";
 import { Show } from "solid-js";
+
+/** What names a job in its link, heading and title: its Custom ID unless blank, else its ID. */
+export function jobName(job: Pick<Job, "id" | "customId">) {
+  return job.customId?.trim() ? job.customId : job.id;
+}
 
 export function submitterName(submitter: Submitter) {
   return submitter.name || "Unnamed";
