@@ -208,7 +208,7 @@ function foldedContent(row: ReadJobEvent, currentOutput?: boolean): Folded | und
       const { toolCallId } = record.model[0];
       if (text === undefined) return undefined;
       return {
-        summary: `Output · ${formatLines(text)}`,
+        summary: `Result · ${formatLines(text)}`,
         content: () => (
           <Code text={text} label={`Result of ${toolCallId}`} wraps={!text.includes("\n")} />
         ),

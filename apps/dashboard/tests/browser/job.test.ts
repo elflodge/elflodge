@@ -607,7 +607,7 @@ test("a link to an Event opens it: on arrival from an earlier page, on remount, 
   await expect.element(early).toBeInViewport();
 
   // Closed by the member, it opens again from a link to the address already shown.
-  const trigger = page.getByRole("button", { name: "Output · 66 lines (Event 10)" });
+  const trigger = page.getByRole("button", { name: "Result · 66 lines (Event 10)" });
   await trigger.click();
   await expect.element(earlyResult).toHaveLength(0);
   await early.click();
@@ -623,7 +623,7 @@ test("a link to an Event opens it: on arrival from an earlier page, on remount, 
   window.history.back();
   await expect.element(earlyResult).toBeVisible();
   await expect.element(page.getByRole("radio", { name: "Everything" })).toBeChecked();
-  await page.getByRole("button", { name: "Output · 12 lines (Event 2030)" }).click();
+  await page.getByRole("button", { name: "Result · 12 lines (Event 2030)" }).click();
   await expect.element(lateResult).toHaveLength(0);
   window.history.forward();
   await expect.element(lateResult).toBeVisible();
