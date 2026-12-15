@@ -907,7 +907,8 @@ test("a member can read a failure reason added by a newer hub on the job and its
   const words = `${quoted} (unknown to this dashboard version)`;
   const beside = page.getByRole("status").filter({ hasText: words });
   await expect.element(beside.getByCSS("code")).toHaveTextContent(quoted);
-  await expect.element(beside).toBeVisible();
+  await expect.element(beside.getByCSS("code")).toBeVisible();
+  await expect.element(beside.getByText("(unknown to this dashboard version)")).toBeVisible();
   const full = eventList(page)
     .getByRole("listitem")
     .filter({ has: page.getByRole("link", { name: "Event 11", exact: true }) });

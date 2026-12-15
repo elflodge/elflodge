@@ -31,7 +31,7 @@ test("an owner sees a range's job ends, tokens and cost by Batch and by day, inc
   await expect.element(daily.getByCSS("tbody time")).toHaveLength(7);
   for (const ledger of [group, daily]) {
     await expect
-      .poll(() => texts(ledger.getByCSS("tfoot td:not(:last-child)")))
+      .poll(() => texts(ledger.getByCSS("tfoot").getByRole("cell")).filter(Boolean))
       .toEqual(["2", "12,345", "0.1250"]);
   }
   await expect
@@ -41,8 +41,8 @@ test("an owner sees a range's job ends, tokens and cost by Batch and by day, inc
           .getByRole("row")
           .filter({ has: page.getByCSS("time") })
           .first()
-          .getByCSS("td:not(:last-child)"),
-      ),
+          .getByRole("cell"),
+      ).filter(Boolean),
     )
     .toEqual(["0", "0", "0.0000"]);
 

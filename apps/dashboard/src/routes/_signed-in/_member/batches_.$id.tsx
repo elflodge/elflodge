@@ -121,7 +121,7 @@ function BatchPage() {
           </div>
           <BatchJobs batch={batch()} current={current()} />
           <Show when={batch().usage.totalTokens > 0 || Object.keys(batch().toolCalls).length > 0}>
-            <section aria-labelledby="batch-usage">
+            <section class="record-section" aria-labelledby="batch-usage">
               <h2 id="batch-usage">Usage</h2>
               <dl>
                 <dt>Cost{batch().status !== "cancelled" && " so far"}</dt>
@@ -147,7 +147,7 @@ function BatchJobs(props: { batch: Batch; current: boolean }) {
   // Unknown jobs keep their last recorded status. The Batch gives one unknown count across statuses.
   const runningLastRecorded = () => !props.current || props.batch.statusUnknownJobs > 0;
   return (
-    <section aria-labelledby="batch-jobs">
+    <section class="record-section" aria-labelledby="batch-jobs">
       <h2 id="batch-jobs">Its jobs</h2>
       <Show when={total()} fallback={<p>It has no jobs.</p>}>
         <Table class="text-xs sm:text-sm">
@@ -167,9 +167,9 @@ function BatchJobs(props: { batch: Batch; current: boolean }) {
             </TableRow>
           </TableHeader>
           {/* Keep the row height steady when a count reaches zero and its link goes away. */}
-          <TableBody class="[&_tr]:h-10 touch:[&_tr]:h-12 [&_td]:py-0">
+          <TableBody>
             {jobStatusSchema.options.map((status) => (
-              <TableRow>
+              <TableRow class="h-10 touch:h-12">
                 <TableHead scope="row">
                   <Show when={props.batch.jobCounts[status]} fallback={STATUS_WORDS[status]}>
                     <JobStatus
@@ -178,8 +178,10 @@ function BatchJobs(props: { batch: Batch; current: boolean }) {
                     />
                   </Show>
                 </TableHead>
-                <TableCell class="text-end">{formatCount(props.batch.jobCounts[status])}</TableCell>
-                <TableCell>
+                <TableCell class="py-0 text-end">
+                  {formatCount(props.batch.jobCounts[status])}
+                </TableCell>
+                <TableCell class="py-0">
                   <meter
                     max={total()}
                     value={props.batch.jobCounts[status]}
@@ -187,7 +189,7 @@ function BatchJobs(props: { batch: Batch; current: boolean }) {
                     aria-valuetext={`${formatCount(props.batch.jobCounts[status])} of ${formatCount(total())} jobs`}
                   />
                 </TableCell>
-                <TableCell class="text-end">
+                <TableCell class="py-0 text-end">
                   <Show when={props.batch.jobCounts[status]}>
                     <Link
                       class="stands-alone"

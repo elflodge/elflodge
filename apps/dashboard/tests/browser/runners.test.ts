@@ -222,9 +222,9 @@ test("Add Runner cannot be left while its key is created, then shows the key in 
     .toHaveAccessibleDescription(
       /^Shown this once: the registration key.*your shell may save the registration key in its history\./,
     );
-  await expect
-    .element(command.getByCSS("mark").filter({ hasText: answer.key }))
-    .toHaveTextContent(answer.key);
+  const markedKey = command.getByCSS("mark").filter({ hasText: answer.key });
+  await expect.element(markedKey).toBeVisible();
+  await expect.element(markedKey).toHaveTextContent(answer.key);
   expect(hub.apiKeys.create.calls).toHaveLength(1);
 
   // Copying says so through UI SDK's live region, outside the dialog and never inert, which writes

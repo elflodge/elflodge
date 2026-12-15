@@ -10,8 +10,6 @@ import { REFRESH_INTERVAL_MS, orpc } from "../query.ts";
 import { browserOnline, readIsFresh } from "../read-freshness.ts";
 import { Instant } from "./Instant.tsx";
 
-const countLink = "inline-flex min-h-6 items-center gap-1 touch:min-h-11";
-
 /** What the hub says now about the Organization's Runners and unfinished jobs. */
 export function HubStrip() {
   const online = browserOnline();
@@ -38,7 +36,7 @@ export function HubStrip() {
               const noneConnected = () => list().length > 0 && connected() === 0;
               return (
                 <li class={{ "text-unknown": noneConnected() }}>
-                  <Link class={countLink} to="/runners">
+                  <Link class="stands-alone gap-1" to="/runners">
                     <Circle class={connected() > 0 ? "fill-current text-success" : undefined} />
                     {list().length === 0
                       ? "No Runners"
@@ -60,7 +58,7 @@ export function HubStrip() {
                   {/* A count of running jobs may say agents (CONTEXT.md). */}
                   <li class={{ "text-unknown": allRunningUnknown() }}>
                     <Link
-                      class={countLink}
+                      class="stands-alone gap-1"
                       activeOptions={{ exact: true }}
                       to="/jobs"
                       search={{ status: "running" }}
@@ -77,7 +75,7 @@ export function HubStrip() {
                   </li>
                   <li>
                     <Link
-                      class={countLink}
+                      class="stands-alone gap-1"
                       activeOptions={{ exact: true }}
                       to="/jobs"
                       search={{ status: "queued" }}
@@ -89,7 +87,7 @@ export function HubStrip() {
                   <Show when={read().jobCounts.paused > 0}>
                     <li>
                       <Link
-                        class={countLink}
+                        class="stands-alone gap-1"
                         activeOptions={{ exact: true }}
                         to="/jobs"
                         search={{ status: "paused" }}
@@ -102,7 +100,7 @@ export function HubStrip() {
                   <Show when={unknownTotal() > 0}>
                     <li class="text-unknown">
                       <Link
-                        class={countLink}
+                        class="stands-alone gap-1"
                         activeOptions={{ exact: true }}
                         to="/jobs"
                         search={{ statusUnknown: "true" }}

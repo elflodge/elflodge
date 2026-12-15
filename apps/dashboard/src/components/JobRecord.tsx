@@ -91,7 +91,7 @@ export function JobFacts(props: { job: Job; readAt: number }) {
                 runner={props.job.runner}
                 shortId={runnerId() ?? props.job.runner?.id}
               />
-              <span class="block text-xs text-muted-foreground">
+              <span class="note">
                 last seen <LastContact at={props.job.runner?.lastSeenAt} readAt={props.readAt} />
               </span>
             </Show>
@@ -160,7 +160,7 @@ export function JobLimits(props: { job: Job; resumeOffered: boolean; countFrom?:
     return from && limit ? new Date(from.at.getTime() + limit * 1000) : undefined;
   };
   return (
-    <section aria-labelledby="job-limits">
+    <section class="record-section" aria-labelledby="job-limits">
       <h2 id="job-limits">
         {props.job.deletedAt ? "Usage" : props.job.startedAt ? "Limits and usage" : "Limits"}
       </h2>
@@ -245,7 +245,7 @@ export function JobLimits(props: { job: Job; resumeOffered: boolean; countFrom?:
 export function JobOutputOrFailure(props: { text: string; failure?: boolean }) {
   const title = () => (props.failure ? "Failure message" : "Output");
   return (
-    <section aria-labelledby="output-or-failure">
+    <section class="record-section" aria-labelledby="output-or-failure">
       <div class="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="output-or-failure">{title()}</h2>
         <Show when={!props.failure}>

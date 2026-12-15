@@ -245,9 +245,8 @@ export function DraftJobs(props: {
             <Show when={lacking()}>
               <p class="note">{lackingWords}</p>
             </Show>
-            {/* Shown in place of the note on no jobs while files are held over the group, by the
-                stylesheet: a note taken out under the pointer as the drop ends the drag would leave
-                the drop to no zone. */}
+            {/* Keep the notes mounted during a drag. Removing the one under the pointer as
+                the drag ends can lose the drop. */}
             <p class="note hidden font-medium text-foreground group-data-dragging/drop:block">
               Drop the files to add a job for each.
             </p>

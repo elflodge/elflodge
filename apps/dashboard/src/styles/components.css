@@ -104,7 +104,7 @@ mark.placeholder {
 .record-sections {
   @apply grid min-w-0 grid-cols-1 gap-4;
 }
-.record-sections section,
+.record-section,
 .facts-aside {
   @apply min-w-0 border-t pt-3;
 }
