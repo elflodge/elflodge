@@ -88,7 +88,14 @@ The hub and a Runner from their published images on one machine, as a deployment
 
 Allow a window for the hub to restart and migrate its database. Rerun only the `curl` line in step 1 from the new release's guide to get its Compose file. If you pin the image tags with `ELFLODGE_VERSION` in your shell or Compose `.env`, update it to the target version or unset it to use the file's tags. Do the same with the previous release's file if you go back. Run `docker compose pull hub` now so a failed image download leaves the old hub serving.
 
+Check `RUNNER_MODEL_ID` against [Pi 1.8’s provider catalogs](https://github.com/earendil-works/pi/tree/v1.8.0/packages/ai/src/providers) before changing images. A Runner configured with an unknown ID cannot start. Some IDs disappeared without a changelog entry, including [Anthropic’s](https://github.com/earendil-works/pi/blob/v1.8.0/packages/ai/src/providers/anthropic.models.ts) `claude-sonnet-4-5` and `claude-sonnet-4-5-20250929`.
+
+- [Pi 1.8](https://github.com/earendil-works/pi/blob/v1.8.0/packages/ai/CHANGELOG.md) replaces Qwen Token Plan Individual's `qwen4-max-preview` with `qwen4-max`. Ant Ling retires Ling 2.6 and Ring 2.6.
+- [Pi 1.6](https://github.com/earendil-works/pi/blob/v1.6.0/packages/ai/CHANGELOG.md) removes `deepseek-v3.2` and `deepseek-v4-flash` from the Qwen Token Plan Team providers. [Pi 1.6.1](https://github.com/earendil-works/pi/blob/v1.6.1/packages/ai/CHANGELOG.md) removes Groq's `llama-3.1-8b-instant`, `llama-3.3-70b-versatile` and `qwen/qwen3.6-27b`.
+
 For a predictable window, stop new submissions, pause Batches to block their queued jobs from placement, and let jobs already on Runners finish reporting. If the release changes the Runner protocol incompatibly, drain the Runners this way before upgrading the hub.
+
+Plan for rollback before starting the upgrade. Pi 1.8 upgrades a Runner's SQLite journal on open, even when checking an event. Pi 1.6.1 cannot reopen it. Pi 1.6 also writes task versions older Runners cannot finish. If you must recover unfinished jobs on rollback, back up the Runner job data and matching hub state together before upgrading. Restore both together. Otherwise the hub may have acknowledged events beyond the restored journal, or a Runner may be ahead of the restored hub.
 
 Stop the hub, leave Postgres running, and back up the database to a new file. With the hub stopped, it cannot accept writes after the backup.
 
@@ -109,10 +116,6 @@ Runners that speak the new hub's protocol keep working and reconnect by themselv
 If a command fails during the window, retry reads and calls that are safe to repeat once the hub is healthy. Retry a submission with the same IDs. For other writes, first check whether the hub committed the change before the connection closed. For example, repeating a request to create an API key can create a second key.
 
 Once the local Runner's jobs have finished, upgrade it with `docker compose up --wait --no-deps runner`. Upgrade [Runners on other machines](#start-a-runner-on-another-machine) to the same release, then resume any Batches you paused. Upgrade the hub first because a pre-1.0 release may change the Runner protocol and a Runner newer than its hub is unsupported, just as [Kubernetes requires the kubelet to be no newer than its API server](https://kubernetes.io/releases/version-skew-policy/#kubelet).
-
-Before upgrading to Pi 1.6, check any explicitly configured `RUNNER_MODEL_ID` against the provider's current catalog. For example, the Qwen Token Plan Team providers retired `deepseek-v3.2` and `deepseek-v4-flash`. Pi 1.6.1 also removes three Groq model IDs: `llama-3.1-8b-instant`, `llama-3.3-70b-versatile`, and `qwen/qwen3.6-27b`. A Runner configured with a retired ID cannot start. [Pi model changes](https://github.com/earendil-works/pi/blob/v1.6.0/packages/ai/CHANGELOG.md#160---2026-11-20) · [Pi 1.6.1 model changes](https://github.com/earendil-works/pi/blob/v1.6.1/packages/ai/CHANGELOG.md#161---2026-11-25)
-
-Pi 1.6 writes newer task versions to each Runner's SQLite journals. An older image cannot finish these tasks. Drain unfinished jobs before downgrading. If a rollback must recover unfinished work, the backups must cover the Runner job data and the matching Hub state: the Hub may already have acknowledged events beyond the restored journal. Restoring the Hub database alone does not rewind a Runner.
 
 ## Upgrading on a rolling platform
 

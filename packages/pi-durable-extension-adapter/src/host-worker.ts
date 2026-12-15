@@ -218,6 +218,9 @@ const functions: WorkerFunctions = {
           prompts.add(sent);
           void sent.finally(() => prompts.delete(sent));
         },
+        appendUsage() {
+          throw new Error("pi.appendUsage is not supported by pi-durable-extension-adapter");
+        },
         appendEntry: (customType, data) => send({ type: "appendEntry", customType, data }),
         setSessionName: (name) => send({ type: "setSessionName", name }),
         getSessionName: () => undefined,

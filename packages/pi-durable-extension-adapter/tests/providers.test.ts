@@ -19,10 +19,10 @@ import {
   ProviderDoc,
 } from "@earendil-works/pi-durable";
 import { MemoryStorage } from "@earendil-works/pi-durable/storage/memory";
-import { expect, onTestFinished, test } from "vite-plus/test";
+import { aroundAll, expect, onTestFinished, test } from "vite-plus/test";
 
 import { startExtensionHost } from "../src/host.ts";
-import { prepareExtensions } from "../src/prepare.ts";
+import { type PreparedExtensions, prepareExtensions } from "../src/prepare.ts";
 
 // A built-in model API in the app, for providers registered with settings alone.
 const echo = createFauxCore({ provider: "fixture", api: "host-echo" });
@@ -40,6 +40,30 @@ registerApiProvider(
   "providers-test",
 );
 
+async function prepareProvider(dir: string, beside: readonly string[] = []) {
+  const prepared = await prepareExtensions({
+    sources: ["provider.ts", ...beside].map((name) =>
+      path.join(import.meta.dirname, "fixtures", name),
+    ),
+    dir,
+  });
+  expect(prepared.failures).toEqual([]);
+  return prepared;
+}
+
+// Bundling Pi in a child process can take most of a test's timeout on a cold start.
+// Share only the read-only bundle. Each test starts its own host and conversations.
+let providerBundle: PreparedExtensions;
+aroundAll(async (runSuite) => {
+  const dir = await mkdtemp(path.join(tmpdir(), "pi-durable-extension-adapter-"));
+  try {
+    providerBundle = await prepareProvider(dir);
+    await runSuite();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 async function setup({
   maxWorkers = 1,
   compaction,
@@ -52,13 +76,7 @@ async function setup({
 } = {}) {
   const dir = await mkdtemp(path.join(tmpdir(), "pi-durable-extension-adapter-"));
   onTestFinished(() => rm(dir, { recursive: true, force: true }));
-  const prepared = await prepareExtensions({
-    sources: ["provider.ts", ...beside].map((name) =>
-      path.join(import.meta.dirname, "fixtures", name),
-    ),
-    dir,
-  });
-  expect(prepared.failures).toEqual([]);
+  const prepared = beside.length === 0 ? providerBundle : await prepareProvider(dir, beside);
   const host = startExtensionHost({ prepared, maxWorkers });
   onTestFinished(() => host.close());
   const models = await ModelRuntime.create({
