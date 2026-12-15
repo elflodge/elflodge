@@ -520,10 +520,14 @@ test("a member reads what the agent said and what failed at once, and opens the 
   hub,
   open,
 }) => {
-  const step = { thinking: "Start with April.", text: "I will count them.", command: "ls\nwc -l" };
+  const step = anAgentStep(20, {
+    thinking: "Start with April.",
+    text: "I will count them.",
+    calls: [{ type: "toolCall", id: "call-20", name: "bash", arguments: { command: "ls\nwc -l" } }],
+  });
   const page = await openJob(hub, open, {
     job: runningJob("event-disclosures"),
-    events: [...history(1), anAgentStep(20, step), aFailedCommand(21, "ls: no April\nls: no May")],
+    events: [...history(1), step, aFailedCommand(21, "ls: no April\nls: no May")],
   });
   const timeline = page.getByCSS("ol.timeline");
   await expect.element(timeline.getByText("I will count them.")).toBeVisible();
@@ -539,7 +543,7 @@ test("a member reads what the agent said and what failed at once, and opens the 
   const poll = hub.jobs.events.hold();
   await vi.advanceTimersByTimeAsync(5_000);
   await poll.arrived;
-  const trigger = page.getByRole("button", { name: "Thinking; calls bash: ls (Event 20)" });
+  const trigger = page.getByRole("button", { name: "Thinking and bash arguments (Event 20)" });
   await focus(trigger);
   await userEvent.keyboard("{Enter}");
   await expect.element(trigger).toHaveAttribute("aria-expanded", "true");
@@ -555,6 +559,33 @@ test("a member reads what the agent said and what failed at once, and opens the 
   await page.getByRole("button", { name: "Collapse all" }).click();
   await expect.element(page.getByCSS("ol.timeline [aria-expanded=true]")).toHaveLength(0);
   await expect.element(timeline).toMatchTextContent("Error. Command exited with code 2");
+});
+
+test("opening a tool call shows every argument, including extra options and extension fields", async ({
+  hub,
+  open,
+}) => {
+  const command = { command: "ls", timeout: 30 };
+  const query = { team: "April", filters: { paid: false } };
+  const step = anAgentStep(20, {
+    thinking: "",
+    text: "",
+    calls: [
+      { type: "toolCall", id: "list", name: "bash", arguments: command },
+      { type: "toolCall", id: "search", name: "find_invoices", arguments: query },
+    ],
+  });
+  const page = await openJob(hub, open, {
+    job: runningJob("tool-arguments"),
+    events: [...history(1), step],
+  });
+  await page.getByRole("button", { name: "2 tool calls (Event 20)" }).click();
+  expect(JSON.parse(page.getByLabelText("Arguments of list").element().textContent ?? "")).toEqual(
+    command,
+  );
+  expect(
+    JSON.parse(page.getByLabelText("Arguments of search").element().textContent ?? ""),
+  ).toEqual(query);
 });
 
 test("a link to an Event opens it: on arrival from an earlier page, on remount, from the page, and on Back", async ({
@@ -576,7 +607,7 @@ test("a link to an Event opens it: on arrival from an earlier page, on remount, 
   await expect.element(early).toBeInViewport();
 
   // Closed by the member, it opens again from a link to the address already shown.
-  const trigger = page.getByRole("button", { name: "66 lines: Invoice 1 (Event 10)" });
+  const trigger = page.getByRole("button", { name: "Output · 66 lines (Event 10)" });
   await trigger.click();
   await expect.element(earlyResult).toHaveLength(0);
   await early.click();
@@ -592,7 +623,7 @@ test("a link to an Event opens it: on arrival from an earlier page, on remount, 
   window.history.back();
   await expect.element(earlyResult).toBeVisible();
   await expect.element(page.getByRole("radio", { name: "Everything" })).toBeChecked();
-  await page.getByRole("button", { name: "12 lines: Invoice 1 (Event 2030)" }).click();
+  await page.getByRole("button", { name: "Output · 12 lines (Event 2030)" }).click();
   await expect.element(lateResult).toHaveLength(0);
   window.history.forward();
   await expect.element(lateResult).toBeVisible();

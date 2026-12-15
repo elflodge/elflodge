@@ -10,6 +10,7 @@ import {
 } from "contract";
 import { capitalize } from "effect/String";
 import { For, Show, createMemo } from "solid-js";
+import * as z from "zod/mini";
 
 import { buttonVariants } from "~/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "~/components/ui/collapsible";
@@ -36,12 +37,6 @@ function formatLines(text: string) {
   return `${formatCount(count)} ${plural(count, "line", "lines")}`;
 }
 
-/** The first line with words, cut so that one long line does not become a control's whole name. */
-function excerpt(text: string) {
-  const line = text.trim().split("\n", 1)[0] ?? "";
-  return line.length > 120 ? `${line.slice(0, 120)}…` : line;
-}
-
 function Code(props: { text: string; label: string; wraps?: boolean }) {
   return (
     <pre class={["code", { wraps: !!props.wraps }]} tabindex="0" aria-label={props.label}>
@@ -50,39 +45,37 @@ function Code(props: { text: string; label: string; wraps?: boolean }) {
   );
 }
 
-function callSummary({ name, arguments: args }: EventToolCall) {
-  const subject =
-    name === "bash" && typeof args["command"] === "string"
-      ? args["command"]
-      : name === "write" && typeof args["path"] === "string"
-        ? args["path"]
-        : Object.keys(args).length
-          ? JSON.stringify(args)
-          : "";
-  return `calls ${name}${subject && `: ${excerpt(subject)}`}`;
-}
+// Only use a custom view when it accounts for every argument. An extra option
+// such as a bash timeout must still be visible in the JSON.
+const formattedCall = z.discriminatedUnion("name", [
+  z.object({ name: z.literal("bash"), arguments: z.strictObject({ command: z.string() }) }),
+  z.object({
+    name: z.literal("write"),
+    arguments: z.strictObject({ path: z.string(), content: z.string() }),
+  }),
+]);
 
 function Call(props: { call: EventToolCall }) {
   function argumentsBody() {
-    const { name, id, arguments: args } = props.call;
-    if (name === "bash" && Object.keys(args).length === 1 && typeof args["command"] === "string")
-      return <Code text={args["command"]} label={`Command for ${id}`} wraps />;
-    if (
-      name === "write" &&
-      Object.keys(args).length === 2 &&
-      typeof args["path"] === "string" &&
-      typeof args["content"] === "string"
-    ) {
+    const { id } = props.call;
+    const call = z.safeParse(formattedCall, props.call).data;
+    if (!call) {
       return (
-        <>
-          <p>
-            to <code>{args["path"]}</code>, {formatLines(args["content"])}
-          </p>
-          <Code text={args["content"]} label={`What ${id} writes`} />
-        </>
+        <Code text={JSON.stringify(props.call.arguments, null, 2)} label={`Arguments of ${id}`} />
       );
     }
-    return <Code text={JSON.stringify(args, null, 2)} label={`Arguments of ${id}`} />;
+    if (call.name === "bash") {
+      return <Code text={call.arguments.command} label={`Command for ${id}`} wraps />;
+    }
+    const { path, content } = call.arguments;
+    return (
+      <>
+        <p>
+          to <code>{path}</code>, {formatLines(content)}
+        </p>
+        <Code text={content} label={`What ${id} writes`} />
+      </>
+    );
   }
   return (
     <div class="call">
@@ -162,25 +155,16 @@ interface Folded {
   content: () => JSX.Element;
 }
 
-function foldedText(text: string, content: () => JSX.Element): Folded {
-  return { summary: `${formatLines(text)}: ${excerpt(text)}`, content };
-}
-
-/** A message whose trigger would already say all of it has nothing to fold. */
-function isShort(text: string) {
-  return excerpt(text) === text.trim();
-}
-
 function toolResult(record: Extract<ReadJobEvent["record"], { kind: "pi.tool-result" }>) {
-  const message = record.model[0];
-  if (!message.isError) {
-    const text = messageText(message.content);
+  const { isError, content } = record.model[0];
+  if (!isError) {
+    const text = messageText(content);
     return { text: text.trim() ? text : undefined };
   }
   const diagnostics = record.data?.diagnostics ?? [];
   // pi appends its rendered diagnostics as the last content part. Keep the failure visible
   // and the rest, including any path to spilled output, available in the disclosure.
-  const output = messageText(diagnostics.length ? message.content.slice(0, -1) : message.content);
+  const output = messageText(diagnostics.length ? content.slice(0, -1) : content);
   const errors = diagnostics.filter(({ severity }) => severity === "error");
   const error = errors.length ? errors.map(({ message }) => message).join("\n") : output;
   const notes = diagnostics
@@ -205,8 +189,7 @@ function foldedContent(row: ReadJobEvent, currentOutput?: boolean): Folded | und
       if (currentOutput) return undefined;
       const text = JSON.stringify(record.data.output, null, 2);
       return {
-        // The indented text's first line is often only a bracket.
-        summary: `${formatLines(text)}: ${excerpt(JSON.stringify(record.data.output))}`,
+        summary: `Output · ${formatLines(text)}`,
         content: () => <Code text={text} label={`Output in Event ${row.id}`} />,
       };
     }
@@ -214,18 +197,22 @@ function foldedContent(row: ReadJobEvent, currentOutput?: boolean): Folded | und
     case "pi.compaction":
     case "pi.reset": {
       const text = record.model && messageText(record.model[0].content);
-      return text === undefined || isShort(text)
-        ? undefined
-        : foldedText(text, () => <p class="say">{text}</p>);
+      if (!text?.trim()) return undefined;
+      return {
+        summary: `Message · ${formatLines(text)}`,
+        content: () => <p class="say">{text}</p>,
+      };
     }
     case "pi.tool-result": {
       const { text } = toolResult(record);
       const { toolCallId } = record.model[0];
-      return text === undefined
-        ? undefined
-        : foldedText(text, () => (
-            <Code text={text} label={`Result of ${toolCallId}`} wraps={!text.includes("\n")} />
-          ));
+      if (text === undefined) return undefined;
+      return {
+        summary: `Output · ${formatLines(text)}`,
+        content: () => (
+          <Code text={text} label={`Result of ${toolCallId}`} wraps={!text.includes("\n")} />
+        ),
+      };
     }
     case "pi.assistant": {
       const parts = record.model[0].content
@@ -236,11 +223,17 @@ function foldedContent(row: ReadJobEvent, currentOutput?: boolean): Folded | und
             : part.redacted || part.thinking.trim(),
         );
       if (!parts.length) return undefined;
-      const summary = parts
-        .map((part) => (part.type === "toolCall" ? callSummary(part) : "thinking"))
-        .join("; ");
+      const calls = parts.filter((part) => part.type === "toolCall");
+      let summary = "Thinking";
+      if (calls[0]) {
+        const label =
+          calls.length === 1
+            ? `${calls[0].name} arguments`
+            : `${formatCount(calls.length)} tool calls`;
+        summary = calls.length === parts.length ? capitalize(label) : `Thinking and ${label}`;
+      }
       return {
-        summary: capitalize(summary),
+        summary,
         content: () => (
           <For each={parts}>
             {(part) =>
@@ -297,12 +290,6 @@ function ShownContent(props: Pick<RowProps, "row" | "shortRunId" | "currentOutpu
             </span>
           </Show>
         );
-      case "pi.user":
-      case "pi.compaction":
-      case "pi.reset": {
-        const text = record.model && messageText(record.model[0].content);
-        return text !== undefined && isShort(text) && <p class="say">{text}</p>;
-      }
       case "pi.tool-result": {
         const { error, text } = toolResult(record);
         if (error !== undefined) {

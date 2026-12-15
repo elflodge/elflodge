@@ -19,6 +19,7 @@ import { v5 as uuidv5 } from "uuid";
 import type * as z from "zod/mini";
 
 import { OrganizationId, UserId } from "../../hub/src/db/types.ts";
+import type { EventToolCall } from "../src/job-event-record.ts";
 import type { Member, MemberRole } from "../src/organization.ts";
 import type { Session } from "./hub.ts";
 
@@ -315,10 +316,10 @@ export function aFailedCommand(id: number, output: string): JobEvent {
   };
 }
 
-/** pi's entry for a model call that thought `thinking`, said `text` and called `bash` with `command`. */
+/** An assistant message and the tools it called. */
 export function anAgentStep(
   id: number,
-  step: { thinking: string; text: string; command: string },
+  step: { thinking: string; text: string; calls: EventToolCall[] },
 ): JobEvent {
   const model = [
     {
@@ -326,7 +327,7 @@ export function anAgentStep(
       content: [
         { type: "thinking", thinking: step.thinking },
         { type: "text", text: step.text },
-        { type: "toolCall", id: `call-${id}`, name: "bash", arguments: { command: step.command } },
+        ...step.calls,
       ],
       stopReason: "toolUse",
       provider: "test",
