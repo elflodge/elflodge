@@ -41,7 +41,7 @@ export function JobActivity(props: { job: Job }) {
           >
             {(conversation) => (
               <div>
-                <h3 class="text-muted-foreground">Conversation {conversation().conversationId}</h3>
+                <h3>Conversation {conversation().conversationId}</h3>
                 <ul class="mt-2 space-y-2">
                   <Show when={conversation().generation} keyed>
                     {(call) => (

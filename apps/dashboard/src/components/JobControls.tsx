@@ -202,7 +202,7 @@ export function JobControls(props: {
         <JobStatus status={props.job.status} lastRecorded={props.lastRecorded} />
         <BesideStatus job={props.job} detailed />
         <Show when={props.job.statusUnknown}>
-          <p class="note">
+          <p class="control-note">
             {props.job.startedAt
               ? "It may still be running on its Runner’s host."
               : "It may have started on its Runner’s host."}{" "}
@@ -222,7 +222,7 @@ export function JobControls(props: {
           </p>
         </Show>
         <Show when={props.cannotResume} keyed>
-          {(reason) => <p class="note">{reason}</p>}
+          {(reason) => <p class="control-note">{reason}</p>}
         </Show>
         {/* The pressed button or the open dialog announces the wait. */}
         <Show when={pending()}>
@@ -326,7 +326,7 @@ export function JobControls(props: {
       </div>
       <Show when={!props.job.deletedAt}>
         <Show when={resumeNote()}>
-          <p class="note" id="resume-note">
+          <p class="control-note" id="resume-note">
             <Show when={spent()}>Resume asks for a larger model budget.</Show>
             <Show when={journalLost()}>
               {spent() ? " " : ""}Resume carries on only once its journal is restored on its Runner.
@@ -335,12 +335,12 @@ export function JobControls(props: {
           </p>
         </Show>
         <Show when={canCancel() && waiting() !== "cancel"}>
-          <p class="note" id="cancel-note">
+          <p class="control-note" id="cancel-note">
             {cancelConsequence(props.job)}
           </p>
         </Show>
         <Show when={!canCancel()}>
-          <p class="note" id="delete-note">
+          <p class="control-note" id="delete-note">
             Delete removes its input, Input files, Events and Output for good. Its Usage record
             stays.
           </p>

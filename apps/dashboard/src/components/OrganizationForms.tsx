@@ -107,7 +107,7 @@ function RoleChoices(props: {
 export function InvitationAddressNote() {
   return (
     <Show when={isLoopback(window.location.hostname)}>
-      <p class="note">
+      <p class="max-w-prose">
         This page's address reaches the hub only from this machine. Replace it with the address the
         invited person will use.
       </p>
@@ -208,7 +208,7 @@ export function InviteMember(props: {
     >
       {(fields) => (
         <>
-          <p class="note">
+          <p>
             The hub sends no email. You get a link to send them yourself. To change a pending
             invitation, revoke it first and then invite the address again.
           </p>

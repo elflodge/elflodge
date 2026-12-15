@@ -106,7 +106,7 @@ export function BatchControls(props: { batch: Batch }) {
         <BatchStatus batch={props.batch} />
         <BatchConditions batch={props.batch} detailed />
         <Show when={cancellationStarted()}>
-          <p class="note">{finality}</p>
+          <p class="control-note">{finality}</p>
         </Show>
         {/* Seen, not read: the control or the dialog that waits announces it. */}
         <Show when={pending()}>
@@ -192,7 +192,7 @@ export function BatchControls(props: { batch: Batch }) {
         <Show
           when={props.batch.status === "active"}
           fallback={
-            <p class="note" id="resume-note">
+            <p class="control-note" id="resume-note">
               {resumeExplanation()}
               <Show when={props.batch.jobCounts.paused} keyed>
                 {(n) => (
@@ -206,12 +206,12 @@ export function BatchControls(props: { batch: Batch }) {
             </p>
           }
         >
-          <p class="note" id="pause-note">
+          <p class="control-note" id="pause-note">
             Pause blocks its jobs not yet sent to a Runner, and any added later: they stay queued.
             Jobs already sent or running carry on.
           </p>
         </Show>
-        <p class="note" id="cancel-note">
+        <p class="control-note" id="cancel-note">
           <Show when={unfinished()}>This Batch has {unfinishedText(unfinished())}. </Show>Cancel is
           final. {finality}
         </p>

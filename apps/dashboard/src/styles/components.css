@@ -16,7 +16,7 @@
   @apply mb-4;
 }
 .note {
-  @apply block text-xs text-muted-foreground;
+  @apply block text-sm text-muted-foreground;
 }
 .note:has(> .lucide),
 .field-error {
@@ -95,14 +95,11 @@ mark.placeholder {
   overflow-anchor: none;
 }
 
-/* Job and Batch controls name their consequences below the buttons. */
-.job-status .beside,
-.job-controls ~ .note {
-  @apply mt-1;
+.job-status .beside {
+  @apply mt-1 text-sm text-foreground;
 }
-.job-status .note,
-.job-controls ~ .note {
-  @apply max-w-prose wrap-anywhere;
+.control-note {
+  @apply mt-1 max-w-prose wrap-anywhere;
 }
 .job-controls:has(> button) {
   @apply mt-3 items-start;

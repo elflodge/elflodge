@@ -884,7 +884,7 @@ function Sending(props: { progress: SendProgress | undefined }) {
   const words = () => (props.progress ? stepWords[props.progress.step] : "");
   return (
     <div class={words() ? "flex flex-wrap items-center gap-x-3 gap-y-1" : undefined}>
-      <p role="status" class={words() ? "basis-full text-xs" : "sr-only"}>
+      <p role="status" class={words() ? "basis-full" : "sr-only"}>
         {words()}
       </p>
       <Show when={reading()} keyed>

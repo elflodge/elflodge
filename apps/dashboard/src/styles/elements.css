@@ -15,7 +15,7 @@ h2 {
   @apply text-lg font-semibold;
 }
 h3 {
-  @apply font-medium;
+  @apply text-base font-medium;
 }
 time {
   @apply whitespace-nowrap;

@@ -592,7 +592,7 @@ function OrganizationPage(props: { organizationId: string }) {
             </Show>
           )}
         </For>
-        <section class="mt-4 mb-12 space-y-2">
+        <section class="mt-4 space-y-2">
           <h2>Members</h2>
           <p>
             {roster().total} {plural(roster().total, "member", "members")}
@@ -672,13 +672,13 @@ function OrganizationPage(props: { organizationId: string }) {
             </For>
           </ItemGroup>
           <Show when={onlyOwner()}>
-            <p class="note">
+            <p class="max-w-prose">
               You are the only owner, so you cannot leave or change your own role. To hand the
               Organization over, make another member an owner first; then you can do either.
             </p>
           </Show>
           <Show when={!owner()}>
-            <p class="note">
+            <p class="max-w-prose">
               {manages()
                 ? "Only an owner can change or remove an owner, or invite one."
                 : MANAGERS_ONLY}
@@ -686,9 +686,9 @@ function OrganizationPage(props: { organizationId: string }) {
           </Show>
         </section>
         <Show when={manages()}>
-          <section class="mt-4 mb-12 space-y-2">
+          <section class="mt-4 space-y-2">
             <h2>Invitations</h2>
-            <p class="note">
+            <p class="max-w-prose">
               The hub sends no email. Copy an invitation's link and send it yourself. A link works
               once, until it expires.
             </p>

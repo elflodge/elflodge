@@ -28,7 +28,7 @@ export function RunHeading(props: { run: LoadedRun; running: boolean; shortRunId
         </li>
       </Show>
       <li class="flex flex-wrap items-center gap-x-3 gap-y-2 border-t bg-muted p-2" tabindex="-1">
-        <h3 class="text-base">
+        <h3>
           {opening().lifecycle.runHeading}{" "}
           <Instant value={opening().at} format={DATE_TIME_SECONDS} />
         </h3>

@@ -40,7 +40,7 @@ function formatLines(text: string) {
 
 function Code(props: { text: string; label: string; wraps?: boolean; error?: boolean }) {
   return (
-    <CodeBlock size="sm" variant={props.error ? "destructive" : "default"}>
+    <CodeBlock variant={props.error ? "destructive" : "default"}>
       <CodeBlockContent aria-label={props.label} wrap={props.wraps || props.error}>
         {props.text}
       </CodeBlockContent>

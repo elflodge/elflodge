@@ -229,11 +229,11 @@ export function DraftJobs(props: {
               </Show>
             </div>
             <Show when={lacking()}>
-              <p class="note">{lackingWords}</p>
+              <p>{lackingWords}</p>
             </Show>
             {/* Keep the notes mounted during a drag. Removing the one under the pointer as
                 the drag ends can lose the drop. */}
-            <p class="note hidden font-medium text-foreground group-data-dragging/drop:block">
+            <p class="hidden font-medium group-data-dragging/drop:block">
               Drop the files to add a job for each.
             </p>
             <Show when={!props.rows.length}>

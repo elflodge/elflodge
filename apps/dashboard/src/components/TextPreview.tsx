@@ -44,7 +44,7 @@ export function TextPreview(props: {
   });
 
   return (
-    <CodeBlock size="sm" class="preview mt-2">
+    <CodeBlock class="preview mt-2">
       <CodeBlockContent id={props.id} wrap={props.wraps} aria-label={props.label}>
         <CodeBlockLine
           ref={(element) => {
