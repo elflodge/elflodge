@@ -486,7 +486,7 @@ function SubmitBatch() {
       <RecordCrumbs to="/batches" />
       <PageHeader title="Submit a Batch" />
       <form
-        class="fields is-wide"
+        class="fields max-w-2xl"
         ref={(form) => {
           formElement = form;
         }}

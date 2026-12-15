@@ -1,5 +1,5 @@
 /* Common page and form patterns shared across routes. */
-.page.is-alone {
+.is-alone {
   @apply mx-auto grid max-w-md gap-4 p-5 pt-16 wrap-anywhere;
 }
 .controls {
@@ -36,12 +36,6 @@
 /* Keep errors adjacent to the field UI SDK associates them with. */
 .fields {
   @apply grid max-w-sm gap-4;
-}
-.fields.is-wide {
-  @apply max-w-2xl;
-}
-.fields.is-wide [data-slot="field"] > input {
-  @apply max-w-sm;
 }
 .fields > button {
   justify-self: start;

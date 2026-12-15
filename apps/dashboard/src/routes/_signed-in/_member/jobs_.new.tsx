@@ -129,7 +129,7 @@ function SubmitJob() {
       <RecordCrumbs to="/jobs" />
       <PageHeader title="Submit a job" />
       <form
-        class="fields is-wide"
+        class="fields max-w-2xl"
         ref={(form) => {
           formElement = form;
         }}

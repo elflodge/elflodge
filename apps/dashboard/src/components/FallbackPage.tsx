@@ -34,7 +34,7 @@ export function FallbackPage(props: {
       {props.children}
     </>
   ) : (
-    <main id="main" class="page is-alone">
+    <main id="main" class="is-alone">
       <BrandMark alt="" />
       {heading}
       {props.children}

@@ -24,7 +24,7 @@ export function ToolCallsLedger(props: { calls: ToolCalls | undefined }) {
   return (
     <Show when={names().length > 0}>
       <details>
-        <summary>Show tool calls</summary>
+        <summary class="cursor-pointer py-2 font-medium touch:py-3">Show tool calls</summary>
         <Table>
           <caption class="sr-only">Tool calls by tool</caption>
           <TableHeader>

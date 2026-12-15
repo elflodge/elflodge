@@ -14,8 +14,7 @@ h1 {
 h2 {
   @apply text-lg font-semibold;
 }
-h3,
-legend {
+h3 {
   @apply font-medium;
 }
 time {
@@ -33,9 +32,6 @@ fieldset {
 input[type="checkbox"],
 input[type="radio"] {
   @apply size-4 accent-primary;
-}
-summary {
-  @apply cursor-pointer py-2 font-medium touch:py-3;
 }
 
 /* Record values need the full width when the label and value no longer fit side by side. */

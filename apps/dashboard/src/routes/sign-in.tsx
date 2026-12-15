@@ -71,7 +71,7 @@ function SignIn() {
   });
 
   return (
-    <main id="main" class="page is-alone">
+    <main id="main" class="is-alone">
       <BrandMark alt="" />
       <h1>Sign in to Elflodge</h1>
       <form class="fields" onSubmit={onSubmit}>

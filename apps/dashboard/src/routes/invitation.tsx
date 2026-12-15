@@ -67,7 +67,7 @@ async function readInvitationSession() {
 
 function InvitationPage(props: { heading: string; children: JSX.Element }) {
   return (
-    <main id="main" class="page is-alone">
+    <main id="main" class="is-alone">
       <BrandMark alt="" />
       <h1>{props.heading}</h1>
       {props.children}

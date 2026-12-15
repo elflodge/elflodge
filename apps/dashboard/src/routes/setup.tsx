@@ -78,7 +78,7 @@ function Setup() {
   });
 
   return (
-    <main id="main" class="page is-alone">
+    <main id="main" class="is-alone">
       <BrandMark alt="" />
       <h1>Set up Elflodge</h1>
       <Show

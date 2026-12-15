@@ -62,7 +62,7 @@ A list with nothing in it says what belongs there and the way to it: Solid UI's 
 
 ### A page without the shell
 
-Sign-in, setup and invitation links can be opened before signing in. They have no bar. Such a page is `main#main.page.is-alone`: one narrow column under the mark. An invitation can name the Organization in its heading and its button. Long names and email addresses wrap within the column.
+Sign-in, setup and invitation links can be opened before signing in. They have no bar. Such a page is `main#main.is-alone`: one narrow column under the mark. An invitation can name the Organization in its heading and its button. Long names and email addresses wrap within the column.
 
 The mark's `alt` is empty here because the heading names the product.
 
@@ -74,7 +74,7 @@ What failed is said in an alert notice above "Try again". A read that fails says
 
 ### Fields
 
-A plain form uses `form.fields` to stack fields up to 24rem wide, with the button at the start of the last line. A checkbox with its words is one `label.check`. A form for multiline editing, such as writing a job's input or a JSON Schema, uses `form.fields.is-wide`, up to 42rem wide (`max-w-2xl`), like the Runner command dialog. Its textareas take the full width and its one-line fields keep the plain form’s 24rem.
+A plain form uses `form.fields` to stack fields up to 24rem wide, with the button at the start of the last line. A checkbox with its words is one `label.check`. For multiline editing, such as writing a job’s input or a JSON Schema, use `form.fields` with `max-w-2xl`. Inputs and textareas fill the column up to 42rem.
 
 Use `Field` (`src/components/Field.tsx`) for a single control. UI SDK renders Solid UI’s Field, label and hint through their `render` props. A single control needs no extra group role. The field stacks the label, an optional hint (pass `undefined` when absent), the control and, when refused, the reason as `.field-error`. For the Usage filters, `layout="inline"` puts the label beside the control when there is room and keeps the refusal under the control. Inline fields take no hint. Use Solid UI’s error text size and colour with a warning icon. Several reasons appear on separate lines.
 
