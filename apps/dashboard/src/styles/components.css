@@ -94,9 +94,6 @@ thead .unit {
 mark.placeholder {
   @apply bg-transparent text-foreground outline-1 outline-offset-1 outline-dashed outline-muted-foreground;
 }
-p mark.placeholder {
-  @apply mx-1 whitespace-nowrap;
-}
 .beside {
   @apply flex items-center gap-1 text-xs whitespace-normal text-muted-foreground wrap-anywhere;
 }

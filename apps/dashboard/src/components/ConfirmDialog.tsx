@@ -99,7 +99,7 @@ export function ConfirmDialog<T>(props: {
                       <>
                         <div class="dialog-b">
                           <AlertDialogDescription
-                            class="notice-flow contents"
+                            class="contents"
                             render={(description) => (
                               // The explanation is rendered text a read changes, so its own element is
                               // the live region; UI SDK's `announce` is for an action's result that has

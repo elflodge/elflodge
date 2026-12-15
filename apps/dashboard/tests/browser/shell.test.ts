@@ -181,7 +181,9 @@ test("the strip counts the Organization's jobs and lights the lamp while any run
   await vi.advanceTimersByTimeAsync(5_000);
   const running = strip.getByRole("listitem").filter({ hasText: "agents running" });
   await expect.element(running).toHaveTextContent("3 agents running");
-  await expect.element(running.getByCSS("svg")).toHaveClass("text-live");
+  const lamp = running.getByCSS("svg");
+  await expect.element(lamp).toBeVisible();
+  await expect.element(lamp).toHaveClass("text-live");
   await expect.element(strip.getByText("5 status unknown")).toBeVisible();
 
   hub.jobs.counts.answers({
@@ -191,7 +193,8 @@ test("the strip counts the Organization's jobs and lights the lamp while any run
   await vi.advanceTimersByTimeAsync(5_000);
   await expect.element(running).toHaveTextContent("3 agents running, status unknown");
   await expect.element(running).toHaveClass("text-unknown");
-  await expect.element(running.getByCSS("svg")).not.toHaveClass("text-live");
+  await expect.element(lamp).toBeVisible();
+  await expect.element(lamp).not.toHaveClass("text-live");
   await expect.element(strip.getByText("7 status unknown")).toBeVisible();
 });
 

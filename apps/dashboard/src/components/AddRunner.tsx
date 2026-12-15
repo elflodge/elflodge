@@ -174,8 +174,10 @@ function Instructions(
                     fallback={
                       <p>
                         Put a registration key you hold in place of{" "}
-                        <mark class="placeholder">{"<a registration key>"}</mark>. Owners and admins
-                        create them.
+                        <mark class="placeholder mx-1 whitespace-nowrap">
+                          {"<a registration key>"}
+                        </mark>
+                        . Owners and admins create them.
                       </p>
                     }
                   >
@@ -249,8 +251,8 @@ function Instructions(
             }
           >
             This page's address, <code>{origin}</code>, reaches the hub only from this machine. In
-            place of <mark class="placeholder">{HUB_PLACEHOLDER}</mark>, put the address the
-            Runner's machine reaches it at;{" "}
+            place of <mark class="placeholder mx-1 whitespace-nowrap">{HUB_PLACEHOLDER}</mark>, put
+            the address the Runner's machine reaches it at;{" "}
           </Show>
           <SdkButton
             disabled={props.pending}

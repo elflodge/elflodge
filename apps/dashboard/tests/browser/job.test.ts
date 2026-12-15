@@ -483,12 +483,12 @@ test("a member opening a job sees its success Event and Output together before t
   // The page's first read of the Events is held until the job has succeeded.
   const opening = hub.jobs.events.hold();
   const page = await openJob(hub, open, journal);
-  await expect.element(statusWord(page)).toHaveTextContent("Running");
+  await expect.element(statusWord(page, "Running")).toBeVisible();
   journal.job = succeededJob("opening-events", 17);
   journal.events.push(aSuccess(11, 17));
   opening.release();
   await expect.element(eventNumbers(page).last()).toHaveTextContent("11");
-  await expect.element(statusWord(page)).toHaveTextContent("Succeeded");
+  await expect.element(statusWord(page, "Succeeded")).toBeVisible();
   await expect.element(output(page)).toHaveTextContent("17");
   // That one read of the Events brought them all; the job's own read was the page's first.
   expect(hub.jobs.events.calls).toHaveLength(1);
@@ -774,7 +774,7 @@ test("a member can read from the start and page forward in order, to a success s
   await expect.element(numbers.last()).toHaveTextContent("1030");
   await expect.element(numbers).toHaveLength(105);
   // With that page, before any later read.
-  await expect.element(statusWord(page)).toHaveTextContent("Succeeded");
+  await expect.element(statusWord(page, "Succeeded")).toBeVisible();
   await expect.element(output(page)).toHaveTextContent("17");
 });
 
@@ -849,7 +849,7 @@ test("a member reading earlier Events can jump to new ones, and sees the Output 
   journal.job = succeededJob("live-events", 17);
   await vi.advanceTimersByTimeAsync(5_000);
   await expect.element(eventNumbers(page).last()).toHaveTextContent("267");
-  await expect.element(statusWord(page)).toHaveTextContent("Succeeded");
+  await expect.element(statusWord(page, "Succeeded")).toBeVisible();
   await expect.element(output(page)).toHaveTextContent("17");
   await expect.element(page.getByCSS("#latest, #job-activity")).toHaveLength(0);
   // The Events it follows carry the job, which it does not read on its own.
@@ -877,11 +877,11 @@ test("a member following an ended job sees another member resume it before its n
   const journal = { job: failed, events: [...history(1), aFailure(11, failure)] };
   hub.batches.get.answers(aBatch("april"));
   const page = await openJob(hub, open, journal);
-  await expect.element(statusWord(page)).toHaveTextContent("Failed");
+  await expect.element(statusWord(page, "Failed")).toBeVisible();
   await expect.element(readCount(page)).toHaveTextContent("All 4 read");
   journal.job = aJob("resumed-elsewhere", STARTED);
   await vi.advanceTimersByTimeAsync(5_000);
-  await expect.element(statusWord(page)).toHaveTextContent("Queued");
+  await expect.element(statusWord(page, "Queued")).toBeVisible();
   await expect.element(page.getByRole("button", { name: "Pause" })).toBeVisible();
   await expect.element(eventNumbers(page).last()).toHaveTextContent("11");
 });
