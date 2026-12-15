@@ -201,7 +201,7 @@ function OpenForm<A, T>(
                 {/* The sentence is rendered text a read changes, so its own element is the live
                     region, there from the start, as ConfirmDialog's explanation is. Off while the hub
                     answers: its own answer changes the record. */}
-                <div class="withdrawal" aria-live={props.pending() ? "off" : "polite"}>
+                <div class="contents" aria-live={props.pending() ? "off" : "polite"}>
                   <Show when={withdrawalMessage(withdrawn(), refusal()?.alert)} keyed>
                     {(reason) => <p>{reason}</p>}
                   </Show>
@@ -215,7 +215,7 @@ function OpenForm<A, T>(
                 payload,
               )}
               {/* In the dialog from the start, so that a screen reader says what is written into it. */}
-              <p role="status" class={props.pending() ? "note" : "vh"}>
+              <p role="status" class={props.pending() ? "note" : "sr-only"}>
                 {props.pending() ? "Working…" : ""}
               </p>
               <Show when={refusal()?.alert} keyed>

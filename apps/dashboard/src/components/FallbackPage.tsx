@@ -16,8 +16,10 @@ export function FallbackPage(props: {
   children: JSX.Element;
   focusHeading?: boolean;
 }) {
+  const inShell = useContext(InShell);
   const heading = (
     <h1
+      class={{ "mb-5": inShell }}
       tabindex={props.focusHeading ? -1 : undefined}
       ref={settledRef((element: HTMLHeadingElement) => {
         if (props.focusHeading) focusIfLost(element);
@@ -26,13 +28,13 @@ export function FallbackPage(props: {
       {props.heading}
     </h1>
   );
-  return useContext(InShell) ? (
+  return inShell ? (
     <>
-      <div class="head">{heading}</div>
+      {heading}
       {props.children}
     </>
   ) : (
-    <main id="main" class="page is-alone">
+    <main id="main" class="is-alone">
       <BrandMark alt="" />
       {heading}
       {props.children}

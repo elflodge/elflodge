@@ -215,22 +215,23 @@ test("Add Runner cannot be left while its key is created, then shows the key in 
   await expect.element(dialog).toBeVisible();
 
   creation.release();
-  const copyLine = dialog.getByCSS("p.copy");
-  const copy = copyLine.getByRole("button", { name: "Copy the command" });
+  const copy = dialog.getByRole("button", { name: "Copy the command" });
   await expect.element(copy).toHaveFocus();
   await expect
     .element(copy)
     .toHaveAccessibleDescription(
       /^Shown this once: the registration key.*your shell may save the registration key in its history\./,
     );
-  await expect.element(command.getByCSS("mark.key")).toHaveTextContent(answer.key);
+  const markedKey = command.getByCSS("mark").filter({ hasText: answer.key });
+  await expect.element(markedKey).toBeVisible();
+  await expect.element(markedKey).toHaveTextContent(answer.key);
   expect(hub.apiKeys.create.calls).toHaveLength(1);
 
   // Copying says so through UI SDK's live region, outside the dialog and never inert, which writes
   // it 100 ms after the press; no announcement carries the key.
   await copy.click();
   await vi.advanceTimersByTimeAsync(100);
-  await expect.element(copyLine.getByText("Copied.")).toBeVisible();
+  await expect.element(dialog.getByText("Copied.")).toBeVisible();
   const live = liveRegions();
   const result = live.filter({ hasText: "Copied." });
   await expect.element(result).toHaveLength(1);
@@ -241,6 +242,8 @@ test("Add Runner cannot be left while its key is created, then shows the key in 
   expect(result.element().closest("[inert]") === null).toBe(true);
   const copied = await navigator.clipboard.readText();
   expect(copied === command.element().textContent).toBe(true);
+  await command.click();
+  expect(window.getSelection()?.toString() === copied).toBe(true);
   expect(live.elements().some((message) => message.textContent.includes(answer.key))).toBe(false);
 
   // Closing it forgets the key: opened again, it asks afresh.

@@ -1,17 +1,15 @@
+import { Ban, Hourglass } from "@lucide/solid";
 import type { ListedBatch } from "contract";
 import { Show } from "solid-js";
+
+import { Badge } from "~/components/ui/badge";
 
 import { BATCH_STATUS_WORDS } from "../batch.ts";
 import { formatCount, FULL, plural, TIME_SECONDS } from "../format.ts";
 import { Instant } from "./Instant.tsx";
 
 export function BatchStatus(props: { batch: ListedBatch }) {
-  return (
-    <span class={["status-word", `s-${props.batch.status}`]}>
-      <span class={["mark", `mark-${props.batch.status}`]} aria-hidden="true" />
-      {BATCH_STATUS_WORDS[props.batch.status]}
-    </span>
-  );
+  return <Badge variant="secondary">{BATCH_STATUS_WORDS[props.batch.status]}</Badge>;
 }
 
 export function BatchConditions(props: { batch: ListedBatch; detailed?: boolean }) {
@@ -33,7 +31,7 @@ export function BatchConditions(props: { batch: ListedBatch; detailed?: boolean 
       </Show>
       <Show when={control()}>
         <span class="beside" title={asked()}>
-          <span class="mark mark-pending" aria-hidden="true" />
+          <Hourglass />
           Cancel asked
           <Show when={props.detailed}>
             {" "}
@@ -45,7 +43,7 @@ export function BatchConditions(props: { batch: ListedBatch; detailed?: boolean 
       <Show when={props.batch.jobsWaitingForCanary} keyed>
         {(count) => (
           <span class="beside">
-            <span class="mark mark-blocked" aria-hidden="true" />
+            <Ban />
             {formatCount(count)} {plural(count, "job", "jobs")} waiting for its Canary
           </span>
         )}

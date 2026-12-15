@@ -96,7 +96,7 @@ test("the hub's refusals stand at the field or row concerned, with every value k
   await expectBrowser(budget).toBeFocused();
   await expectBrowser(budget).toHaveAccessibleDescription(/Must be at most 5, the hub's maximum/);
   await expectBrowser(page.getByLabel("Input of job 1")).toHaveValue("Receipt 1: 21.00 EUR.");
-  await expectBrowser(page.getByRole("cell", { name: /^receipt-2\.txt \d/ })).toBeVisible();
+  await expectBrowser(page.getByRole("group", { name: /^receipt-2\.txt \d/ })).toBeVisible();
 
   // Into the Batch that has a job-1 of other content, which the hub refuses at its row.
   await budget.fill("");

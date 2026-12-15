@@ -15,7 +15,9 @@ import {
   onFlush,
 } from "solid-js";
 
+import { PageHeader } from "~/components/PageHeader.tsx";
 import { buttonVariants } from "~/components/ui/button";
+import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from "~/components/ui/item";
 
 import {
   HUB_DEADLINE_MS,
@@ -103,25 +105,6 @@ function canChangeRole(list: Member[], reader: Member, target: Member) {
   if (reader.id === target.id && soleOwner(list, reader.userId)) return false;
   return (
     grant.includes("owner") || (grant.includes("admin") && !rolesOf(target.role).includes("owner"))
-  );
-}
-
-function TableHead(props: { columns: string[] }) {
-  return (
-    <thead role="rowgroup">
-      <tr role="row">
-        <For each={props.columns}>
-          {(column) => (
-            <th scope="col" role="columnheader">
-              {column}
-            </th>
-          )}
-        </For>
-        <th scope="col" role="columnheader">
-          <span class="vh">Actions</span>
-        </th>
-      </tr>
-    </thead>
   );
 }
 
@@ -427,7 +410,7 @@ function OrganizationPage(props: { organizationId: string }) {
   async function revoke(invite: Revocation) {
     const label = (
       <>
-        The invitation for <span class="mono">{invite.email}</span>
+        The invitation for <span class="font-mono">{invite.email}</span>
       </>
     );
     const queryKey = invitationsOptions(role()).queryKey;
@@ -554,18 +537,15 @@ function OrganizationPage(props: { organizationId: string }) {
 
   return (
     <>
-      <div class="head">
-        <h1>Organization</h1>
+      <PageHeader title="Organization">
         <Show when={canInviteOrRename()}>
-          <div class="controls">
-            <DialogTrigger controller={inviteDialog} class={buttonVariants({ variant: "default" })}>
-              Invite a member
-            </DialogTrigger>
-          </div>
+          <DialogTrigger controller={inviteDialog} class={buttonVariants({ variant: "default" })}>
+            Invite a member
+          </DialogTrigger>
         </Show>
-      </div>
+      </PageHeader>
       <Show when={!left()}>
-        <div class="org-name">
+        <div class="mb-4 flex flex-wrap items-center gap-3 wrap-anywhere">
           <strong>{org()?.name}</strong>
           <Show when={canInviteOrRename()}>
             <DialogTrigger class={buttonVariants({ variant: "outline" })} controller={renameDialog}>
@@ -574,7 +554,7 @@ function OrganizationPage(props: { organizationId: string }) {
           </Show>
         </div>
       </Show>
-      {/* The notice and the failed reads' notices, live regions, stay outside the tables: UI SDK leaves
+      {/* The notice and the failed reads' notices, live regions, stay outside the lists: UI SDK leaves
           live regions and their ancestors out of what an open confirmation makes inert, so a row's
           controls beside one, a row a read adds included, would stay pressable behind it. */}
       <Show when={notice()} keyed>
@@ -612,97 +592,93 @@ function OrganizationPage(props: { organizationId: string }) {
             </Show>
           )}
         </For>
-        <section class="record-section">
+        <section class="mt-4 space-y-2">
           <h2>Members</h2>
           <p>
             {roster().total} {plural(roster().total, "member", "members")}
           </p>
           <p class="note">{timeZoneNote()}</p>
-          <table class="records is-fit" role="table">
-            <caption class="vh">Members</caption>
-            <TableHead columns={["Name", "Email", "Role", "Joined"]} />
-            <tbody role="rowgroup">
-              <For each={ordered()} keyed={(m) => m.id}>
-                {(row) => {
-                  const own = () => isOwn(row());
-                  const canChange = () => {
-                    const reader = roster().members.find(isOwn);
-                    return (
-                      manages() &&
-                      reader !== undefined &&
-                      canChangeRole(roster().members, reader, row())
-                    );
-                  };
-                  const name = () => row().user.name;
-
+          <ItemGroup aria-label="Members">
+            <For each={ordered()} keyed={(m) => m.id}>
+              {(row) => {
+                const own = () => isOwn(row());
+                const canLeave = () => own() && !onlyOwner();
+                const canChange = createMemo(() => {
+                  const reader = roster().members.find(isOwn);
                   return (
-                    <tr role="row">
-                      <td role="cell" class="is-id">
+                    manages() &&
+                    reader !== undefined &&
+                    canChangeRole(roster().members, reader, row())
+                  );
+                });
+                const name = () => row().user.name;
+
+                return (
+                  <Item role="listitem" variant="outline" size="xs">
+                    <ItemContent>
+                      <ItemTitle>
                         {name()}
                         <Show when={own()}>
-                          {" "}
-                          <small class="note">you</small>
+                          <small class="text-muted-foreground"> (you)</small>
                         </Show>
-                      </td>
-                      <td role="cell" data-l="Email" class="mono">
-                        {row().user.email}
-                      </td>
-                      <td role="cell" data-l="Role">
-                        {roleLabel(row().role)}
-                      </td>
-                      <td role="cell" data-l="Joined">
-                        <Instant value={row().createdAt} />
-                      </td>
-                      <td role="cell" class="is-act">
-                        <div class="controls">
-                          <Show when={canChange()}>
-                            <DialogTrigger
-                              class={buttonVariants({ variant: "outline" })}
-                              controller={changeRoleDialog}
-                              payload={row()}
-                              aria-label={
-                                own() ? "Change role for yourself" : `Change role for ${name()}`
-                              }
-                            >
-                              Change role
-                            </DialogTrigger>
-                          </Show>
-                          <Show when={!own() && canChange()}>
-                            <AlertDialogTrigger
-                              controller={confirmRemove}
-                              payload={{ member: row(), organization: org()?.name }}
-                              class={buttonVariants({ variant: "destructive" })}
-                              aria-label={`Remove ${name()}`}
-                            >
-                              Remove
-                            </AlertDialogTrigger>
-                          </Show>
-                          <Show when={own() && !onlyOwner()}>
-                            <AlertDialogTrigger
-                              controller={confirmLeave}
-                              payload={{ member: row(), organization: org()?.name }}
-                              class={buttonVariants({ variant: "destructive" })}
-                              aria-label={`Leave ${org()?.name}`}
-                            >
-                              Leave
-                            </AlertDialogTrigger>
-                          </Show>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                }}
-              </For>
-            </tbody>
-          </table>
+                      </ItemTitle>
+                      <div class="font-mono">{row().user.email}</div>
+                      <div class="flex flex-wrap gap-x-3">
+                        <span>{roleLabel(row().role)}</span>
+                        <span class="text-muted-foreground">
+                          Joined <Instant value={row().createdAt} />
+                        </span>
+                      </div>
+                    </ItemContent>
+                    <Show when={canChange() || canLeave()}>
+                      <ItemActions class="max-w-full flex-wrap max-sm:w-full">
+                        <Show when={canChange()}>
+                          <DialogTrigger
+                            class={buttonVariants({ variant: "outline" })}
+                            controller={changeRoleDialog}
+                            payload={row()}
+                            aria-label={
+                              own() ? "Change role for yourself" : `Change role for ${name()}`
+                            }
+                          >
+                            Change role
+                          </DialogTrigger>
+                        </Show>
+                        <Show when={!own() && canChange()}>
+                          <AlertDialogTrigger
+                            controller={confirmRemove}
+                            payload={{ member: row(), organization: org()?.name }}
+                            class={buttonVariants({ variant: "destructive" })}
+                            aria-label={`Remove ${name()}`}
+                          >
+                            Remove
+                          </AlertDialogTrigger>
+                        </Show>
+                        <Show when={canLeave()}>
+                          <AlertDialogTrigger
+                            controller={confirmLeave}
+                            payload={{ member: row(), organization: org()?.name }}
+                            class={buttonVariants({ variant: "destructive" })}
+                            aria-label={`Leave ${org()?.name}`}
+                          >
+                            Leave
+                          </AlertDialogTrigger>
+                        </Show>
+                      </ItemActions>
+                    </Show>
+                  </Item>
+                );
+              }}
+            </For>
+          </ItemGroup>
           <Show when={onlyOwner()}>
-            <p class="note">
+            <p class="max-w-prose">
               You are the only owner, so you cannot leave or change your own role. To hand the
               Organization over, make another member an owner first; then you can do either.
             </p>
           </Show>
           <Show when={!owner()}>
-            <p class="note">
+            <p class="max-w-prose">
               {manages()
                 ? "Only an owner can change or remove an owner, or invite one."
                 : MANAGERS_ONLY}
@@ -710,62 +686,59 @@ function OrganizationPage(props: { organizationId: string }) {
           </Show>
         </section>
         <Show when={manages()}>
-          <section class="record-section">
+          <section class="mt-4 space-y-2">
             <h2>Invitations</h2>
-            <p class="note">
+            <p class="max-w-prose">
               The hub sends no email. Copy an invitation's link and send it yourself. A link works
               once, until it expires.
             </p>
             <Show when={liveInvitations().length} fallback={<p>No invitations are waiting.</p>}>
               <InvitationAddressNote />
-              <table class="records is-fit" role="table">
-                <caption class="vh">Invitations</caption>
-                <TableHead columns={["Email", "Role", "Invited by", "Expires"]} />
-                <tbody role="rowgroup">
-                  <For each={liveInvitations()} keyed={(i) => i.id}>
-                    {(invite) => (
-                      <tr role="row">
-                        <td class="is-id mono" role="cell">
-                          {invite().email}
-                        </td>
-                        <td data-l="Role" role="cell">
-                          {roleLabel(invite().role)}
-                        </td>
-                        <td data-l="Invited by" role="cell">
-                          {invite().inviter.id === context().user.id
-                            ? "you"
-                            : invite().inviter.name}
-                        </td>
-                        <td data-l="Expires" role="cell">
-                          <Instant value={invite().expiresAt} />
-                        </td>
-                        <td class="is-act" role="cell">
-                          <div class="controls">
-                            <CopyButton
-                              showTextOnFailure
-                              label="Copy link"
-                              accessibleLabel={`Copy link for ${invite().email}`}
-                              text={invitationLink(invite().id).href}
-                            />
-                            <AlertDialogTrigger
-                              controller={confirmRevoke}
-                              payload={{
-                                id: invite().id,
-                                email: invite().email,
-                                role: invite().role,
-                              }}
-                              class={buttonVariants({ variant: "destructive" })}
-                              aria-label={`Revoke the invitation for ${invite().email}`}
-                            >
-                              Revoke
-                            </AlertDialogTrigger>
-                          </div>
-                        </td>
-                      </tr>
-                    )}
-                  </For>
-                </tbody>
-              </table>
+              <ItemGroup aria-label="Invitations">
+                <For each={liveInvitations()} keyed={(i) => i.id}>
+                  {(invite) => (
+                    <Item role="listitem" variant="outline" size="xs">
+                      <ItemContent class="basis-64">
+                        <ItemTitle>
+                          <span class="font-mono">{invite().email}</span>
+                        </ItemTitle>
+                        <div class="flex flex-wrap gap-x-3">
+                          <span>{roleLabel(invite().role)}</span>
+                          <span>
+                            Invited by{" "}
+                            {invite().inviter.id === context().user.id
+                              ? "you"
+                              : invite().inviter.name}
+                          </span>
+                          <span class="text-muted-foreground">
+                            Expires <Instant value={invite().expiresAt} />
+                          </span>
+                        </div>
+                      </ItemContent>
+                      <ItemActions class="max-w-full flex-wrap max-sm:w-full">
+                        <CopyButton
+                          manualCopyLabel="Invitation link"
+                          label="Copy link"
+                          accessibleLabel={`Copy link for ${invite().email}`}
+                          text={invitationLink(invite().id).href}
+                        />
+                        <AlertDialogTrigger
+                          controller={confirmRevoke}
+                          payload={{
+                            id: invite().id,
+                            email: invite().email,
+                            role: invite().role,
+                          }}
+                          class={buttonVariants({ variant: "destructive" })}
+                          aria-label={`Revoke the invitation for ${invite().email}`}
+                        >
+                          Revoke
+                        </AlertDialogTrigger>
+                      </ItemActions>
+                    </Item>
+                  )}
+                </For>
+              </ItemGroup>
             </Show>
           </section>
         </Show>
@@ -848,7 +821,7 @@ function OrganizationPage(props: { organizationId: string }) {
         controller={confirmRevoke}
         heading={(invite) => (
           <>
-            Revoke the invitation for <span class="mono">{invite.email}</span>?
+            Revoke the invitation for <span class="font-mono">{invite.email}</span>?
           </>
         )}
         confirm={(invite) => `Revoke the invitation for ${invite.email}`}

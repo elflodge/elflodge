@@ -1,6 +1,6 @@
 import { openFailureSchema, type Job } from "contract";
 import { expect, vi } from "vite-plus/test";
-import { userEvent, utils } from "vite-plus/test/browser/context";
+import { type BrowserPage, userEvent, utils } from "vite-plus/test/browser/context";
 
 import {
   NOW,
@@ -45,6 +45,15 @@ import {
 
 // The job page: its controls and the confirmations and form they open, and its Events, read a page
 // at a time and followed as they arrive.
+
+const eventList = (page: BrowserPage) => page.getByRole("list", { name: "Events" });
+// Count every loaded Event, including the ones hidden by the current filter.
+const eventNumbers = (page: BrowserPage) => eventList(page).getByCSS('a[id^="event-"]');
+const readCount = (page: BrowserPage) =>
+  page
+    .getByRole("region", { name: "Events" })
+    .getByRole("status")
+    .filter({ hasText: /\bread\b/ });
 
 test("a member opens a job's tool calls by name, and they stay open as a count grows", async ({
   hub,
@@ -474,12 +483,12 @@ test("a member opening a job sees its success Event and Output together before t
   // The page's first read of the Events is held until the job has succeeded.
   const opening = hub.jobs.events.hold();
   const page = await openJob(hub, open, journal);
-  await expect.element(statusWord(page)).toHaveTextContent("Running");
+  await expect.element(statusWord(page, "Running")).toBeVisible();
   journal.job = succeededJob("opening-events", 17);
   journal.events.push(aSuccess(11, 17));
   opening.release();
-  await expect.element(page.getByCSS("ol.timeline .ev-id").last()).toHaveTextContent("11");
-  await expect.element(statusWord(page)).toHaveTextContent("Succeeded");
+  await expect.element(eventNumbers(page).last()).toHaveTextContent("11");
+  await expect.element(statusWord(page, "Succeeded")).toBeVisible();
   await expect.element(output(page)).toHaveTextContent("17");
   // That one read of the Events brought them all; the job's own read was the page's first.
   expect(hub.jobs.events.calls).toHaveLength(1);
@@ -496,13 +505,16 @@ test("a member reads the latest hundred Events in journal order, then earlier on
   });
   // With their own numbers, Events 1030 to 2020.
   await expect
-    .poll(() => texts(page.getByCSS("ol.timeline .ev-id")))
+    .poll(() => texts(eventNumbers(page)))
     .toEqual(Array.from({ length: 100 }, (_, index) => String((index + 103) * 10)));
   const earlier = page.getByRole("button", { name: "Show earlier Events" });
+  // The fixture mounts the document’s styles with the page. Measure paging after the fonts
+  // have settled, since the fallback font can wrap the Events heading onto another line.
+  await document.fonts.ready;
   await focus(earlier);
   const top = (await earlier.findElement()).getBoundingClientRect().top;
   await userEvent.keyboard("{Enter}");
-  const count = page.getByCSS(".tl-head [role=status]");
+  const count = readCount(page);
   await expect.element(count).toHaveTextContent("100 earlier Events added. The latest 200 read.");
   await expect.element(earlier).toHaveFocus();
   expect((await earlier.findElement()).getBoundingClientRect().top).toBeCloseTo(top, 0);
@@ -529,7 +541,7 @@ test("a member reads what the agent said and what failed at once, and opens the 
     job: runningJob("event-disclosures"),
     events: [...history(1), step, aFailedCommand(21, "ls: no April\nls: no May")],
   });
-  const timeline = page.getByCSS("ol.timeline");
+  const timeline = eventList(page);
   await expect.element(timeline.getByText("I will count them.")).toBeVisible();
   await expect.element(timeline).toMatchTextContent("Error. Command exited with code 2");
   const thinking = timeline.getByText("Start with April.");
@@ -557,7 +569,7 @@ test("a member reads what the agent said and what failed at once, and opens the 
   await expect.element(failedOutput).toMatchTextContent("ls: no May");
   await expect.element(failedOutput).toMatchTextContent("[info] Full output: build.log");
   await page.getByRole("button", { name: "Collapse all" }).click();
-  await expect.element(page.getByCSS("ol.timeline [aria-expanded=true]")).toHaveLength(0);
+  await expect.element(timeline.getByCSS("[aria-expanded=true]")).toHaveLength(0);
   await expect.element(timeline).toMatchTextContent("Error. Command exited with code 2");
 });
 
@@ -695,7 +707,7 @@ test("a member can retry a refused earlier page from its own box", async ({ hub,
 test("following Events resumes automatically after a rate limit", async ({ hub, open }) => {
   const journal = { job: runningJob("transient-events"), events: history(23) };
   const page = await openJob(hub, open, journal);
-  await expect.element(page.getByCSS(".tl-head [role=status]")).toHaveTextContent("All 25 read");
+  await expect.element(readCount(page)).toHaveTextContent("All 25 read");
 
   // The page follows new Events every five seconds; the next read is refused for its rate.
   hub.jobs.events.rateLimits();
@@ -713,13 +725,13 @@ test("Latest recovers a refused forward read without dropping the Events already
 }) => {
   const journal = { job: runningJob("retry-latest"), events: history(23) };
   const page = await openJob(hub, open, journal);
-  const count = page.getByCSS(".tl-head [role=status]");
+  const count = readCount(page);
   await expect.element(count).toHaveTextContent("All 25 read");
   // The page follows new Events every five seconds.
   hub.jobs.events.refuses("FORBIDDEN", { message: "Access refused." });
   await vi.advanceTimersByTimeAsync(5_000);
   await expect
-    .element(page.getByCSS(".tl").getByRole("alert"))
+    .element(page.getByRole("region", { name: "Events" }).getByRole("alert"))
     .toMatchTextContent("Access refused.");
   await expect.element(count).toHaveTextContent("The first 25 read");
 
@@ -728,8 +740,8 @@ test("Latest recovers a refused forward read without dropping the Events already
   await page.getByRole("button", { name: "Latest" }).click();
   await expect.element(count).toHaveTextContent("All 26 read");
   expect(hub.jobs.events.calls.at(-1)).toMatchObject({ order: "asc", after: 230 });
-  await expect.element(page.getByCSS(".ev-id").first()).toHaveTextContent("1");
-  await expect.element(page.getByCSS(".ev-id").last()).toHaveTextContent("235");
+  await expect.element(eventNumbers(page).first()).toHaveTextContent("1");
+  await expect.element(eventNumbers(page).last()).toHaveTextContent("235");
 });
 
 test("a member can read from the start and page forward in order, to a success shown with its Output", async ({
@@ -743,7 +755,7 @@ test("a member can read from the start and page forward in order, to a success s
     .getByRole("navigation", { name: "Go to a moment of the job" })
     .getByText("Start")
     .click();
-  const numbers = page.getByCSS("ol.timeline .ev-id");
+  const numbers = eventNumbers(page);
   await expect.element(numbers.first()).toHaveTextContent("1");
   await expect.element(numbers.last()).toHaveTextContent("980");
   await expect.element(page.getByRole("heading", { name: "Latest activity" })).toBeVisible();
@@ -758,13 +770,11 @@ test("a member can read from the start and page forward in order, to a success s
   await expect.element(recordsAndErrors).toBeChecked();
   // Focus moves to the first Event added that the filter shows, the Runner's record of success.
   await expect.element(page.getByCSS("#event-1030")).toHaveFocus();
-  await expect
-    .element(page.getByCSS(".tl-head [role=status]"))
-    .toHaveTextContent("5 later Events added. All 105 read.");
+  await expect.element(readCount(page)).toHaveTextContent("5 later Events added. All 105 read.");
   await expect.element(numbers.last()).toHaveTextContent("1030");
   await expect.element(numbers).toHaveLength(105);
   // With that page, before any later read.
-  await expect.element(statusWord(page)).toHaveTextContent("Succeeded");
+  await expect.element(statusWord(page, "Succeeded")).toBeVisible();
   await expect.element(output(page)).toHaveTextContent("17");
 });
 
@@ -779,7 +789,7 @@ test("a member paging forward to Events the chosen filter hides keeps the filter
     .getByRole("navigation", { name: "Go to a moment of the job" })
     .getByText("Start")
     .click();
-  const numbers = page.getByCSS("ol.timeline .ev-id");
+  const numbers = eventNumbers(page);
   await expect.element(numbers.last()).toHaveTextContent("980");
 
   // The last page adds only messages, which the Runner's records leave out.
@@ -788,10 +798,8 @@ test("a member paging forward to Events the chosen filter hides keeps the filter
   await page.getByText("Runner’s records and errors").click();
   await page.getByRole("button", { name: "Show later Events" }).click();
   await expect.element(recordsAndErrors).toBeChecked();
-  await expect.element(page.getByCSS("ol.timeline")).toHaveFocus();
-  await expect
-    .element(page.getByCSS(".tl-head [role=status]"))
-    .toHaveTextContent("5 later Events added. All 105 read.");
+  await expect.element(eventList(page)).toHaveFocus();
+  await expect.element(readCount(page)).toHaveTextContent("5 later Events added. All 105 read.");
   await expect.element(numbers.last()).toHaveTextContent("1030");
   await expect.element(numbers).toHaveLength(105);
 });
@@ -840,12 +848,24 @@ test("a member reading earlier Events can jump to new ones, and sees the Output 
   journal.events.push(aSuccess(267, 17));
   journal.job = succeededJob("live-events", 17);
   await vi.advanceTimersByTimeAsync(5_000);
-  await expect.element(page.getByCSS("ol.timeline .ev-id").last()).toHaveTextContent("267");
-  await expect.element(statusWord(page)).toHaveTextContent("Succeeded");
+  await expect.element(eventNumbers(page).last()).toHaveTextContent("267");
+  await expect.element(statusWord(page, "Succeeded")).toBeVisible();
   await expect.element(output(page)).toHaveTextContent("17");
   await expect.element(page.getByCSS("#latest, #job-activity")).toHaveLength(0);
   // The Events it follows carry the job, which it does not read on its own.
   expect(hub.jobs.get.calls).toHaveLength(jobReads);
+});
+
+test("a member can read the whole Output when it extends past the preview", async ({
+  hub,
+  open,
+}) => {
+  const values = Array.from({ length: 20 }, (_, index) => index);
+  const job = succeededJob("long-output", values);
+  const page = await openJob(hub, open, { job, events: [...history(1), aSuccess(11, values)] });
+  const code = await output(page).findElement();
+  await page.getByRole("button", { name: /^Show all .* lines$/ }).click();
+  await expect.poll(() => code.clientHeight).toBe(code.scrollHeight);
 });
 
 test("a member following an ended job sees another member resume it before its next Event", async ({
@@ -857,13 +877,13 @@ test("a member following an ended job sees another member resume it before its n
   const journal = { job: failed, events: [...history(1), aFailure(11, failure)] };
   hub.batches.get.answers(aBatch("april"));
   const page = await openJob(hub, open, journal);
-  await expect.element(statusWord(page)).toHaveTextContent("Failed");
-  await expect.element(page.getByCSS(".tl-head [role=status]")).toHaveTextContent("All 4 read");
+  await expect.element(statusWord(page, "Failed")).toBeVisible();
+  await expect.element(readCount(page)).toHaveTextContent("All 4 read");
   journal.job = aJob("resumed-elsewhere", STARTED);
   await vi.advanceTimersByTimeAsync(5_000);
-  await expect.element(statusWord(page)).toHaveTextContent("Queued");
+  await expect.element(statusWord(page, "Queued")).toBeVisible();
   await expect.element(page.getByRole("button", { name: "Pause" })).toBeVisible();
-  await expect.element(page.getByCSS("ol.timeline .ev-id").last()).toHaveTextContent("11");
+  await expect.element(eventNumbers(page).last()).toHaveTextContent("11");
 });
 
 test("a member can read a failure reason added by a newer hub on the job and its Event", async ({
@@ -885,14 +905,16 @@ test("a member can read a failure reason added by a newer hub on the job and its
   );
   const quoted = JSON.stringify(reason);
   const words = `${quoted} (unknown to this dashboard version)`;
-  const beside = page.getByCSS(".beside").filter({ hasText: words });
+  const beside = page.getByRole("status").filter({ hasText: words });
   await expect.element(beside.getByCSS("code")).toHaveTextContent(quoted);
-  await expect.element(beside).toBeVisible();
-  const event = page.getByRole("listitem").filter({ has: page.getByCSS("#event-11") });
-  const full = event.getByCSS(".ev-body");
+  await expect.element(beside.getByCSS("code")).toBeVisible();
+  await expect.element(beside.getByText("(unknown to this dashboard version)")).toBeVisible();
+  const full = eventList(page)
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("link", { name: "Event 11", exact: true }) });
   await expect.element(full).toBeVisible();
   await expect.element(full).toMatchTextContent(words);
-  const fullReason = full.getByCSS("code.failure-reason");
+  const fullReason = full.getByCSS("code").filter({ hasText: quoted });
   (await full.findElement()).scrollIntoView({ block: "center" });
   await expect.element(fullReason).toHaveTextContent(quoted);
   await expect.element(fullReason).toBeInViewport({ ratio: 1 });

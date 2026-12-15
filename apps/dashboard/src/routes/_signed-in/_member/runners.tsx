@@ -1,3 +1,4 @@
+import { Circle, CircleQuestionMark } from "@lucide/solid";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query";
 import { createFileRoute } from "@tanstack/solid-router";
 import {
@@ -8,6 +9,7 @@ import {
 import { type Runner, type RunnerCapabilities, problemOf } from "contract";
 import { For, Show, createMemo, createSignal, deep, flush, latest } from "solid-js";
 
+import { PageHeader } from "~/components/PageHeader.tsx";
 import { buttonVariants } from "~/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "~/components/ui/collapsible";
 import { Empty } from "~/components/ui/empty";
@@ -110,18 +112,15 @@ function Runners() {
 
   return (
     <>
-      <div class="head">
-        <h1>Runners</h1>
-        <div class="controls">
-          <AddRunner
-            organizationName={context().member?.organization.name}
-            managesKeys={context().managesKeys}
-            runners={list()}
-            readFailed={runners.isError}
-            shortId={shortId}
-          />
-        </div>
-      </div>
+      <PageHeader title="Runners">
+        <AddRunner
+          organizationName={context().member?.organization.name}
+          managesKeys={context().managesKeys}
+          runners={list()}
+          readFailed={runners.isError}
+          shortId={shortId}
+        />
+      </PageHeader>
       {/* Keep the note before notices and mounted so it stays inert if a Runner arrives. */}
       <div hidden={!runners.isError && list().length === 0}>
         <p class="note">
@@ -178,7 +177,8 @@ function Runners() {
         controller={confirmRemove}
         heading={(runner) => (
           <>
-            Remove <span class="mono">{runner.name}</span> <span class="sid">{runner.sid}</span>?
+            Remove <span class="font-mono">{runner.name}</span>{" "}
+            <span class="sid">{runner.sid}</span>?
           </>
         )}
         confirm={(runner) => `Remove ${runner.name} ${runner.sid}`}
@@ -228,27 +228,27 @@ function RunnerList(props: {
           const sid = () => props.shortId(runner());
           return (
             <Item role="listitem" variant="outline" id={runner().id}>
-              <ItemContent class="min-w-0">
-                <h2 class="wrap-anywhere">
-                  <span class="mono">{runner().name}</span> <span class="sid">{sid()}</span>
+              <ItemContent>
+                <h2>
+                  <span class="font-mono">{runner().name}</span> <span class="sid">{sid()}</span>
                 </h2>
                 <Show
                   when={runner().connected}
                   fallback={
                     <>
-                      <p class="conn is-off">
-                        <span class="mark mark-disconnected" aria-hidden="true" />
+                      <p class="flex items-center gap-1 font-medium text-unknown">
+                        <Circle />
                         Not connected
                       </p>
-                      <p class="note is-unknown">
-                        <span class="mark mark-unknown" aria-hidden="true" />
+                      <p class="note text-unknown">
+                        <CircleQuestionMark />
                         <span>Its queued and running jobs show status unknown.</span>
                       </p>
                     </>
                   }
                 >
-                  <p class="conn">
-                    <span class="mark mark-connected" aria-hidden="true" />
+                  <p class="flex items-center gap-1 font-medium text-success">
+                    <Circle class="fill-current" />
                     Connected
                   </p>
                 </Show>
@@ -302,10 +302,10 @@ function Capabilities(props: { capabilities: RunnerCapabilities | null }) {
       {(capabilities) => (
         <dl>
           <dt>Version</dt>
-          <dd class="mono">{capabilities.runnerVersion}</dd>
+          <dd class="font-mono">{capabilities.runnerVersion}</dd>
           <dt>Model its jobs start on</dt>
           <dd>
-            <span class="mono">
+            <span class="font-mono">
               {capabilities.model.provider} / {capabilities.model.modelId}
             </span>{" "}
             <span class="unit">thinking {capabilities.model.thinkingLevel}</span>
@@ -313,10 +313,10 @@ function Capabilities(props: { capabilities: RunnerCapabilities | null }) {
           <dt>Extensions</dt>
           <dd>
             <Show when={capabilities.extensions.length > 0} fallback="None">
-              <ul class="plain">
+              <ul>
                 <For each={capabilities.extensions}>
                   {(extension) => (
-                    <li class="mono">
+                    <li class="font-mono">
                       {extension.name}
                       {extension.version === undefined ? "" : ` ${extension.version}`}
                     </li>

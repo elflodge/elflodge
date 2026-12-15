@@ -65,9 +65,9 @@ const SheetContent = (props: SheetContentProps) => {
         {props.children}
         <Show when={props.showCloseButton !== false}>
           <SdkDialogClose
-            render={(partProps) => <Button {...partProps} variant="ghost" size="icon-sm" />}
+            render={(partProps) => <Button {...partProps} variant="ghost" size="icon" />}
 
-            class="absolute top-3 right-3"
+            class="absolute top-3 right-3 touch:min-w-11"
           >
             <svg
               width="24"

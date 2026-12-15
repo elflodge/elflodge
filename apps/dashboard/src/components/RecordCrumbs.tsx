@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/solid-router";
 import { Show } from "solid-js";
 
+import { RecordLink } from "~/components/RecordLink.tsx";
 import {
   Breadcrumb,
   BreadcrumbList,
@@ -24,9 +25,7 @@ export function RecordCrumbs(props: { to: keyof typeof listPages; batchId?: stri
           {(id) => (
             <BreadcrumbItem class="min-w-0">
               <BreadcrumbSeparator />
-              <Link class="cut mono stands-alone" title={id} to="/batches/$id" params={{ id: id }}>
-                {id}
-              </Link>
+              <RecordLink to="/batches/$id" id={id} />
             </BreadcrumbItem>
           )}
         </Show>

@@ -18,13 +18,16 @@ export function RunHeading(props: { run: LoadedRun; running: boolean; shortRunId
   return (
     <>
       <Show when={opening().kind === JOB_RESUMED && props.run.previousEnd}>
-        <li class="run-gap" tabindex="-1">
+        <li
+          class="border-t border-dashed border-muted-foreground px-2 py-3 text-muted-foreground"
+          tabindex="-1"
+        >
           {props.run.previousEnd?.lifecycle.label}{" "}
           <Instant value={props.run.previousEnd?.at} format={DATE_TIME_SECONDS} />.{" "}
           {opening().lifecycle.label} <Instant value={opening().at} format={DATE_TIME_SECONDS} />.
         </li>
       </Show>
-      <li class="run-h" tabindex="-1">
+      <li class="flex flex-wrap items-center gap-x-3 gap-y-2 border-t bg-muted p-2" tabindex="-1">
         <h3>
           {opening().lifecycle.runHeading}{" "}
           <Instant value={opening().at} format={DATE_TIME_SECONDS} />
@@ -38,7 +41,7 @@ export function RunHeading(props: { run: LoadedRun; running: boolean; shortRunId
         <span class="sid" title={opening().runId}>
           run {props.shortRunId}
         </span>
-        <span class="mono">{[...props.run.models].join(", ")}</span>
+        <span class="font-mono wrap-anywhere">{[...props.run.models].join(", ")}</span>
       </li>
     </>
   );
@@ -58,7 +61,7 @@ export function RunSentence(props: { run: LoadedRun | undefined; status: Job["st
         (props.status === "paused" && props.run?.end?.kind === JOB_PAUSED)
       }
     >
-      <p class="head-sentence">
+      <p class="mt-2 mb-1">
         <Show
           when={end()}
           fallback={

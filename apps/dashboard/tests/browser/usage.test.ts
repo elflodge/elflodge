@@ -31,7 +31,7 @@ test("an owner sees a range's job ends, tokens and cost by Batch and by day, inc
   await expect.element(daily.getByCSS("tbody time")).toHaveLength(7);
   for (const ledger of [group, daily]) {
     await expect
-      .poll(() => texts(ledger.getByCSS("tfoot td.num")))
+      .poll(() => texts(ledger.getByCSS("tfoot").getByRole("cell")).filter(Boolean))
       .toEqual(["2", "12,345", "0.1250"]);
   }
   await expect
@@ -41,8 +41,8 @@ test("an owner sees a range's job ends, tokens and cost by Batch and by day, inc
           .getByRole("row")
           .filter({ has: page.getByCSS("time") })
           .first()
-          .getByCSS("td.num"),
-      ),
+          .getByRole("cell"),
+      ).filter(Boolean),
     )
     .toEqual(["0", "0", "0.0000"]);
 
@@ -160,7 +160,7 @@ test("a member can correct a refused range and leave the end open through today"
   hub.usage.get.answers(weekly());
   await from.fill(week.from);
   await show.click();
-  await expect.element(page.getByCSS(".report-range")).toMatchTextContent("(UTC) so far.");
+  await expect.element(page.getByText(/\(UTC\) so far\.$/)).toBeVisible();
   const read = hub.usage.get.calls.at(-1);
   expect(read).toMatchObject({ from: week.from });
   expect(read).not.toHaveProperty("to");

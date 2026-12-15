@@ -63,7 +63,7 @@ test("removing a member identifies their active keys and explains what happens t
     .getByRole("link", { name: "API keys" })
     .click();
   await expect
-    .element(page.getByRole("row").filter({ hasText: "Importer" }))
+    .element(page.getByRole("listitem").filter({ hasText: "Importer" }))
     .toMatchTextContent("Mei Tanaka (no longer a member)");
 });
 

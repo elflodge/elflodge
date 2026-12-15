@@ -22,14 +22,16 @@ import {
   onFlush,
 } from "solid-js";
 
+import { PageHeader } from "~/components/PageHeader.tsx";
 import { buttonVariants } from "~/components/ui/button";
 import { Empty } from "~/components/ui/empty";
 import { Input } from "~/components/ui/input";
+import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from "~/components/ui/item";
 import { NativeSelect } from "~/components/ui/native-select";
 
 import { api, hubFailureDetail, readFromHub, secretAnswerFailure } from "../../../api-client.ts";
 import { ConfirmDialog } from "../../../components/ConfirmDialog.tsx";
-import { CopyButton } from "../../../components/CopyButton.tsx";
+import { CopyableCode } from "../../../components/CopyButton.tsx";
 import { FailedReadNotice, ReadErrorPage } from "../../../components/FailedReadNotice.tsx";
 import { Field, FieldGroup } from "../../../components/Field.tsx";
 import { FormDialog } from "../../../components/FormDialog.tsx";
@@ -91,7 +93,7 @@ const EXPIRIES = [
 
 function OpenApiParagraph() {
   return (
-    <p class="prose">
+    <p class="intro">
       The <a href="/spec.json">OpenAPI document</a> describes the hub's API as JSON, for an API
       client or a code generator to read.
     </p>
@@ -104,20 +106,17 @@ function ApiKeys() {
 
   return (
     <>
-      <div class="head">
-        <h1>API keys</h1>
+      <PageHeader title="API keys">
         <Show when={context().managesKeys}>
-          <div class="controls">
-            <DialogTrigger controller={createKey} class={buttonVariants({ variant: "default" })}>
-              Create key
-            </DialogTrigger>
-          </div>
+          <DialogTrigger controller={createKey} class={buttonVariants({ variant: "default" })}>
+            Create key
+          </DialogTrigger>
         </Show>
-      </div>
+      </PageHeader>
       <Show
         when={context().managesKeys}
         fallback={
-          <p class="prose">
+          <p class="intro">
             Programs, scripts and Runners call the hub with API keys. Only owners and admins see and
             manage the Organization's keys; ask one for a key you need.
           </p>
@@ -140,6 +139,14 @@ type Revocation = Pick<ApiKey, "id" | "name" | "start">;
 function keyLabel(key: Revocation) {
   const name = key.name || "Unnamed";
   return key.start ? `${name} ${key.start}` : name;
+}
+
+function KeyName(props: Pick<ApiKey, "name">) {
+  return (
+    <span class={props.name ? "font-mono wrap-anywhere" : "text-muted-foreground"}>
+      {props.name || "Unnamed"}
+    </span>
+  );
 }
 
 function KeyList() {
@@ -233,14 +240,13 @@ function KeyList() {
           </Empty>
         }
       >
-        <KeyTable keys={list()} confirmRevoke={confirmRevoke} />
+        <KeyItems keys={list()} confirmRevoke={confirmRevoke} />
       </Show>
       <ConfirmDialog
         controller={confirmRevoke}
         heading={(key) => (
           <>
-            Revoke <span class={key.name ? "mono" : "unnamed"}>{key.name || "Unnamed"}</span>{" "}
-            <span class="sid">{key.start ?? ""}</span>?
+            Revoke <KeyName name={key.name} /> <span class="sid">{key.start ?? ""}</span>?
           </>
         )}
         confirm={(key) => `Revoke ${keyLabel(key)}`}
@@ -315,23 +321,20 @@ function CreateKey(props: { controller: DialogController }) {
       answer={{
         heading: (created) => (
           <>
-            The new key,{" "}
-            <span class={created.name ? "mono" : "unnamed"}>{created.name || "Unnamed"}</span>
+            The new key, <KeyName name={created.name} />
           </>
         ),
         children: (created, focus) => (
           <>
-            <div class="copyable">
-              <pre class="code wraps command" tabindex="0" aria-label="The new API key">
-                <mark class="key">{created.key}</mark>
-              </pre>
-              <CopyButton
-                text={created.key}
-                label="Copy the key"
-                describedBy={shownOnceId}
-                buttonRef={focus.buttonRef}
-              />
-            </div>
+            <CopyableCode
+              name="The new API key"
+              text={created.key}
+              label="Copy the key"
+              describedBy={shownOnceId}
+              buttonRef={focus.buttonRef}
+            >
+              <mark class="key">{created.key}</mark>
+            </CopyableCode>
             <p class="shown-once" role="note" id={shownOnceId}>
               <b>Shown this once:</b> copy it now. The hub keeps only its hash, and this page will
               not show it again.
@@ -370,13 +373,15 @@ function CreateKey(props: { controller: DialogController }) {
           >
             <For each={GRANTABLE}>
               {([resource, group]) => (
-                <fieldset class="check-group">
-                  <legend>{group.legend}</legend>
+                <fieldset class="flex flex-wrap gap-x-4">
+                  <legend class="float-left w-full font-normal text-muted-foreground">
+                    {group.legend}
+                  </legend>
                   <For each={group.actions}>
                     {(action) => (
                       <label class="check">
                         <input type="checkbox" name={`permissions[${resource}][]`} value={action} />
-                        <span class="mono">{action}</span>
+                        <span class="font-mono">{action}</span>
                       </label>
                     )}
                   </For>
@@ -397,53 +402,25 @@ function CreateKey(props: { controller: DialogController }) {
   );
 }
 
-function KeyTable(props: { keys: ApiKey[]; confirmRevoke: AlertDialogController<Revocation> }) {
+function KeyItems(props: { keys: ApiKey[]; confirmRevoke: AlertDialogController<Revocation> }) {
   return (
-    <table class="records is-narrow" role="table">
-      <caption class="vh">API keys</caption>
-      <thead role="rowgroup">
-        <tr role="row">
-          <th scope="col" role="columnheader">
-            Name
-          </th>
-          <th scope="col" role="columnheader">
-            Starts with
-          </th>
-          <th scope="col" role="columnheader">
-            Permissions
-          </th>
-          <th scope="col" role="columnheader">
-            Created by
-          </th>
-          <th scope="col" role="columnheader">
-            Created
-          </th>
-          <th scope="col" role="columnheader">
-            Expires
-          </th>
-          <th scope="col" role="columnheader">
-            <span class="vh">Revoke</span>
-          </th>
-        </tr>
-      </thead>
-      <tbody role="rowgroup">
-        <For each={props.keys} keyed={(key) => key.id}>
-          {(key) => {
-            const name = () => key().name || "Unnamed";
-            return (
-              <tr role="row">
-                <td role="cell" class="is-id">
-                  <span class={!key().name ? "cut unnamed" : "cut mono"} title={name()}>
-                    {name()}
-                  </span>
-                </td>
-                <td role="cell" data-l="Starts with">
-                  <span class="mono">{key().start ?? ""}</span>
-                </td>
-                <td role="cell" data-l="Permissions">
+    <ItemGroup aria-label="API keys" class="mb-4">
+      <For each={props.keys} keyed={(key) => key.id}>
+        {(key) => (
+          <Item role="listitem" variant="outline" size="xs">
+            <ItemContent>
+              <ItemTitle>
+                <KeyName name={key().name} />
+              </ItemTitle>
+              <dl class="grid-cols-[auto_minmax(0,1fr)] gap-x-3 *:border-0 *:p-0">
+                <dt>Starts with</dt>
+                <dd class="font-mono">{key().start ?? ""}</dd>
+                <dt>Permissions</dt>
+                <dd>
                   <Permissions permissions={key().permissions} />
-                </td>
-                <td role="cell" data-l="Created by">
+                </dd>
+                <dt>Created by</dt>
+                <dd>
                   <Show when={key().creator} fallback="Unknown" keyed>
                     {(creator) => (
                       <>
@@ -452,29 +429,31 @@ function KeyTable(props: { keys: ApiKey[]; confirmRevoke: AlertDialogController<
                       </>
                     )}
                   </Show>
-                </td>
-                <td role="cell" data-l="Created">
+                </dd>
+                <dt>Created</dt>
+                <dd>
                   <Instant value={key().createdAt} />
-                </td>
-                <td role="cell" data-l="Expires">
+                </dd>
+                <dt>Expires</dt>
+                <dd>
                   <Expiry expiresAt={key().expiresAt} />
-                </td>
-                <td role="cell" class="is-act">
-                  <AlertDialogTrigger
-                    controller={props.confirmRevoke}
-                    payload={{ id: key().id, name: key().name, start: key().start }}
-                    class={buttonVariants({ variant: "destructive" })}
-                    aria-label={`Revoke ${keyLabel(key())}`}
-                  >
-                    Revoke
-                  </AlertDialogTrigger>
-                </td>
-              </tr>
-            );
-          }}
-        </For>
-      </tbody>
-    </table>
+                </dd>
+              </dl>
+            </ItemContent>
+            <ItemActions class="max-sm:w-full">
+              <AlertDialogTrigger
+                controller={props.confirmRevoke}
+                payload={{ id: key().id, name: key().name, start: key().start }}
+                class={buttonVariants({ variant: "destructive" })}
+                aria-label={`Revoke ${keyLabel(key())}`}
+              >
+                Revoke
+              </AlertDialogTrigger>
+            </ItemActions>
+          </Item>
+        )}
+      </For>
+    </ItemGroup>
   );
 }
 
@@ -483,10 +462,10 @@ function Permissions(props: { permissions: ApiKey["permissions"] }) {
   const entries = () => Object.entries(props.permissions ?? {});
   return (
     <Show when={entries().length > 0} fallback="None">
-      <ul class="plain">
+      <ul>
         <For each={entries()}>
           {([resource, actions]) => (
-            <li class="mono">
+            <li class="font-mono">
               {resource}: {actions.join(", ")}
             </li>
           )}

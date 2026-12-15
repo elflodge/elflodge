@@ -11,6 +11,7 @@ import { BATCH_ID_PATTERN, jobIdSchema, jobStatusSchema, type Runner } from "con
 import { For, createMemo, createSignal, deep, latest } from "solid-js";
 import * as z from "zod/mini";
 
+import { PageHeader } from "~/components/PageHeader.tsx";
 import { buttonVariants } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { NativeSelect } from "~/components/ui/native-select";
@@ -77,14 +78,11 @@ function Jobs() {
   return (
     <>
       <div hidden={listFailed()}>
-        <div class="head">
-          <h1>Jobs</h1>
-          <div class="controls">
-            <Link class={buttonVariants({ variant: "default" })} to="/jobs/new">
-              Submit a job
-            </Link>
-          </div>
-        </div>
+        <PageHeader title="Jobs">
+          <Link class={buttonVariants({ variant: "default" })} to="/jobs/new">
+            Submit a job
+          </Link>
+        </PageHeader>
         <Filters filters={filters()} runners={roster() ?? []} />
       </div>
       <Outlet />

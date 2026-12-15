@@ -7,7 +7,7 @@ import {
   JOB_STARTED,
   type Job,
 } from "contract";
-import { For, Show, createMemo, latest } from "solid-js";
+import { Show, createMemo, latest } from "solid-js";
 
 import { duration, spokenDuration } from "../duration.ts";
 import { DATE_TIME_SECONDS, TIME_SECONDS, USD_BUDGET, formatCount, formatUsd } from "../format.ts";
@@ -17,6 +17,7 @@ import { shortIds } from "../short-ids.ts";
 import { CopyButton } from "./CopyButton.tsx";
 import { Instant, LastContact } from "./Instant.tsx";
 import { JobSubmitter, RunnerReference } from "./JobReferences.tsx";
+import { RecordLabels } from "./RecordDetails.tsx";
 import { TextPreview } from "./TextPreview.tsx";
 import { ToolCallsLedger } from "./ToolCallsLedger.tsx";
 
@@ -36,12 +37,12 @@ export function JobFacts(props: { job: Job; readAt: number }) {
       <h2 id="job-facts">The job</h2>
       <dl>
         <dt>ID</dt>
-        <dd class="mono selectable">{props.job.id}</dd>
+        <dd class="font-mono select-all">{props.job.id}</dd>
         <Show when={props.job.customId} keyed>
           {(name) => (
             <>
               <dt>Custom ID</dt>
-              <dd class="mono whole-id">{name}</dd>
+              <dd class="font-mono whitespace-break-spaces">{name}</dd>
             </>
           )}
         </Show>
@@ -50,7 +51,7 @@ export function JobFacts(props: { job: Job; readAt: number }) {
             <>
               <dt>Batch</dt>
               <dd>
-                <Link class="mono stands-alone" to="/batches/$id" params={{ id: batch }}>
+                <Link class="font-mono stands-alone" to="/batches/$id" params={{ id: batch }}>
                   {batch}
                 </Link>{" "}
                 <Link class="stands-alone" to="/jobs" search={{ batchId: batch }}>
@@ -70,22 +71,7 @@ export function JobFacts(props: { job: Job; readAt: number }) {
             </>
           )}
         </Show>
-        <Show when={props.job.labels && Object.keys(props.job.labels).length}>
-          <dt>Labels</dt>
-          <dd>
-            <ul class="labels">
-              <For each={Object.entries(props.job.labels ?? {})}>
-                {(entry) => (
-                  <li>
-                    <span class="lk">{entry[0]}</span>
-                    <span class="leq">=</span>
-                    {entry[1]}
-                  </li>
-                )}
-              </For>
-            </ul>
-          </dd>
-        </Show>
+        <RecordLabels labels={props.job.labels} />
         <Show when={!props.job.deletedAt}>
           <dt>Runner</dt>
           <dd>
@@ -105,7 +91,7 @@ export function JobFacts(props: { job: Job; readAt: number }) {
                 runner={props.job.runner}
                 shortId={runnerId() ?? props.job.runner?.id}
               />
-              <span class="sub">
+              <span class="note">
                 last seen <LastContact at={props.job.runner?.lastSeenAt} readAt={props.readAt} />
               </span>
             </Show>
@@ -174,31 +160,32 @@ export function JobLimits(props: { job: Job; resumeOffered: boolean; countFrom?:
     return from && limit ? new Date(from.at.getTime() + limit * 1000) : undefined;
   };
   return (
-    <section aria-labelledby="job-limits">
+    <section class="record-section" aria-labelledby="job-limits">
       <h2 id="job-limits">
         {props.job.deletedAt ? "Usage" : props.job.startedAt ? "Limits and usage" : "Limits"}
       </h2>
-      <div class="limits">
-        <div class="limit">
+      <div class="grid gap-4 sm:grid-cols-2">
+        <div class="min-w-0">
           <Show when={props.job.modelBudgetUsd} keyed>
             {(budget) => (
               <>
                 <h3>
                   Model budget <span class="unit">over its life</span>
                 </h3>
-                <p class="limit-value">
+                <p class="font-mono text-lg wrap-anywhere">
                   {USD_BUDGET.format(budget)} <span class="unit">USD</span>
+                  <Show when={cost() >= budget}>
+                    <span class="unit"> Budget reached</span>
+                  </Show>
                 </p>
                 <Show when={props.job.startedAt}>
-                  <div class={["scale", { "is-over": cost() >= budget }]}>
-                    <meter
-                      aria-label="Model budget used"
-                      min={0}
-                      max={budget}
-                      value={Math.min(cost(), budget)}
-                      aria-valuetext={`${formatUsd(cost())} of ${USD_BUDGET.format(budget)} USD, estimated`}
-                    />
-                  </div>
+                  <meter
+                    class="my-2"
+                    aria-label="Model budget used"
+                    max={budget}
+                    value={Math.min(cost(), budget)}
+                    aria-valuetext={`${formatUsd(cost())} of ${USD_BUDGET.format(budget)} USD, estimated`}
+                  />
                 </Show>
               </>
             )}
@@ -206,37 +193,35 @@ export function JobLimits(props: { job: Job; resumeOffered: boolean; countFrom?:
           <Show when={props.job.startedAt}>
             <dl>
               <dt>Cost{suffix()}</dt>
-              <dd>
+              <dd class="font-mono">
                 {formatUsd(cost())} <span class="unit">USD, est.</span>
               </dd>
               <dt>Tokens{suffix()}</dt>
-              <dd>{formatCount(props.job.usage.totalTokens)}</dd>
+              <dd class="font-mono">{formatCount(props.job.usage.totalTokens)}</dd>
             </dl>
             <ToolCallsLedger calls={props.job.toolCalls} />
           </Show>
         </div>
         <Show when={props.job.runTimeoutSeconds} keyed>
           {(limit) => (
-            <div class="limit">
+            <div class="min-w-0">
               <h3>
                 Run timeout <span class="unit">each run</span>
               </h3>
-              <p class="limit-value">{duration(limit)}</p>
+              <p class="font-mono text-lg wrap-anywhere">{duration(limit)}</p>
               <Show when={measured()}>
-                <div class="scale">
-                  <meter
-                    aria-label="Run timeout counted so far"
-                    min={0}
-                    max={limit}
-                    value={Math.min(counted(), limit)}
-                    aria-valuetext={`about ${spokenDuration(counted())} of ${spokenDuration(limit)} at the report`}
-                  />
-                </div>
+                <meter
+                  class="my-2"
+                  aria-label="Run timeout counted so far"
+                  max={limit}
+                  value={Math.min(counted(), limit)}
+                  aria-valuetext={`about ${spokenDuration(counted())} of ${spokenDuration(limit)} at the report`}
+                />
                 <dl>
                   <dt>Counted so far</dt>
-                  <dd>about {duration(counted())} at the report</dd>
+                  <dd class="font-mono">about {duration(counted())} at the report</dd>
                   <dt>Times out at about</dt>
-                  <dd>
+                  <dd class="font-mono">
                     <Instant value={timesOutAt()} format={TIME_SECONDS} />
                   </dd>
                 </dl>
@@ -249,23 +234,6 @@ export function JobLimits(props: { job: Job; resumeOffered: boolean; countFrom?:
                   </p>
                 </Show>
               </Show>
-              <Show
-                when={
-                  props.job.startedAt &&
-                  props.job.status === "failed" &&
-                  props.job.failure.reason === "runTimedOut"
-                }
-              >
-                <div class="scale is-over">
-                  <meter
-                    aria-label="Run timeout reached"
-                    min={0}
-                    max={limit}
-                    value={limit}
-                    aria-valuetext="Run timeout reached"
-                  />
-                </div>
-              </Show>
             </div>
           )}
         </Show>
@@ -277,8 +245,8 @@ export function JobLimits(props: { job: Job; resumeOffered: boolean; countFrom?:
 export function JobOutputOrFailure(props: { text: string; failure?: boolean }) {
   const title = () => (props.failure ? "Failure message" : "Output");
   return (
-    <section class="output-or-failure" aria-labelledby="output-or-failure">
-      <div class="output-or-failure-head">
+    <section class="record-section" aria-labelledby="output-or-failure">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="output-or-failure">{title()}</h2>
         <Show when={!props.failure}>
           <CopyButton label="Copy Output" text={props.text} />

@@ -92,7 +92,8 @@ export async function openJob(hub: Hub, open: Open, journal: Journal, options?: 
 }
 
 /** Its status as the page shows it. */
-export const statusWord = (page: BrowserPage) => page.getByCSS(".status-lg");
+export const statusWord = (page: BrowserPage, word: string) =>
+  page.getByRole("status").getByText(word, { exact: true });
 
 /** The Output the page shows, as code. */
 export const output = (page: BrowserPage) => page.getByLabelText("Output").getByCSS("code");

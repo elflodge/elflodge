@@ -110,12 +110,13 @@ const ItemMedia = (rawProps: ItemMediaProps) => {
 
 type ItemContentProps = ComponentProps<"div">;
 
+// Show the full name or address before someone changes a role or removes a record.
 const ItemContent = (props: ItemContentProps) => (
   <div
     data-slot="item-content"
     {...props}
     class={cn(
-      "gap-1 group-data-[size=xs]/item:gap-0 flex flex-1 flex-col [&+[data-slot=item-content]]:flex-none",
+      "gap-1 group-data-[size=xs]/item:gap-0 flex min-w-0 flex-1 flex-col wrap-anywhere [&+[data-slot=item-content]]:flex-none",
       props.class,
     )}
   />
@@ -128,7 +129,7 @@ const ItemTitle = (props: ItemTitleProps) => (
     data-slot="item-title"
     {...props}
     class={cn(
-      "gap-2 text-sm leading-snug font-medium underline-offset-4 line-clamp-1 flex w-fit items-center",
+      "gap-2 text-sm leading-snug font-medium underline-offset-4 flex w-fit max-w-full items-center",
       props.class,
     )}
   />

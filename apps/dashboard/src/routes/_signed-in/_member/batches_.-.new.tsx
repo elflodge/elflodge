@@ -1,3 +1,4 @@
+import { TriangleAlert } from "@lucide/solid";
 import { isSchemaIssue } from "@orpc/contract";
 import { useMutation, useQueryClient } from "@tanstack/solid-query";
 import { Link, createFileRoute, useRouter } from "@tanstack/solid-router";
@@ -19,6 +20,7 @@ import {
   onSettled,
 } from "solid-js";
 
+import { PageHeader } from "~/components/PageHeader.tsx";
 import { buttonVariants, Button } from "~/components/ui/button";
 import { Input, inputClass } from "~/components/ui/input";
 import { Progress } from "~/components/ui/progress";
@@ -482,11 +484,9 @@ function SubmitBatch() {
   return (
     <>
       <RecordCrumbs to="/batches" />
-      <div class="head">
-        <h1>Submit a Batch</h1>
-      </div>
+      <PageHeader title="Submit a Batch" />
       <form
-        class="fields is-wide"
+        class="fields max-w-2xl"
         ref={(form) => {
           formElement = form;
         }}
@@ -550,7 +550,7 @@ function SubmitBatch() {
           hint="Pauses the Batch when its jobs fail, so a flaw they share shows after a few jobs instead of after all of them."
           error={refused("breaker")}
         >
-          <label class="check">
+          <label class="check font-medium">
             <input
               type="checkbox"
               name="breaker"
@@ -787,8 +787,8 @@ function AgainstLimit(props: { over: string | undefined; children: string }) {
   return (
     <Show when={props.over} fallback={props.children} keyed>
       {(over) => (
-        <span class="is-over">
-          <span class="mark mark-error" aria-hidden="true" />
+        <span class="text-destructive">
+          <TriangleAlert class="mr-1" />
           {`${props.children}, ${over}`}
         </span>
       )}
@@ -803,7 +803,7 @@ function Facts(props: { facts: ReturnType<typeof draftFacts>; limitsFailed: bool
   const files = () => props.facts.files;
   const budgets = () => props.facts.budgets;
   return (
-    <dl id="submit-facts" tabindex="-1" aria-label="What Submit sends">
+    <dl class="border-t" id="submit-facts" tabindex="-1" aria-label="What Submit sends">
       <dt>Jobs</dt>
       <dd>
         <AgainstLimit
@@ -883,8 +883,8 @@ function Sending(props: { progress: SendProgress | undefined }) {
     props.progress?.step === "uploading" ? props.progress.figures : undefined;
   const words = () => (props.progress ? stepWords[props.progress.step] : "");
   return (
-    <div class={words() ? "sending" : undefined}>
-      <p role="status" class={words() ? "note" : "vh"}>
+    <div class={words() ? "flex flex-wrap items-center gap-x-3 gap-y-1" : undefined}>
+      <p role="status" class={words() ? "basis-full" : "sr-only"}>
         {words()}
       </p>
       <Show when={reading()} keyed>

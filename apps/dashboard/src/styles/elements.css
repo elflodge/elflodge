@@ -1,217 +1,48 @@
-/* Plain elements: semantic HTML with no class already looks like the system.
-   Every value comes from tokens.css. Named parts are in components.css. */
-
-html {
-  text-size-adjust: 100%;
-  scrollbar-color: var(--c-ink-3) var(--c-ground-2);
-  accent-color: var(--primary);
-}
+/* Solid UI supplies the page colours. Plain links and native fields need visible focus too. */
 body {
-  background: var(--c-ground);
-  color: var(--c-ink);
-  font: var(--weight-regular) var(--text-sm) / var(--leading) var(--font-sans);
-  font-variant-numeric: tabular-nums;
-}
-::selection {
-  background: var(--c-selection);
-  color: var(--c-ink);
+  @apply text-sm tabular-nums;
 }
 :focus-visible {
-  outline: 2px solid var(--c-focus);
-  outline-offset: 2px;
-  border-radius: 1px;
+  @apply outline-2 outline-offset-2 outline-ring;
 }
-
-/* ---- Text ---- */
-h1,
-h2,
-h3,
-h4 {
-  line-height: var(--leading-tight);
-  font-weight: var(--weight-strong);
-  text-wrap: balance;
+a {
+  @apply underline underline-offset-4;
 }
 h1 {
-  font-size: var(--text-2xl);
-  letter-spacing: -0.01em;
+  @apply text-2xl font-semibold tracking-tight;
 }
 h2 {
-  font-size: var(--text-lg);
+  @apply text-lg font-semibold;
 }
-h3,
-h4 {
-  font-size: var(--text-sm);
-}
-small {
-  font-size: var(--text-xs);
-}
-strong,
-b {
-  font-weight: var(--weight-strong);
-}
-del {
-  text-decoration-thickness: 1px;
-  color: var(--c-ink-2);
+h3 {
+  @apply text-base font-medium;
 }
 time {
-  white-space: nowrap;
+  @apply whitespace-nowrap;
 }
-abbr[title] {
-  text-decoration: none;
-}
-hr {
-  border: 0;
-  border-top: var(--rule) solid var(--c-rule);
-  margin: var(--space-4) 0;
+.lucide {
+  @apply inline-block size-4 shrink-0 align-text-bottom;
 }
 mark {
-  background: var(--c-lamp-wash);
-  color: inherit;
-}
-
-/* Every link in content is underlined at rest, in a quieter tint of its colour, and at full strength
-   under the pointer or the keyboard. Only the top bar's links and links drawn as buttons go without
-   (components.css). */
-a {
-  color: var(--c-link);
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.22em;
-  text-decoration-color: var(--c-underline);
-}
-a:hover,
-a:focus-visible {
-  text-decoration-color: currentColor;
-}
-
-/* What a person might copy or compare: the mono, with code ligatures off so it reads as typed. */
-code,
-kbd,
-samp,
-pre {
-  font-family: var(--font-mono);
-  font-size: var(--mono-size);
-  font-weight: var(--weight-mono);
-  font-variant-ligatures: none;
-  font-feature-settings: "calt" 0;
-}
-pre code {
-  font-size: 1em;
-}
-
-/* ---- Lists: markers and an indent, which Tailwind's reset removes. A Solid UI part, such as a
-   breadcrumb, sets its own; a named part's class overrides these, as they weigh nothing. ---- */
-:where(ul:not([data-slot]), ol:not([data-slot])) {
-  padding-left: 1.2em;
-  list-style: revert;
-}
-
-/* ---- A table is ruled: a hairline per row, heads small and quiet, a double rule above a total. ---- */
-table {
-  width: 100%;
-  font-size: var(--text-sm);
-}
-caption {
-  text-align: start;
-  font-size: var(--text-xs);
-  color: var(--c-ink-2);
-  padding-bottom: var(--space-1);
-}
-/* Row height holds at --row whatever the text: the padding is what the line and the hairline leave. */
-th,
-td {
-  padding: calc((var(--row) - 1lh - var(--rule)) / 2) var(--space-3)
-    calc((var(--row) - 1lh - var(--rule)) / 2) 0;
-  text-align: start;
-  vertical-align: top;
-  border-bottom: var(--rule) solid var(--c-rule);
-}
-th:last-child,
-td:last-child {
-  padding-right: 0;
-}
-tbody th {
-  font-weight: var(--weight-regular);
-}
-thead th {
-  font-weight: var(--weight-medium);
-  font-size: var(--text-xs);
-  color: var(--c-ink-2);
-  vertical-align: bottom;
-  padding-top: var(--space-2);
-  padding-bottom: var(--space-1);
-  border-bottom-color: var(--c-ink-3);
-}
-tfoot th,
-tfoot td {
-  border-top: var(--rule-total) var(--c-rule-strong);
-  border-bottom: 0;
-  font-weight: var(--weight-strong);
-  padding-top: var(--space-2);
-}
-
-/* ---- A definition list is ruled facts: one line each, the value at a fixed start. ---- */
-dl {
-  display: grid;
-  grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr);
-}
-dt,
-dd {
-  min-width: 0;
-  padding: calc((var(--row) - 1lh - var(--rule)) / 2) 0;
-  border-bottom: var(--rule) solid var(--c-rule);
-}
-dt {
-  color: var(--c-ink-2);
-  padding-right: var(--space-4);
-}
-dd {
-  overflow-wrap: anywhere;
-}
-/* Narrow: each value under its name. */
-@media (max-width: 480px) {
-  dl {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  dt {
-    border-bottom: 0;
-    padding-bottom: 0;
-  }
-}
-
-/* ---- Controls: Solid UI's classes draw buttons, text fields and selects (components/ui). A native
-   checkbox or radio takes the theme's primary colour from accent-color above. ---- */
-input[type="checkbox"],
-input[type="radio"] {
-  width: 1rem;
-  height: 1rem;
-}
-label {
-  cursor: default;
+  @apply bg-primary text-primary-foreground;
 }
 fieldset {
   min-width: 0;
 }
-legend {
-  font-weight: var(--weight-medium);
+input[type="checkbox"],
+input[type="radio"] {
+  @apply size-4 accent-primary;
 }
 
-details > summary {
-  cursor: pointer;
+/* Record values need the full width when the label and value no longer fit side by side. */
+dl {
+  @apply grid sm:grid-cols-[minmax(7rem,max-content)_minmax(0,1fr)];
 }
-summary {
-  padding-block: calc((var(--control) - 1lh) / 2);
-  color: var(--c-link);
-  font-weight: var(--weight-medium);
+dt {
+  @apply pt-2 text-muted-foreground sm:border-b sm:py-2 sm:pr-4;
 }
-summary::marker {
-  color: var(--c-ink-2);
-}
-
-@media (max-width: 640px), (pointer: coarse) {
-  summary {
-    padding-block: calc((var(--control-touch) - 1lh) / 2);
-  }
+dd {
+  @apply min-w-0 border-b pb-2 wrap-anywhere sm:pt-2;
 }
 
 @media (prefers-reduced-motion: reduce) {

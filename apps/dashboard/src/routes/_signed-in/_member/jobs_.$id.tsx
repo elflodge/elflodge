@@ -1,6 +1,6 @@
 import { skipToken, useQuery } from "@tanstack/solid-query";
 import { Link, createFileRoute, notFound, useRouteContext } from "@tanstack/solid-router";
-import { jobRefSchema, problemOf, type Job } from "contract";
+import { jobRefSchema, problemOf } from "contract";
 import {
   Match,
   Show,
@@ -13,8 +13,6 @@ import {
   onSettled,
 } from "solid-js";
 
-import { Skeleton } from "~/components/ui/skeleton";
-
 import { HubReadError, hubFailureDetail } from "../../../api-client.ts";
 import { FailedReadNotice, ReadErrorPage } from "../../../components/FailedReadNotice.tsx";
 import { FallbackPage } from "../../../components/FallbackPage.tsx";
@@ -22,9 +20,11 @@ import { Instant } from "../../../components/Instant.tsx";
 import { JobActivity } from "../../../components/JobActivity.tsx";
 import { JobControls } from "../../../components/JobControls.tsx";
 import { JobFacts, JobLimits, JobOutputOrFailure } from "../../../components/JobRecord.tsx";
+import { jobName } from "../../../components/JobReferences.tsx";
 import { RunSentence } from "../../../components/JobRun.tsx";
 import { JobTimeline } from "../../../components/JobTimeline.tsx";
 import { RecordCrumbs } from "../../../components/RecordCrumbs.tsx";
+import { LoadingRecord, RecordHeading } from "../../../components/RecordDetails.tsx";
 import { focusIfLost } from "../../../form.ts";
 import { TIME_ZONED, timeZoneNote } from "../../../format.ts";
 import { readJobEvent } from "../../../job-event-record.ts";
@@ -37,11 +37,6 @@ import { browserOnline, readIsFresh } from "../../../read-freshness.ts";
 // UUIDs in addresses accept either case. The hub returns them in lowercase, including on a control.
 function jobQuery(id: string) {
   return orpc.jobs.get.queryOptions({ input: { id: id.toLowerCase() } });
-}
-
-/** What names a job in its heading and title: its Custom ID unless blank, else its ID. */
-function jobName(job: Pick<Job, "id" | "customId">) {
-  return job.customId?.trim() ? job.customId : job.id;
 }
 
 export const Route = createFileRoute("/_signed-in/_member/jobs_/$id")({
@@ -64,24 +59,7 @@ export const Route = createFileRoute("/_signed-in/_member/jobs_/$id")({
     }
   },
   remountDeps: ({ params }) => params.id,
-  pendingComponent: () => (
-    <>
-      <div class="head">
-        <h1 class="subject">
-          <span class="kind">Job</span>
-          <Skeleton class="my-1 h-5 w-48" />
-        </h1>
-      </div>
-      <div aria-busy="true">
-        <Skeleton class="h-3" />
-        <Skeleton class="h-3 w-[70%]" />
-        <Skeleton class="h-3 w-24" />
-      </div>
-      <p class="vh" role="status">
-        Loading the job
-      </p>
-    </>
-  ),
+  pendingComponent: () => <LoadingRecord kind="Job" />,
   notFoundComponent: (props) => (
     <MissingJob id={typeof props.data === "string" ? props.data : ""} />
   ),
@@ -101,11 +79,11 @@ function MissingJob(props: { id: string; deleted?: boolean; replaced?: boolean }
   return (
     <FallbackPage heading={props.deleted ? "This job was deleted" : "Job not found"}>
       <Show when={!props.deleted}>
-        <p class="prose">
-          No job with the ID <code class="job-address">{props.id}</code>.
+        <p class="intro">
+          No job with the ID <code class="wrap-anywhere">{props.id}</code>.
         </p>
       </Show>
-      <p class="prose">
+      <p class="intro">
         <Link
           to="/jobs"
           class="stands-alone"
@@ -199,12 +177,9 @@ function JobPage() {
       }
     >
       <RecordCrumbs to="/jobs" batchId={job().batchId} />
-      <div class="head">
-        <h1 class="subject">
-          <span class="kind">Job</span>
-          <span class="whole-id">{jobName(job())}</span>
-        </h1>
-      </div>
+      <RecordHeading kind="Job">
+        <span class="whitespace-break-spaces">{jobName(job())}</span>
+      </RecordHeading>
       <Show
         when={
           !job().deletedAt &&
@@ -218,7 +193,7 @@ function JobPage() {
       <p class="note">{timeZoneNote()}</p>
       <Switch>
         <Match when={!online()}>
-          <p class="note is-unknown">
+          <p class="note text-unknown">
             This browser is offline. The job was last read at{" "}
             <Instant value={new Date(read.dataUpdatedAt)} format={TIME_ZONED} />.
           </p>
@@ -232,7 +207,7 @@ function JobPage() {
           />
         </Match>
         <Match when={waitingForRead()}>
-          <p class="note is-unknown">
+          <p class="note text-unknown">
             The job has not been read since{" "}
             <Instant value={new Date(read.dataUpdatedAt)} format={TIME_ZONED} />.
           </p>
@@ -240,7 +215,7 @@ function JobPage() {
       </Switch>
       <div class="record-with-aside">
         <div class="record-sections">
-          <div>
+          <div class="notice-flow">
             <JobControls
               job={job()}
               lastRecorded={lastRecorded()}

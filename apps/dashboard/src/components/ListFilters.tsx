@@ -46,7 +46,7 @@ export function StatusFilters<T extends string>(props: {
 }) {
   return (
     <FieldGroup label="Status">
-      <div class="check-group">
+      <div class="flex flex-wrap gap-x-4">
         <For each={props.statuses}>
           {(status) => (
             <label class="check">
@@ -56,7 +56,6 @@ export function StatusFilters<T extends string>(props: {
                 value={status}
                 defaultChecked={props.selected?.includes(status) ?? false}
               />
-              <span class={["mark", `mark-${status}`]} aria-hidden="true" />
               {props.words[status]}
             </label>
           )}
@@ -119,7 +118,7 @@ export function ListFilters<T extends Record<string, unknown>>(props: {
   );
 
   return (
-    <div class="list-filters">
+    <div class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 wrap-anywhere">
       {/* In the body, as FormDialog is, so rows a poll adds behind the sheet are inert too. */}
       <Sheet controller={sheet} container={document.body}>
         <SheetTrigger id={triggerId()} class={buttonVariants({ variant: "outline" })}>
@@ -135,7 +134,7 @@ export function ListFilters<T extends Record<string, unknown>>(props: {
               form = element;
             }}
             id={formId}
-            class="sheet-b"
+            class="grid gap-3 overflow-y-auto px-4 py-1"
             onReset={props.onReset}
             onSubmit={onSubmit}
           >
@@ -150,7 +149,7 @@ export function ListFilters<T extends Record<string, unknown>>(props: {
       </Sheet>
       <Show when={props.applied.length}>
         {/* Safari drops a list's role with its markers. */}
-        <ul role="list" aria-label="Applied filters">
+        <ul class="contents whitespace-pre-wrap" role="list" aria-label="Applied filters">
           <For each={props.applied}>{(criterion) => <li>{criterion}</li>}</For>
         </ul>
         <ClearFiltersLink to={props.to}>Clear</ClearFiltersLink>

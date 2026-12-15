@@ -1,3 +1,4 @@
+import { Activity, Circle, CirclePause, CircleQuestionMark, CircleX, Clock } from "@lucide/solid";
 import type { JSX } from "@solidjs/web";
 import type { UseQueryResult } from "@tanstack/solid-query";
 import { useQuery } from "@tanstack/solid-query";
@@ -20,8 +21,8 @@ export function HubStrip() {
   );
 
   return (
-    <section class="hubstrip" aria-label="The hub now">
-      <ul class="hubstate">
+    <section class="border-b bg-muted/50 px-4 text-xs lg:px-6" aria-label="The hub now">
+      <ul class="flex flex-wrap gap-x-4 *:inline-flex *:items-center *:gap-1 sm:justify-end">
         <Show
           when={online()}
           fallback={<Failed>The hub cannot be read: this browser is offline.</Failed>}
@@ -34,18 +35,9 @@ export function HubStrip() {
               // Runners there are, none of them connected: their jobs' statuses are unknown.
               const noneConnected = () => list().length > 0 && connected() === 0;
               return (
-                <li class={{ "hub-unknown": noneConnected() }}>
-                  <Link to="/runners">
-                    <span
-                      class={[
-                        "mark",
-                        {
-                          "mark-connected": connected() > 0,
-                          "mark-disconnected": connected() === 0,
-                        },
-                      ]}
-                      aria-hidden="true"
-                    />
+                <li class={{ "text-unknown": noneConnected() }}>
+                  <Link class="stands-alone gap-1" to="/runners">
+                    <Circle class={connected() > 0 ? "fill-current text-success" : undefined} />
                     {list().length === 0
                       ? "No Runners"
                       : `Runners ${formatCount(connected())} of ${formatCount(list().length)} connected`}
@@ -64,46 +56,56 @@ export function HubStrip() {
               return (
                 <>
                   {/* A count of running jobs may say agents (CONTEXT.md). */}
-                  <li class={{ "hub-unknown": allRunningUnknown() }}>
-                    <Link activeOptions={{ exact: true }} to="/jobs" search={{ status: "running" }}>
-                      <span
-                        class={[
-                          "mark",
-                          allRunningUnknown() ? "mark-unknown" : "mark-running",
-                          { "is-out": running() === 0 },
-                        ]}
-                        aria-hidden="true"
-                      />
+                  <li class={{ "text-unknown": allRunningUnknown() }}>
+                    <Link
+                      class="stands-alone gap-1"
+                      activeOptions={{ exact: true }}
+                      to="/jobs"
+                      search={{ status: "running" }}
+                    >
+                      <Show
+                        when={allRunningUnknown()}
+                        fallback={<Activity class={running() > 0 ? "text-live" : undefined} />}
+                      >
+                        <CircleQuestionMark />
+                      </Show>
                       {formatCount(running())} {plural(running(), "agent", "agents")} running
                       {allRunningUnknown() && ", status unknown"}
                     </Link>
                   </li>
                   <li>
-                    <Link activeOptions={{ exact: true }} to="/jobs" search={{ status: "queued" }}>
-                      <span class="mark mark-queued" aria-hidden="true" />
+                    <Link
+                      class="stands-alone gap-1"
+                      activeOptions={{ exact: true }}
+                      to="/jobs"
+                      search={{ status: "queued" }}
+                    >
+                      <Clock />
                       {formatCount(read().jobCounts.queued)} queued
                     </Link>
                   </li>
                   <Show when={read().jobCounts.paused > 0}>
                     <li>
                       <Link
+                        class="stands-alone gap-1"
                         activeOptions={{ exact: true }}
                         to="/jobs"
                         search={{ status: "paused" }}
                       >
-                        <span class="mark mark-paused" aria-hidden="true" />
+                        <CirclePause />
                         {formatCount(read().jobCounts.paused)} paused
                       </Link>
                     </li>
                   </Show>
                   <Show when={unknownTotal() > 0}>
-                    <li class="hub-unknown">
+                    <li class="text-unknown">
                       <Link
+                        class="stands-alone gap-1"
                         activeOptions={{ exact: true }}
                         to="/jobs"
                         search={{ statusUnknown: "true" }}
                       >
-                        <span class="mark mark-unknown" aria-hidden="true" />
+                        <CircleQuestionMark />
                         {formatCount(unknownTotal())} status unknown
                       </Link>
                     </li>
@@ -144,8 +146,8 @@ function Read<T>(props: {
       </Match>
       <Match when={props.query.dataUpdatedAt} keyed>
         {(answeredAt) => (
-          <li class="hub-unknown">
-            <span class="mark mark-unknown" aria-hidden="true" />
+          <li class="text-unknown">
+            <CircleQuestionMark />
             <span>
               {props.what} have not been read since{" "}
               <Instant value={new Date(answeredAt)} format={TIME_ZONED} />.
@@ -160,8 +162,8 @@ function Read<T>(props: {
 /** The strip has room for one short line about the failure. */
 function Failed(props: { children: JSX.Element }) {
   return (
-    <li class="hub-failed">
-      <span class="mark mark-failed" aria-hidden="true" />
+    <li class="text-destructive">
+      <CircleX />
       <span>{props.children}</span>
     </li>
   );

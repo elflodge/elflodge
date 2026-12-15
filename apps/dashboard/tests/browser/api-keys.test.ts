@@ -223,7 +223,9 @@ test("a key listed while another's revocation is pending cannot take over its di
   hub.apiKeys.list.answers([original]);
   await dialog.getByRole("button", revokeEarlier).click();
   await expect.element(page.getByRole("status").filter({ hasText: "is revoked" })).toHaveFocus();
-  await expect.element(page.getByRole("row").filter({ hasText: "earlier key" })).toHaveLength(0);
+  await expect
+    .element(page.getByRole("listitem").filter({ hasText: "earlier key" }))
+    .toHaveLength(0);
 
   const revoke = { name: /^Revoke original revocation / };
   await page.getByRole("button", revoke).click();
@@ -311,7 +313,7 @@ test("Create key cannot be left while the hub answers, then shows the key with C
   await userEvent.keyboard("{Escape}");
   // What a reload keeps is the address: the app mounted again there, with nothing it read before.
   mountAgain();
-  await expect.element(page.getByRole("row").filter({ hasText: "held key" })).toBeVisible();
+  await expect.element(page.getByRole("listitem").filter({ hasText: "held key" })).toBeVisible();
   expect(document.documentElement.outerHTML).not.toContain(answer.key);
 });
 
@@ -345,7 +347,7 @@ test.for(["Create key", "Add Runner"] as const)(
     if (task === "Create key") {
       // The key it may have made shows behind the dialog, to check.
       await expect
-        .element(page.getByCSS("tbody tr").filter({ hasText: "unconfirmed" }))
+        .element(page.getByRole("listitem").filter({ hasText: "unconfirmed" }))
         .toHaveLength(1);
     }
     expect(printed.errors()).toBe(1);

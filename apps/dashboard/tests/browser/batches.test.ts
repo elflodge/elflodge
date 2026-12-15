@@ -134,7 +134,7 @@ test("a member sees a Batch control in flight and its result on the record and l
   await counts.arrived;
   const ledger = page.getByRole("table", { name: "Jobs by status" });
   await expect
-    .element(ledger.getByRole("row").filter({ hasText: "Succeeded" }).getByCSS("td.num"))
+    .element(ledger.getByRole("row").filter({ hasText: "Succeeded" }).getByRole("cell").first())
     .toHaveTextContent("1");
   expect(hub.batches.get.calls).toHaveLength(reads);
   await expect.element(page.getByRole("status").filter({ hasText: "By a caller" })).toHaveFocus();
@@ -273,5 +273,21 @@ test("a Batch ledger opens the jobs it counts and a job links back to the Batch"
     .getByRole("navigation", { name: "Where this is" })
     .getByRole("link", { name: id })
     .click();
+  await expect.element(page.getByRole("heading", { level: 1 })).toMatchTextContent(id);
+});
+
+test("the Batch ID still opens the Batch when its jobs link wraps below it", async ({
+  hub,
+  open,
+}) => {
+  const id = "customer-statements-december-26";
+  const job = aJob("invoice", { batchId: id });
+  hub.batches.get.answers(aBatch(id));
+  hub.jobs.get.answers(job);
+  hub.jobs.events.answers({ events: [], hasMore: false, status: job.status, job });
+  const page = await open(`jobs/${job.id}`, { viewport: { width: 320, height: 720 } });
+  const facts = page.getByRole("complementary");
+  // Press near the start of the ID, directly above “its jobs” on the next line.
+  await facts.getByRole("link", { name: id }).click({ position: { x: 16, y: 12 } });
   await expect.element(page.getByRole("heading", { level: 1 })).toMatchTextContent(id);
 });

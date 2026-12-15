@@ -1,8 +1,14 @@
 import { size } from "effect/Iterable";
 import { linesIterator } from "effect/String";
-import { Show, createMemo, createSignal, createUniqueId, flush, onSettled } from "solid-js";
+import { Show, createMemo, createSignal, flush, onSettled } from "solid-js";
 
-import { buttonVariants } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
+import {
+  CodeBlock,
+  CodeBlockContent,
+  CodeBlockLine,
+  CodeBlockFooter,
+} from "~/components/ui/code-block";
 
 import { formatCount } from "../format.ts";
 
@@ -12,14 +18,12 @@ export function countLines(text: string) {
 
 /** Shorten the text by rendered lines: one logical line can fill a phone screen when it wraps. */
 export function TextPreview(props: {
-  id?: string;
+  id: string;
   text: string;
   label: string;
-  prose?: boolean;
   wraps?: boolean;
   wholeTextLabel?: string;
 }) {
-  const id = props.id ?? createUniqueId();
   const lines = createMemo(() => countLines(props.text));
   const [limitExceeded, setLimitExceeded] = createSignal<number>();
   const [expanded, setExpanded] = createSignal(false);
@@ -39,58 +43,43 @@ export function TextPreview(props: {
     return () => observer.disconnect();
   });
 
-  const content = () => (
-    <span
-      ref={(element) => {
-        text = element;
-      }}
-    >
-      {props.text}
-    </span>
-  );
   return (
-    <div class="preview">
-      <Show
-        when={props.prose}
-        fallback={
-          <pre
-            id={id}
-            class={["code", "text-preview", { wraps: !!props.wraps }]}
-            tabindex="0"
-            aria-label={props.label}
-          >
-            <code>{content()}</code>
-          </pre>
-        }
-      >
-        <p id={id} class="say text-preview">
-          <span>{content()}</span>
-        </p>
-      </Show>
+    <CodeBlock class="preview mt-2">
+      <CodeBlockContent id={props.id} wrap={props.wraps} aria-label={props.label}>
+        <CodeBlockLine
+          ref={(element) => {
+            text = element;
+          }}
+        >
+          {props.text}
+        </CodeBlockLine>
+      </CodeBlockContent>
       <Show when={limitExceeded()} keyed>
         {(limit) => (
-          <button
-            class={buttonVariants({ variant: "outline" })}
-            type="button"
-            aria-controls={id}
-            aria-expanded={expanded() ? "true" : "false"}
-            onClick={(event) => {
-              const shortening = expanded();
-              setExpanded(!shortening);
-              if (shortening) {
-                flush();
-                event.currentTarget.scrollIntoView({ block: "nearest" });
-              }
-            }}
-          >
-            {expanded()
-              ? "Show the first lines only"
-              : lines() > limit
-                ? `Show all ${formatCount(lines())} lines`
-                : (props.wholeTextLabel ?? "Show the whole text")}
-          </button>
+          <CodeBlockFooter class="justify-center">
+            <Button
+              variant="ghost"
+              type="button"
+              aria-controls={props.id}
+              aria-expanded={expanded() ? "true" : "false"}
+              onClick={(event) => {
+                const shortening = expanded();
+                setExpanded(!shortening);
+                if (shortening) {
+                  flush();
+                  event.currentTarget.scrollIntoView({ block: "nearest" });
+                }
+              }}
+            >
+              {expanded()
+                ? "Show the first lines only"
+                : lines() > limit
+                  ? `Show all ${formatCount(lines())} lines`
+                  : (props.wholeTextLabel ?? "Show the whole text")}
+            </Button>
+          </CodeBlockFooter>
         )}
       </Show>
-    </div>
+    </CodeBlock>
   );
 }

@@ -2,11 +2,11 @@ import type { JSX } from "@solidjs/web";
 import { useMutation } from "@tanstack/solid-query";
 import type { DialogController } from "@ui-sdk/solid/dialog";
 import { Field as SDKField, FieldDescription, FieldLabel } from "@ui-sdk/solid/field";
-import { RadioGroup } from "@ui-sdk/solid/radio";
 import { For, Show, createMemo, createSignal, createUniqueId, untrack } from "solid-js";
 
+import * as UI from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
-import { RadioGroupItem } from "~/components/ui/radio-group";
+import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 
 import { HUB_DEADLINE_MS } from "../api-client.ts";
 import { authClient, hasAuthCode, isAuthAccessError } from "../auth-client.ts";
@@ -21,7 +21,7 @@ import {
   type Member,
   type MemberRole,
 } from "../organization.ts";
-import { CopyButton } from "./CopyButton.tsx";
+import { CopyableCode } from "./CopyButton.tsx";
 import { Field } from "./Field.tsx";
 import { FormDialog } from "./FormDialog.tsx";
 import { Instant } from "./Instant.tsx";
@@ -65,18 +65,37 @@ function RoleChoices(props: {
           each={owner() ? (["member", "admin", "owner"] as const) : (["member", "admin"] as const)}
         >
           {(role) => (
-            <SDKField class="role-choice">
-              <RadioGroupItem value={role} />
-              <div>
-                <FieldLabel>{ROLE_LABEL[role]}</FieldLabel>
-                <FieldDescription class="note">
+            <SDKField
+              render={(part) => (
+                <UI.Field
+                  {...part}
+                  role={undefined}
+                  orientation="horizontal"
+                  class="relative min-h-8 touch:min-h-11"
+                />
+              )}
+            >
+              <RadioGroupItem class="z-10" value={role} />
+              <UI.FieldContent>
+                {/* The permission description is part of the target. Keep the radio above the label. */}
+                <FieldLabel
+                  render={(part) => (
+                    <UI.FieldLabel
+                      {...part}
+                      class="after:absolute after:inset-0 after:cursor-pointer"
+                    />
+                  )}
+                >
+                  {ROLE_LABEL[role]}
+                </FieldLabel>
+                <FieldDescription render={(part) => <UI.FieldDescription {...part} />}>
                   {role === "member"
                     ? "Submits, reads and controls jobs and Batches. Each job spends money on models. Sees Runners and members."
                     : role === "admin"
                       ? "Also manages API keys, reads Usage, removes Runners, invites and removes members and changes their roles, owners excepted."
                       : `Also invites, changes and removes owners${props.own ? "." : ", you included."}`}
                 </FieldDescription>
-              </div>
+              </UI.FieldContent>
             </SDKField>
           )}
         </For>
@@ -88,7 +107,7 @@ function RoleChoices(props: {
 export function InvitationAddressNote() {
   return (
     <Show when={isLoopback(window.location.hostname)}>
-      <p class="note">
+      <p class="max-w-prose">
         This page's address reaches the hub only from this machine. Replace it with the address the
         invited person will use.
       </p>
@@ -159,31 +178,29 @@ export function InviteMember(props: {
       answer={{
         heading: (created) => (
           <>
-            The invitation for <span class="mono">{created.email}</span>
+            The invitation for <span class="font-mono">{created.email}</span>
           </>
         ),
         children: (created, focus) => (
           <>
-            <div class="copyable">
-              <pre class="code wraps command" tabindex="0" aria-label="Invitation link">
-                <Show when={isLoopback(created.link.hostname)} fallback={created.link.origin}>
-                  <mark class="placeholder">{created.link.origin}</mark>
-                </Show>
-                {created.link.pathname}
-                {created.link.hash}
-              </pre>
-              <CopyButton
-                text={created.link.href}
-                label="Copy the link"
-                describedBy={instructionsId}
-                buttonRef={focus.buttonRef}
-              />
-            </div>
+            <CopyableCode
+              name="Invitation link"
+              text={created.link.href}
+              label="Copy the link"
+              describedBy={instructionsId}
+              buttonRef={focus.buttonRef}
+            >
+              <Show when={isLoopback(created.link.hostname)} fallback={created.link.origin}>
+                <mark class="placeholder">{created.link.origin}</mark>
+              </Show>
+              {created.link.pathname}
+              {created.link.hash}
+            </CopyableCode>
             <InvitationAddressNote />
             <p id={instructionsId}>
-              Send this link to <span class="mono">{created.email}</span> yourself. It works once,
-              until <Instant value={created.expires} format={DATE_TIME_ZONED} />, and lets them join
-              as {asRole(created.role)}. It stays under Invitations until then.
+              Send this link to <span class="font-mono">{created.email}</span> yourself. It works
+              once, until <Instant value={created.expires} format={DATE_TIME_ZONED} />, and lets
+              them join as {asRole(created.role)}. It stays under Invitations until then.
             </p>
           </>
         ),
@@ -191,7 +208,7 @@ export function InviteMember(props: {
     >
       {(fields) => (
         <>
-          <p class="note">
+          <p>
             The hub sends no email. You get a link to send them yourself. To change a pending
             invitation, revoke it first and then invite the address again.
           </p>

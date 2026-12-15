@@ -1,9 +1,18 @@
+import { CircleQuestionMark } from "@lucide/solid";
 import { useQuery } from "@tanstack/solid-query";
 import { Link, createFileRoute, notFound, useRouteContext } from "@tanstack/solid-router";
 import { batchRefSchema, jobStatusSchema, problemOf, type Batch } from "contract";
-import { For, Show, createMemo, deep, latest } from "solid-js";
+import { Show, createMemo, deep, latest } from "solid-js";
 
-import { Skeleton } from "~/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableFooter,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "~/components/ui/table";
 
 import { HubReadError, hubFailureDetail } from "../../../api-client.ts";
 import { totalJobs } from "../../../batch.ts";
@@ -12,8 +21,9 @@ import { FailedReadNotice, ReadErrorPage } from "../../../components/FailedReadN
 import { FallbackPage } from "../../../components/FallbackPage.tsx";
 import { Instant } from "../../../components/Instant.tsx";
 import { JobSubmitter } from "../../../components/JobReferences.tsx";
-import { JobStatus } from "../../../components/JobStatus.tsx";
+import { JobStatus, STATUS_WORDS } from "../../../components/JobStatus.tsx";
 import { RecordCrumbs } from "../../../components/RecordCrumbs.tsx";
+import { LoadingRecord, RecordHeading, RecordLabels } from "../../../components/RecordDetails.tsx";
 import { ToolCallsLedger } from "../../../components/ToolCallsLedger.tsx";
 import {
   DATE_TIME_SECONDS,
@@ -48,20 +58,7 @@ export const Route = createFileRoute("/_signed-in/_member/batches_/$id")({
   pendingComponent: () => (
     <>
       <RecordCrumbs to="/batches" />
-      <div class="head">
-        <h1 class="subject">
-          <span class="kind">Batch</span>
-          <Skeleton class="my-1 h-5 w-48" />
-        </h1>
-      </div>
-      <div aria-busy="true">
-        <Skeleton class="h-3" />
-        <Skeleton class="h-3 w-[70%]" />
-        <Skeleton class="h-3 w-24" />
-      </div>
-      <p class="vh" role="status">
-        Loading the Batch
-      </p>
+      <LoadingRecord kind="Batch" />
     </>
   ),
   notFoundComponent: (props) => (
@@ -74,11 +71,11 @@ export const Route = createFileRoute("/_signed-in/_member/batches_/$id")({
 function MissingBatch(props: { id: string }) {
   return (
     <FallbackPage heading="Batch not found">
-      <p class="prose">
-        No Batch with the ID <code class="job-address">{props.id}</code>. IDs are compared exactly,
-        capitals included.
+      <p class="intro">
+        No Batch with the ID <code class="wrap-anywhere">{props.id}</code>. IDs are compared
+        exactly, capitals included.
       </p>
-      <p class="prose">
+      <p class="intro">
         <Link to="/batches" class="stands-alone">
           Batches
         </Link>
@@ -107,12 +104,7 @@ function BatchPage() {
   return (
     <>
       <RecordCrumbs to="/batches" />
-      <div class="head">
-        <h1 class="subject">
-          <span class="kind">Batch</span>
-          {batch().id}
-        </h1>
-      </div>
+      <RecordHeading kind="Batch">{batch().id}</RecordHeading>
       <p class="note">{timeZoneNote()}</p>
       <Show when={read.isError}>
         <FailedReadNotice
@@ -124,12 +116,12 @@ function BatchPage() {
       </Show>
       <div class="record-with-aside">
         <div class="record-sections">
-          <div>
+          <div class="notice-flow">
             <BatchControls batch={batch()} />
           </div>
           <BatchJobs batch={batch()} current={current()} />
           <Show when={batch().usage.totalTokens > 0 || Object.keys(batch().toolCalls).length > 0}>
-            <section aria-labelledby="batch-usage">
+            <section class="record-section" aria-labelledby="batch-usage">
               <h2 id="batch-usage">Usage</h2>
               <dl>
                 <dt>Cost{batch().status !== "cancelled" && " so far"}</dt>
@@ -155,77 +147,82 @@ function BatchJobs(props: { batch: Batch; current: boolean }) {
   // Unknown jobs keep their last recorded status. The Batch gives one unknown count across statuses.
   const runningLastRecorded = () => !props.current || props.batch.statusUnknownJobs > 0;
   return (
-    <section aria-labelledby="batch-jobs">
+    <section class="record-section" aria-labelledby="batch-jobs">
       <h2 id="batch-jobs">Its jobs</h2>
       <Show when={total()} fallback={<p>It has no jobs.</p>}>
-        <table class="ledger by-share">
-          <caption class="vh">Jobs by status</caption>
-          <thead>
-            <tr>
-              <th scope="col">Status</th>
-              <th scope="col" class="num">
+        <Table class="text-xs sm:text-sm">
+          <caption class="sr-only">Jobs by status</caption>
+          <TableHeader>
+            <TableRow>
+              <TableHead scope="col">Status</TableHead>
+              <TableHead scope="col" class="text-end">
                 Jobs
-              </th>
-              <th scope="col">Share</th>
-              <th scope="col">
-                <span class="vh">Jobs list</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
+              </TableHead>
+              <TableHead scope="col" class="w-1/3">
+                Share
+              </TableHead>
+              <TableHead scope="col">
+                <span class="sr-only">Jobs list</span>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          {/* Keep the row height steady when a count reaches zero and its link goes away. */}
+          <TableBody>
             {jobStatusSchema.options.map((status) => (
-              <tr class={{ "is-zero": props.batch.jobCounts[status] === 0 }}>
-                <th scope="row">
-                  <JobStatus
-                    status={status}
-                    lastRecorded={status === "running" && runningLastRecorded()}
-                  />
-                </th>
-                <td class="num">{formatCount(props.batch.jobCounts[status])}</td>
-                <td>
+              <TableRow class="h-10 touch:h-12">
+                <TableHead scope="row">
+                  <Show when={props.batch.jobCounts[status]} fallback={STATUS_WORDS[status]}>
+                    <JobStatus
+                      status={status}
+                      lastRecorded={status === "running" && runningLastRecorded()}
+                    />
+                  </Show>
+                </TableHead>
+                <TableCell class="py-0 text-end">
+                  {formatCount(props.batch.jobCounts[status])}
+                </TableCell>
+                <TableCell class="py-0">
                   <meter
-                    min={0}
                     max={total()}
                     value={props.batch.jobCounts[status]}
                     aria-label={`Share of ${status} jobs`}
                     aria-valuetext={`${formatCount(props.batch.jobCounts[status])} of ${formatCount(total())} jobs`}
                   />
-                </td>
-                <td>
+                </TableCell>
+                <TableCell class="py-0 text-end">
                   <Show when={props.batch.jobCounts[status]}>
                     <Link
                       class="stands-alone"
                       to="/jobs"
                       search={{ batchId: props.batch.id, status: [status] }}
                     >
-                      See them<span class="vh">: its {status} jobs</span>
+                      See them<span class="sr-only">: its {status} jobs</span>
                     </Link>
                   </Show>
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             ))}
-          </tbody>
-          <tfoot>
-            <tr>
-              <th scope="row">
+          </TableBody>
+          <TableFooter>
+            <TableRow>
+              <TableHead scope="row">
                 <Link class="stands-alone" to="/jobs" search={{ batchId: props.batch.id }}>
                   All its jobs
                 </Link>
-              </th>
-              <td class="num">{formatCount(total())}</td>
-              <td colspan={2} />
-            </tr>
-          </tfoot>
-        </table>
+              </TableHead>
+              <TableCell class="text-end">{formatCount(total())}</TableCell>
+              <TableCell colspan={2} />
+            </TableRow>
+          </TableFooter>
+        </Table>
         {/* Read directly: the count changes while its link may hold the focus. */}
         <Show when={props.batch.statusUnknownJobs}>
-          <p class="note is-unknown">
-            <span class="mark mark-unknown" aria-hidden="true" />{" "}
-            {formatCount(props.batch.statusUnknownJobs)} of these{" "}
+          <p class="note text-unknown">
+            <CircleQuestionMark /> {formatCount(props.batch.statusUnknownJobs)} of these{" "}
             {plural(props.batch.statusUnknownJobs, "has", "have")} status unknown: each is counted
             under its last recorded status.{" "}
             <Link to="/jobs" search={{ batchId: props.batch.id, statusUnknown: true }}>
-              See them<span class="vh">: its jobs with status unknown</span>
+              See them<span class="sr-only">: its jobs with status unknown</span>
             </Link>
           </p>
         </Show>
@@ -247,7 +244,7 @@ function BatchFacts(props: { batch: Batch }) {
       <h2 id="batch-facts">The Batch</h2>
       <dl>
         <dt>ID</dt>
-        <dd class="mono selectable">{props.batch.id}</dd>
+        <dd class="font-mono select-all">{props.batch.id}</dd>
         <dt>Created</dt>
         <dd>
           <Instant value={props.batch.createdAt} format={DATE_TIME_SECONDS} />
@@ -256,22 +253,7 @@ function BatchFacts(props: { batch: Batch }) {
         <dd>
           <JobSubmitter submitter={props.batch.submitter} />
         </dd>
-        <Show when={Object.keys(props.batch.labels).length}>
-          <dt>Labels</dt>
-          <dd>
-            <ul class="labels">
-              <For each={Object.entries(props.batch.labels)}>
-                {(entry) => (
-                  <li>
-                    <span class="lk">{entry[0]}</span>
-                    <span class="leq">=</span>
-                    {entry[1]}
-                  </li>
-                )}
-              </For>
-            </ul>
-          </dd>
-        </Show>
+        <RecordLabels labels={props.batch.labels} />
         <dt>Failure breaker</dt>
         <dd>{breakerSettings(props.batch.breaker)}</dd>
       </dl>

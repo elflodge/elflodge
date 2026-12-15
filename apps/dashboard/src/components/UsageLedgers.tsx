@@ -1,15 +1,26 @@
 import type { JSX } from "@solidjs/web";
-import { Link } from "@tanstack/solid-router";
 import type { UsageGroupBy, UsageReport } from "contract";
 import { For, Repeat, Show, createMemo } from "solid-js";
 
+import { RecordLink } from "~/components/RecordLink.tsx";
 import { Skeleton } from "~/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableFooter,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "~/components/ui/table";
 
 import { formatCount, formatUsd, plural, UTC_DAY, UTC_WEEKDAY } from "../format.ts";
 import { shortIds } from "../short-ids.ts";
 import { groupings, usageGrouping } from "../usage-grouping.ts";
 import { JobSubmitter, RunnerReference, submitterName } from "./JobReferences.tsx";
-import { JobStatus } from "./JobStatus.tsx";
+import { STATUS_WORDS } from "./JobStatus.tsx";
+
+const groupHeading = "wrap-anywhere whitespace-normal";
 
 type Figures = Pick<UsageReport, "jobEnds" | "usage">;
 
@@ -18,12 +29,12 @@ function renderRows<Row extends Figures>(groups: () => Row[], name: (row: Row) =
   return (
     <For each={groups()}>
       {(row) => (
-        <tr>
-          <th scope="row" class="is-name">
+        <TableRow>
+          <TableHead scope="row" class={`w-full max-w-0 font-normal ${groupHeading}`}>
             {name(row)}
-          </th>
+          </TableHead>
           <FigureCells figures={row} largest={largest()} />
-        </tr>
+        </TableRow>
       )}
     </For>
   );
@@ -37,21 +48,12 @@ function groupRows(report: UsageReport) {
       // A Batch cannot be deleted, so its recorded ID still opens its page.
       return renderRows(
         () => report.groups,
-        ({ batchId }) => (
-          <Link
-            class="mono cut stands-alone"
-            title={batchId}
-            to="/batches/$id"
-            params={{ id: batchId }}
-          >
-            {batchId}
-          </Link>
-        ),
+        ({ batchId }) => <RecordLink to="/batches/$id" id={batchId} />,
       );
     case "status":
       return renderRows(
         () => report.groups,
-        ({ status }) => <JobStatus status={status} lastRecorded={false} />,
+        ({ status }) => STATUS_WORDS[status],
       );
     case "runner": {
       const ids = createMemo(() =>
@@ -98,7 +100,7 @@ function groupRows(report: UsageReport) {
               Jobs without the Label <code>{label}</code>
             </>
           ) : (
-            <code class="label-value">{JSON.stringify(labelValue)}</code>
+            <code class="whitespace-pre-wrap">{JSON.stringify(labelValue)}</code>
           ),
       );
     }
@@ -108,19 +110,18 @@ function groupRows(report: UsageReport) {
 function FigureCells(props: { figures: Figures; largest?: number }) {
   return (
     <>
-      <td class="num">{formatCount(props.figures.jobEnds)}</td>
-      <td class="num">{formatCount(props.figures.usage.totalTokens)}</td>
-      <td class="num">{formatUsd(props.figures.usage.cost.totalUsd)}</td>
-      <td class="bar-cell">
+      <TableCell class="text-end">{formatCount(props.figures.jobEnds)}</TableCell>
+      <TableCell class="text-end">{formatCount(props.figures.usage.totalTokens)}</TableCell>
+      <TableCell class="text-end">{formatUsd(props.figures.usage.cost.totalUsd)}</TableCell>
+      <TableCell class="hidden w-32 @lg:table-cell">
         <Show when={props.largest !== undefined && props.figures.usage.cost.totalUsd > 0}>
           <meter
-            min={0}
             max={props.largest}
             value={props.figures.usage.cost.totalUsd}
             aria-label="Cost against the largest row"
           />
         </Show>
-      </td>
+      </TableCell>
     </>
   );
 }
@@ -134,59 +135,65 @@ function Ledger(props: {
   children: JSX.Element;
 }) {
   return (
-    <section>
-      <h2 id={props.id}>{props.heading}</h2>
-      <table
-        class="ledger by-cost"
+    <section class="@container min-w-0 border-t pt-2">
+      <h2 id={props.id} class="wrap-anywhere">
+        {props.heading}
+      </h2>
+      <Table
+        class="by-cost @max-sm:text-xs @max-sm:[&_:is(th,td)]:px-0.5"
         aria-labelledby={props.id}
         aria-busy={props.total ? undefined : "true"}
       >
-        <thead>
-          <tr>
-            <th scope="col">{props.column}</th>
-            <th scope="col" class="num">
+        <TableHeader>
+          <TableRow>
+            <TableHead scope="col" class={groupHeading}>
+              {props.column}
+            </TableHead>
+            <TableHead scope="col" class="text-end">
               Job ends
-            </th>
-            <th scope="col" class="num">
+            </TableHead>
+            <TableHead scope="col" class="text-end">
               Tokens
-            </th>
-            <th scope="col" class="num">
+            </TableHead>
+            <TableHead scope="col" class="text-end">
               Cost <span class="unit">USD, est.</span>
-            </th>
-            <th scope="col" class="bar-cell">
+            </TableHead>
+            <TableHead scope="col" class="hidden w-32 @lg:table-cell">
               Against the largest
-            </th>
-          </tr>
-        </thead>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
         <Show
           when={props.total}
           fallback={
-            <tbody>
+            <TableBody>
               <Repeat count={8}>
                 {() => (
-                  <tr aria-hidden="true">
-                    <td colspan={5}>
+                  <TableRow aria-hidden="true">
+                    <TableCell colspan={5}>
                       <Skeleton class="h-3" />
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 )}
               </Repeat>
-            </tbody>
+            </TableBody>
           }
         >
           {props.children}
         </Show>
         <Show when={props.total} keyed>
           {(total) => (
-            <tfoot>
-              <tr>
-                <th scope="row">{props.footer}</th>
+            <TableFooter>
+              <TableRow>
+                <TableHead scope="row" class={groupHeading}>
+                  {props.footer}
+                </TableHead>
                 <FigureCells figures={total} />
-              </tr>
-            </tfoot>
+              </TableRow>
+            </TableFooter>
           )}
         </Show>
-      </table>
+      </Table>
     </section>
   );
 }
@@ -206,7 +213,7 @@ export function UsageLedgers(props: {
     Math.max(0, ...(props.report?.days ?? []).map((day) => day.usage.cost.totalUsd)),
   );
   return (
-    <div class="ledger-layout">
+    <div class="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,30rem),1fr))] items-start gap-12">
       <Show when={groupBy()} keyed>
         {(by) => {
           const { by: kind, labelKey } = usageGrouping(by);
@@ -233,7 +240,7 @@ export function UsageLedgers(props: {
               footer="Total"
               total={props.report}
             >
-              <tbody>
+              <TableBody>
                 <Show when={props.report} keyed>
                   {groupRows}
                 </Show>
@@ -246,16 +253,16 @@ export function UsageLedgers(props: {
                   keyed
                 >
                   {(other) => (
-                    <tr>
-                      <th scope="row">
+                    <TableRow>
+                      <TableHead scope="row" class={groupHeading}>
                         {formatCount(other.groups)} other{" "}
                         {plural(other.groups, words.one, words.many)}
-                      </th>
+                      </TableHead>
                       <FigureCells figures={other} />
-                    </tr>
+                    </TableRow>
                   )}
                 </Show>
-              </tbody>
+              </TableBody>
             </Ledger>
           );
         }}
@@ -269,36 +276,38 @@ export function UsageLedgers(props: {
       >
         <For each={years()} keyed={([year]) => year}>
           {(group) => (
-            <tbody>
+            <TableBody>
               <Show when={props.showYears}>
-                <tr class="day-line">
-                  <th scope="rowgroup" colspan={5}>
+                <TableRow class="bg-muted/50">
+                  <TableHead scope="rowgroup" colspan={5}>
                     {group()[0]}
-                  </th>
-                </tr>
+                  </TableHead>
+                </TableRow>
               </Show>
               <For each={group()[1]} keyed={(day) => day.date}>
                 {(day) => {
                   const date = () => new Date(day().date);
                   const soFar = () => day().date === props.report?.today;
                   return (
-                    <tr class={{ "is-last-day-of-week": date().getUTCDay() === 0 }}>
-                      <th scope="row">
-                        <time datetime={day().date}>
-                          <span class="day-name">{UTC_WEEKDAY.format(date())}</span>{" "}
-                          <span>{UTC_DAY.format(date())}</span>
+                    <TableRow
+                      class={date().getUTCDay() === 0 ? "border-muted-foreground" : undefined}
+                    >
+                      <TableHead scope="row" class={groupHeading}>
+                        <time datetime={day().date} class="whitespace-normal wrap-normal">
+                          <span class="text-muted-foreground">{UTC_WEEKDAY.format(date())}</span>{" "}
+                          <span class="@sm:whitespace-nowrap">{UTC_DAY.format(date())}</span>
                         </time>
                         <Show when={soFar()}>
                           {" "}
                           <span class="unit">so far</span>
                         </Show>
-                      </th>
+                      </TableHead>
                       <FigureCells figures={day()} largest={largestDay()} />
-                    </tr>
+                    </TableRow>
                   );
                 }}
               </For>
-            </tbody>
+            </TableBody>
           )}
         </For>
       </Ledger>

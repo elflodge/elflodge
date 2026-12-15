@@ -1,3 +1,4 @@
+import { Ban, CircleQuestionMark, Hourglass } from "@lucide/solid";
 import type {
   BlockedBy,
   OpenBlockedBy,
@@ -10,6 +11,9 @@ import type {
   StatusUnknownReason,
 } from "contract";
 import { Show } from "solid-js";
+
+import { Badge } from "~/components/ui/badge";
+import { cn } from "~/lib/utils";
 
 import { FULL, TIME_SECONDS } from "../format.ts";
 import { Instant } from "./Instant.tsx";
@@ -54,19 +58,26 @@ const CONTROL_WORDS: Record<NonNullable<Job["pendingControl"]>["type"], string> 
 };
 
 /**
- * A job's status, as a mark and a word, and beside it each condition the job reports with it: a
+ * A job's recorded status and the conditions that qualify it, including a
  * status the hub cannot confirm, a control its Runner has not yet acted on, what blocks it, and why
  * it failed. While the status is unknown, the word is the last status the hub recorded.
  */
 export function JobStatus(props: { status: Status; lastRecorded: boolean }) {
   return (
-    <span class={["status-word", `s-${props.status}`, { "is-unknown": props.lastRecorded }]}>
-      <span class={["mark", `mark-${props.status}`]} aria-hidden="true" />
+    <Badge
+      variant={props.lastRecorded ? "outline" : "secondary"}
+      class={cn({
+        "text-muted-foreground": props.lastRecorded,
+        "text-success": !props.lastRecorded && props.status === "succeeded",
+        "text-destructive": !props.lastRecorded && props.status === "failed",
+        "text-live": !props.lastRecorded && props.status === "running",
+      })}
+    >
       {STATUS_WORDS[props.status]}
       <Show when={props.lastRecorded}>
-        <span class="vh"> (last recorded)</span>
+        <span class="sr-only"> (last recorded)</span>
       </Show>
-    </span>
+    </Badge>
   );
 }
 
@@ -92,7 +103,9 @@ export function FailureReason(props: { reason: OpenFailure["reason"] }) {
   const known = () => FAILURE_WORDS.has(props.reason);
   return (
     <>
-      <code class="failure-reason">{known() ? props.reason : JSON.stringify(props.reason)}</code>
+      <code class="text-destructive wrap-anywhere">
+        {known() ? props.reason : JSON.stringify(props.reason)}
+      </code>
       <Show when={!known()}>
         {" "}
         <span>{UNKNOWN_TO_DASHBOARD}</span>
@@ -127,13 +140,13 @@ export function BesideStatus(props: { job: ListedJob | Job; detailed?: boolean }
   return (
     <>
       <Show when={unknown()}>
-        <span class="beside is-unknown" title={unknownTitle()}>
-          <span class="mark mark-unknown" aria-hidden="true" />
+        <span class="beside text-unknown" title={unknownTitle()}>
+          <CircleQuestionMark />
           <span>
             Status unknown
             <Show
               when={props.detailed}
-              fallback={<span class="condition-detail">{unknownWords("short")}</span>}
+              fallback={<span class="block text-muted-foreground">{unknownWords("short")}</span>}
             >
               {" "}
               since <Instant value={unknown()?.since} format={TIME_SECONDS} />:{" "}
@@ -144,13 +157,13 @@ export function BesideStatus(props: { job: ListedJob | Job; detailed?: boolean }
       </Show>
       <Show when={control()}>
         <span class="beside" title={asked()}>
-          <span class="mark mark-pending" aria-hidden="true" />
+          <Hourglass />
           <span>
             {controlWords()}
             <Show
               when={props.detailed}
               fallback={
-                <span class="condition-detail">
+                <span class="block text-muted-foreground">
                   <Instant value={control()?.requestedAt} />
                 </span>
               }
@@ -168,7 +181,7 @@ export function BesideStatus(props: { job: ListedJob | Job; detailed?: boolean }
       >
         {(blockedBy) => (
           <span class="beside">
-            <span class="mark mark-blocked" aria-hidden="true" />
+            <Ban />
             {blockedBy}
           </span>
         )}

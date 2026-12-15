@@ -1,9 +1,18 @@
 import { useQuery } from "@tanstack/solid-query";
-import { Link, createFileRoute } from "@tanstack/solid-router";
+import { createFileRoute } from "@tanstack/solid-router";
 import type { ListedBatch } from "contract";
 import { For, Repeat, Show } from "solid-js";
 
+import { RecordLink } from "~/components/RecordLink.tsx";
 import { Skeleton } from "~/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "~/components/ui/table";
 
 import { hubFailureDetail, readFromHub } from "../../../api-client.ts";
 import { totalJobs, unfinishedJobs } from "../../../batch.ts";
@@ -31,7 +40,7 @@ export const Route = createFileRoute("/_signed-in/_member/batches/")({
   pendingComponent: () => (
     <>
       <BatchTable />
-      <p role="status" class="vh">
+      <p role="status" class="sr-only">
         Loading Batches
       </p>
     </>
@@ -90,7 +99,7 @@ function BatchList() {
           />
         }
       >
-        <a class="vh skip-list" href={`#${listPages["/batches"].end}`}>
+        <a class="skip-list" href={`#${listPages["/batches"].end}`}>
           Skip to the end of the list
         </a>
         <BatchTable batches={list.data.batches} />
@@ -106,93 +115,79 @@ function BatchList() {
   );
 }
 
+const creatorColumn = "hidden @3xl:table-cell";
+const createdColumn = "hidden @xl:table-cell";
 const COLUMNS = [
-  { heading: "Batch", cell: "is-id" },
+  { heading: "Batch" },
   { heading: "Status" },
-  { heading: "Unfinished", cell: "num" },
-  { heading: "Failed", cell: "num" },
-  { heading: "Jobs", cell: "num" },
-  { heading: "Created by", cell: "batch-submitter" },
-  { heading: "Created" },
+  { heading: "Unfinished", cell: "text-end" },
+  { heading: "Failed", cell: "text-end" },
+  { heading: "Jobs", cell: "text-end" },
+  { heading: "Created by", cell: creatorColumn },
+  { heading: "Created", cell: createdColumn },
 ];
 function BatchTable(props: { batches?: ListedBatch[] }) {
   return (
-    <div class="batch-list" aria-busy={props.batches ? undefined : "true"}>
-      <table
-        class={["records", { "batch-list-loading": !props.batches }]}
-        role="table"
-        aria-hidden={props.batches ? undefined : "true"}
-      >
-        <caption class="vh">Batches</caption>
-        <thead role="rowgroup">
-          <tr role="row">
+    <div class="@container" aria-busy={props.batches ? undefined : "true"}>
+      <Table aria-hidden={props.batches ? undefined : "true"}>
+        <caption class="sr-only">Batches</caption>
+        <TableHeader>
+          <TableRow>
             {COLUMNS.map(({ cell, heading }) => (
-              <th role="columnheader" scope="col" class={cell}>
+              <TableHead scope="col" class={cell}>
                 {heading}
-              </th>
+              </TableHead>
             ))}
-          </tr>
-        </thead>
-        <tbody role="rowgroup">
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           <Show
             when={props.batches}
             fallback={
-              // Eight rows match the Jobs loading table. Folded records show two.
               <Repeat count={8}>
                 {() => (
-                  <tr>
-                    {COLUMNS.map(({ cell, heading }) => (
-                      <td class={cell} data-l={cell === "is-id" ? undefined : heading}>
-                        <Skeleton class="h-3" />
-                      </td>
+                  <TableRow>
+                    {COLUMNS.map(({ cell }) => (
+                      <TableCell class={cell}>
+                        <Skeleton class="h-3 max-w-32" />
+                      </TableCell>
                     ))}
-                  </tr>
+                  </TableRow>
                 )}
               </Repeat>
             }
           >
             <For each={props.batches} keyed={(batch) => batch.id}>
               {(batch) => (
-                <tr role="row">
-                  <td role="cell" class="is-id">
-                    <div class="batch-id">
-                      <Link
-                        to="/batches/$id"
-                        params={{ id: batch().id }}
-                        title={batch().id}
-                        class="cut mono stands-alone"
-                      >
-                        {batch().id}
-                      </Link>
-                    </div>
-                  </td>
-                  <td role="cell" data-l="Status">
-                    <span class="batch-status">
-                      <BatchStatus batch={batch()} />
-                      <BatchConditions batch={batch()} />
-                    </span>
-                  </td>
-                  <td role="cell" data-l="Unfinished" class="num">
+                <TableRow>
+                  <TableCell>
+                    <RecordLink to="/batches/$id" id={batch().id} class="max-w-48 @xl:max-w-96" />
+                  </TableCell>
+                  <TableCell class="max-w-48">
+                    <BatchStatus batch={batch()} />
+                    <BatchConditions batch={batch()} />
+                  </TableCell>
+                  <TableCell class="text-end">
                     {formatCount(unfinishedJobs(batch().jobCounts))}
-                  </td>
-                  <td role="cell" data-l="Failed" class="num">
-                    {formatCount(batch().jobCounts.failed)}
-                  </td>
-                  <td role="cell" data-l="Jobs" class="num">
+                  </TableCell>
+                  <TableCell class="text-end">{formatCount(batch().jobCounts.failed)}</TableCell>
+                  <TableCell class="text-end">
                     {formatCount(totalJobs(batch().jobCounts))}
-                  </td>
-                  <td role="cell" data-l="Created by" class="batch-submitter">
-                    <JobSubmitter submitter={batch().submitter} inList />
-                  </td>
-                  <td role="cell" data-l="Created">
+                  </TableCell>
+                  <TableCell class={creatorColumn}>
+                    <div class="max-w-48 whitespace-normal wrap-anywhere">
+                      <JobSubmitter submitter={batch().submitter} inList />
+                    </div>
+                  </TableCell>
+                  <TableCell class={createdColumn}>
                     <Instant value={batch().createdAt} />
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               )}
             </For>
           </Show>
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
     </div>
   );
 }

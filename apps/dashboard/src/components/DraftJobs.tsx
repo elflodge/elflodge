@@ -6,7 +6,6 @@ import {
   createConfirm,
   type AlertDialogController,
 } from "@ui-sdk/solid/alert-dialog";
-import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/solid/file-input";
 import { For, Show, createSignal, flush } from "solid-js";
 
 import {
@@ -17,6 +16,7 @@ import {
   AlertDialogFooter,
 } from "~/components/ui/alert-dialog";
 import { Button } from "~/components/ui/button";
+import { FileUpload, FileUploadDropzone, FileUploadTrigger } from "~/components/ui/file-upload";
 import { inputClass } from "~/components/ui/input";
 import { textareaClass } from "~/components/ui/textarea";
 
@@ -44,6 +44,8 @@ export type DraftRow = {
   /** Why the hub would refuse its file, known when it was added. */
   readonly problems: readonly string[];
 } & ({ readonly kind: "typed" } | { readonly kind: "file"; readonly file: File });
+
+const draftInput = "min-w-0 space-y-1 @max-xl:col-span-2 @max-xl:col-start-2 @max-xl:row-start-2";
 
 /**
  * The jobs of `rows` as `data`, a snapshot of the form, holds them, each row's fields read by its
@@ -79,7 +81,7 @@ export interface RowRefusal {
 
 /**
  * The ID of the control of the row `key` that carries the words for `part`, which a link to the
- * row leads to: the Custom ID field, the Input or the file's cell.
+ * row leads to: the Custom ID field, the Input or the file group.
  */
 export function rowControlId(key: number, part: keyof RowRefusal = "customId") {
   return `draft-job-${key}-${part === "customId" ? "id" : part}`;
@@ -87,7 +89,7 @@ export function rowControlId(key: number, part: keyof RowRefusal = "customId") {
 
 /**
  * The Jobs of a Batch draft: Add files (the chooser, or files dropped on or pasted into the
- * group), Add a job, Remove all, then a draft Records table of every job, each with its Custom ID,
+ * group), Add a job, Remove all, then a list of jobs, each with its Custom ID,
  * its typed input or its file, and Remove. What a row cannot send is told at it.
  */
 export function DraftJobs(props: {
@@ -179,7 +181,7 @@ export function DraftJobs(props: {
       {/* Each choice, drop or paste is taken from `added` and the change canceled, so the part keeps
           no files and the same file chosen again is added again. Canceling also leaves unsaid the
           part's own "1 file accepted.", which the words about the rows replace. */}
-      <FileInput
+      <FileUpload
         multiple
         disabled={props.pending}
         onValueChange={(_, details) => {
@@ -187,28 +189,20 @@ export function DraftJobs(props: {
           addFiles(details.added);
         }}
       >
-        <FileInputDropzone>
+        {/* A pending submission disables intake. Dimming the entire editor would
+            also dim the rows and the focused button’s ring. */}
+        <FileUploadDropzone class="group/drop items-stretch p-2 text-start text-wrap data-disabled:opacity-100 sm:p-4">
           <FieldGroup label="Jobs" hint={props.hint} error={props.error}>
             <div class="controls">
-              <FileInputTrigger
+              <FileUploadTrigger
                 ref={(element) => {
                   // Some screen readers announce only into a live region that was there before.
                   prepareAnnouncements(element.ownerDocument);
                   addFilesButton = element;
                 }}
-                // UI SDK's Button, so that, disabled while the form is pending, it keeps the focus it
-                // has, as the group's other buttons do; the part's own trigger would lose it.
-                render={(trigger, state) => (
-                  <Button
-                    variant="outline"
-                    {...trigger}
-                    disabled={state.disabled}
-                    focusableWhenDisabled
-                  />
-                )}
               >
                 Add files
-              </FileInputTrigger>
+              </FileUploadTrigger>
               <Button
                 variant="outline"
                 ref={(element) => {
@@ -235,145 +229,150 @@ export function DraftJobs(props: {
               </Show>
             </div>
             <Show when={lacking()}>
-              <p class="note">{lackingWords}</p>
+              <p>{lackingWords}</p>
             </Show>
-            {/* Shown in place of the note on no jobs while files are held over the group, by the
-                stylesheet: a note taken out under the pointer as the drop ends the drag would leave
-                the drop to no zone. */}
-            <p class="note drop-note">Drop the files to add a job for each.</p>
+            {/* Keep the notes mounted during a drag. Removing the one under the pointer as
+                the drag ends can lose the drop. */}
+            <p class="hidden font-medium group-data-dragging/drop:block">
+              Drop the files to add a job for each.
+            </p>
             <Show when={!props.rows.length}>
-              <p class="note">No jobs yet. Files can also be dropped here.</p>
+              <p class="note group-data-dragging/drop:hidden">
+                No jobs yet. Files can also be dropped here.
+              </p>
             </Show>
             <Show when={props.rows.length}>
-              <a class="vh skip-list" href={`#${props.after}`}>
+              <a class="skip-list" href={`#${props.after}`}>
                 Skip the jobs
               </a>
-              <table class="records is-draft" role="table">
-                <caption class="vh">The Batch’s jobs</caption>
-                <thead role="rowgroup">
-                  <tr role="row">
-                    <th scope="col" role="columnheader" class="num">
-                      Job
-                    </th>
-                    <th scope="col" role="columnheader" class="is-id">
-                      Custom ID
-                    </th>
-                    <th scope="col" role="columnheader">
-                      Input or file
-                    </th>
-                    <th scope="col" role="columnheader" class="is-act">
-                      <span class="vh">Remove</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody role="rowgroup">
-                  <For each={props.rows} keyed={(row) => row.key}>
-                    {(row, index) => {
-                      // Read once: the fields hold what the member types, which the rows follow.
-                      const first = row();
-                      const id = `draft-job-${first.key}`;
-                      const number = () => index() + 1;
-                      // What the row tells since it was added, and the last send's refusals, which
-                      // the page's own check can repeat.
-                      const idError = () =>
-                        wordsOf(
-                          props.repeated.get(first.key),
-                          props.refusals.get(first.key)?.customId,
-                        );
-                      const holdsError = () => {
-                        const current = row();
-                        const refusal = props.refusals.get(first.key);
-                        return current.kind === "file"
-                          ? wordsOf(...current.problems, refusal?.file)
-                          : wordsOf(refusal?.input);
-                      };
-                      // A draft can mount 1,000 rows at once. Native controls keep that fast and
-                      // let each row supply its own accessible names, focus targets and errors.
-                      return (
-                        <tr role="row" id={id}>
-                          <td role="cell" class="num" data-l="Job">
-                            {formatCount(number())}
-                          </td>
-                          <td role="cell" class="is-id" data-l="Custom ID">
-                            <input
-                              class={inputClass}
-                              id={rowControlId(first.key, "customId")}
-                              name={`jobs[${index()}][customId]`}
-                              aria-label={`Custom ID of job ${number()}`}
-                              aria-invalid={idError() ? "true" : undefined}
-                              aria-describedby={idError() ? `${id}-id-error` : undefined}
-                              defaultValue={first.customId}
-                              required
-                              spellcheck={false}
-                              autocapitalize="off"
-                              readonly={props.pending}
-                              onInput={() => props.onEdited(first.key, "customId")}
-                            />
-                            <Show when={idError()} keyed>
-                              {(words) => (
-                                <p class="field-error" id={`${id}-id-error`}>
-                                  <FieldError>{words}</FieldError>
-                                </p>
+              <div class="@container">
+                <div class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-2 wrap-anywhere @xl:grid-cols-[auto_minmax(0,1fr)_minmax(0,2fr)_auto]">
+                  <span class="font-medium">Job</span>
+                  <span class="font-medium">Custom ID</span>
+                  <span class="hidden font-medium @xl:block">Input or file</span>
+                  <ol
+                    role="list"
+                    aria-label="The Batch’s jobs"
+                    class="col-span-full grid grid-cols-subgrid divide-y"
+                  >
+                    <For each={props.rows} keyed={(row) => row.key}>
+                      {(row, index) => {
+                        // Read once: the fields hold what the member types, which the rows follow.
+                        const first = row();
+                        const id = `draft-job-${first.key}`;
+                        const number = () => index() + 1;
+                        // What the row tells since it was added, and the last send's refusals, which
+                        // the page's own check can repeat.
+                        const idError = () =>
+                          wordsOf(
+                            props.repeated.get(first.key),
+                            props.refusals.get(first.key)?.customId,
+                          );
+                        const holdsError = () => {
+                          const current = row();
+                          const refusal = props.refusals.get(first.key);
+                          return current.kind === "file"
+                            ? wordsOf(...current.problems, refusal?.file)
+                            : wordsOf(refusal?.input);
+                        };
+                        // A draft can mount 1,000 rows at once. Native controls keep that fast and
+                        // let each row supply its own accessible names, focus targets and errors.
+                        return (
+                          <li
+                            id={id}
+                            class="col-span-full grid grid-cols-subgrid items-start gap-y-2 py-2"
+                          >
+                            <span class="pt-1.5 text-end font-mono text-sm text-muted-foreground">
+                              {formatCount(number())}
+                            </span>
+                            <div class="space-y-1">
+                              <input
+                                class={inputClass}
+                                id={rowControlId(first.key, "customId")}
+                                name={`jobs[${index()}][customId]`}
+                                aria-label={`Custom ID of job ${number()}`}
+                                aria-invalid={idError() ? "true" : undefined}
+                                aria-describedby={idError() ? `${id}-id-error` : undefined}
+                                defaultValue={first.customId}
+                                required
+                                spellcheck={false}
+                                autocapitalize="off"
+                                readonly={props.pending}
+                                onInput={() => props.onEdited(first.key, "customId")}
+                              />
+                              <Show when={idError()} keyed>
+                                {(words) => (
+                                  <p class="field-error" id={`${id}-id-error`}>
+                                    <FieldError>{words}</FieldError>
+                                  </p>
+                                )}
+                              </Show>
+                            </div>
+                            <Show
+                              when={first.kind === "file" && first}
+                              fallback={
+                                <div class={draftInput}>
+                                  <textarea
+                                    class={textareaClass}
+                                    id={rowControlId(first.key, "input")}
+                                    name={`jobs[${index()}][input]`}
+                                    aria-label={`Input of job ${number()}`}
+                                    aria-invalid={holdsError() ? "true" : undefined}
+                                    aria-describedby={
+                                      holdsError() ? `${id}-input-error` : undefined
+                                    }
+                                    // Three rows: a short input shows whole, a longer one scrolls.
+                                    rows={3}
+                                    required
+                                    readonly={props.pending}
+                                    onInput={() => props.onEdited(first.key, "input")}
+                                  />
+                                  <Show when={holdsError()} keyed>
+                                    {(words) => (
+                                      <p class="field-error" id={`${id}-input-error`}>
+                                        <FieldError>{words}</FieldError>
+                                      </p>
+                                    )}
+                                  </Show>
+                                </div>
+                              }
+                            >
+                              {(job) => (
+                                // A refused file's group holds the focus a refusal moves to it.
+                                <div
+                                  id={rowControlId(first.key, "file")}
+                                  role="group"
+                                  aria-labelledby={`${id}-filename`}
+                                  class={["group pt-1.5", draftInput]}
+                                  aria-invalid={holdsError() ? "true" : undefined}
+                                  aria-describedby={holdsError() ? `${id}-file-error` : undefined}
+                                  tabindex={holdsError() ? -1 : undefined}
+                                >
+                                  <span id={`${id}-filename`} class="flex justify-between gap-3">
+                                    <span
+                                      class="truncate font-mono group-aria-invalid:text-destructive"
+                                      title={job().file.name}
+                                    >
+                                      {job().file.name}
+                                    </span>{" "}
+                                    <span class="whitespace-nowrap">
+                                      {formatBytes(job().file.size)}
+                                    </span>
+                                  </span>
+                                  <Show when={holdsError()} keyed>
+                                    {(words) => (
+                                      <p class="field-error" id={`${id}-file-error`}>
+                                        <FieldError>{words}</FieldError>
+                                      </p>
+                                    )}
+                                  </Show>
+                                </div>
                               )}
                             </Show>
-                          </td>
-                          <Show
-                            when={first.kind === "file" && first}
-                            fallback={
-                              <td role="cell" data-l="Input">
-                                <textarea
-                                  class={textareaClass}
-                                  id={rowControlId(first.key, "input")}
-                                  name={`jobs[${index()}][input]`}
-                                  aria-label={`Input of job ${number()}`}
-                                  aria-invalid={holdsError() ? "true" : undefined}
-                                  aria-describedby={holdsError() ? `${id}-input-error` : undefined}
-                                  // Three rows: a short input shows whole, a longer one scrolls.
-                                  rows={3}
-                                  required
-                                  readonly={props.pending}
-                                  onInput={() => props.onEdited(first.key, "input")}
-                                />
-                                <Show when={holdsError()} keyed>
-                                  {(words) => (
-                                    <p class="field-error" id={`${id}-input-error`}>
-                                      <FieldError>{words}</FieldError>
-                                    </p>
-                                  )}
-                                </Show>
-                              </td>
-                            }
-                          >
-                            {(job) => (
-                              // A refused file's cell holds the focus a refusal moves to it.
-                              <td
-                                id={rowControlId(first.key, "file")}
-                                role="cell"
-                                class="is-file"
-                                data-l="File"
-                                aria-invalid={holdsError() ? "true" : undefined}
-                                aria-describedby={holdsError() ? `${id}-file-error` : undefined}
-                                tabindex={holdsError() ? -1 : undefined}
-                              >
-                                <span class="file">
-                                  <span class="cut mono" title={job().file.name}>
-                                    {job().file.name}
-                                  </span>{" "}
-                                  <span class="num">{formatBytes(job().file.size)}</span>
-                                </span>
-                                <Show when={holdsError()} keyed>
-                                  {(words) => (
-                                    <p class="field-error" id={`${id}-file-error`}>
-                                      <FieldError>{words}</FieldError>
-                                    </p>
-                                  )}
-                                </Show>
-                              </td>
-                            )}
-                          </Show>
-                          <td role="cell" class="is-act">
+
                             <Button
                               variant="outline"
+                              class="col-end-[-1] row-start-1"
                               aria-label={`Remove job ${number()}`}
                               disabled={props.pending}
                               focusableWhenDisabled
@@ -381,17 +380,17 @@ export function DraftJobs(props: {
                             >
                               Remove
                             </Button>
-                          </td>
-                        </tr>
-                      );
-                    }}
-                  </For>
-                </tbody>
-              </table>
+                          </li>
+                        );
+                      }}
+                    </For>
+                  </ol>
+                </div>
+              </div>
             </Show>
           </FieldGroup>
-        </FileInputDropzone>
-      </FileInput>
+        </FileUploadDropzone>
+      </FileUpload>
       <RemoveAllDialog
         controller={confirmRemoveAll.controller}
         opener={() => removeAllButton}

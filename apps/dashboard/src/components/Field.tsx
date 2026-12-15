@@ -8,6 +8,8 @@ import {
 } from "@ui-sdk/solid/field";
 import { Show, omit } from "solid-js";
 
+import * as UI from "~/components/ui/field";
+
 import { FieldError } from "./FieldError.tsx";
 
 type FieldProps = {
@@ -24,42 +26,61 @@ type FieldProps = {
 type FieldLayout =
   | {
       /** A label above its control. */
-      class?: "field";
+      layout?: "stacked";
     }
   | {
       /** A label beside its control in a filters row. */
-      class: "filter-field";
+      layout: "inline";
       hint?: never;
     };
 
 /** One control under a label. */
 export function Field(props: FieldProps & FieldLayout & { children: JSX.Element }) {
   return (
-    <SDKField class={props.class ?? "field"} invalid={props.error !== undefined}>
-      <FieldLabel>
+    <SDKField
+      render={(part) => (
+        <UI.Field
+          {...part}
+          role={undefined}
+          orientation={props.layout === "inline" ? "horizontal" : "vertical"}
+          class={
+            props.layout === "inline"
+              ? "grid min-w-0 md:w-auto md:grid-cols-[auto_minmax(0,1fr)]"
+              : "min-w-0"
+          }
+        />
+      )}
+      invalid={props.error !== undefined}
+    >
+      <FieldLabel render={(part) => <UI.FieldLabel {...part} />}>
         {props.label}
         {/* The space sits inside the unit's text: Chromium drops a separate space text node from
             the label's accessible name, which would read "budgetUSD". */}
         <Show when={props.unit}>{(unit) => <span class="unit">{` ${unit()}`}</span>}</Show>
       </FieldLabel>
-      {/* Hints are present from the start or absent throughout. A hint first mounted during a
+      {/* Keep the gap above the hint steady when a refusal follows the control.
+          Hints are present from the start or absent throughout. A hint first mounted during a
           refusal would register after it. Updating a hub limit keeps the hint registered first. */}
       <Show when={!!props.hint}>
-        <FieldDescription class="note">{props.hint}</FieldDescription>
+        <FieldDescription
+          render={(part) => <UI.FieldDescription {...part} class="nth-last-2:mt-0" />}
+        >
+          {props.hint}
+        </FieldDescription>
       </Show>
       {props.children}
-      <RefusalDescription error={props.error} />
+      <RefusalDescription error={props.error} inline={props.layout === "inline"} />
     </SDKField>
   );
 }
 
 // UI SDK's FieldError with match announces only the last of several refusals, without its field's name.
 // Use that part when UI SDK can deliver a refusal on focus without a competing announcement.
-export function RefusalDescription(props: { error?: string }) {
+export function RefusalDescription(props: { error?: string; inline?: boolean }) {
   return (
     <Show when={props.error} keyed>
       {(words) => (
-        <FieldDescription class="field-error">
+        <FieldDescription class={["field-error", { "md:col-start-2": props.inline }]}>
           <FieldError>{words}</FieldError>
         </FieldDescription>
       )}
@@ -92,12 +113,15 @@ export function FieldGroup(
       disabled={props.disabled === "" || props.disabled}
       style={props.style === false ? undefined : props.style}
       aria-invalid={props.error !== undefined ? "true" : undefined}
-      class={["field", props.class]}
+      render={(part) => <UI.FieldSet {...part} />}
+      class={props.class}
       tabindex="-1"
     >
-      <FieldLegend>{props.label}</FieldLegend>
+      <FieldLegend render={(part) => <UI.FieldLegend {...part} />}>{props.label}</FieldLegend>
       <Show when={!!props.hint}>
-        <FieldDescription class="note">{props.hint}</FieldDescription>
+        <FieldDescription render={(part) => <UI.FieldDescription {...part} />}>
+          {props.hint}
+        </FieldDescription>
       </Show>
       {props.children}
       <RefusalDescription error={props.error} />

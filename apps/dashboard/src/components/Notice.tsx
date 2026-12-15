@@ -1,4 +1,4 @@
-// Inline SVG icons from Lucide (https://lucide.dev), ISC License, Copyright (c) Lucide Icons and Contributors.
+import { CircleAlert, CircleCheck } from "@lucide/solid";
 import type { JSX } from "@solidjs/web";
 
 import { Alert, AlertDescription } from "~/components/ui/alert";
@@ -14,32 +14,13 @@ export function Notice(props: {
 }) {
   return (
     <Alert
+      class="max-w-4xl"
       variant={props.role === "alert" ? "destructive" : "default"}
       role={props.role}
       ref={(element) => props.focusRef?.(element)}
       tabindex={props.focusRef ? -1 : undefined}
     >
-      <svg
-        width="24"
-        height="24"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-      >
-        <circle cx="12" cy="12" r="10" />
-        {props.role === "alert" ? (
-          <>
-            <path d="M12 8v4" />
-            <path d="M12 16h.01" />
-          </>
-        ) : (
-          <path d="m9 12 2 2 4-4" />
-        )}
-      </svg>
+      {props.role === "alert" ? <CircleAlert /> : <CircleCheck />}
       <AlertDescription class="whitespace-pre-line wrap-anywhere">
         {props.children}
       </AlertDescription>

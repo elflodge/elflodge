@@ -6,11 +6,14 @@ import {
 } from "@ui-sdk/solid/radio";
 
 import { cn } from "~/lib/utils";
-type RadioGroupProps = Omit<ComponentProps<typeof SdkRadioGroup>, "class"> & {
+type RadioGroupProps<T extends string = string> = Omit<
+  ComponentProps<typeof SdkRadioGroup<T>>,
+  "class"
+> & {
   class?: string;
 };
-const RadioGroup = (props: RadioGroupProps) => (
-  <SdkRadioGroup {...props} class={cn("grid gap-2 w-full", props.class)} />
+const RadioGroup = <T extends string = string>(props: RadioGroupProps<T>) => (
+  <SdkRadioGroup<T> {...props} class={cn("grid gap-2 w-full", props.class)} />
 );
 type RadioGroupItemProps = Omit<ComponentProps<typeof SdkRadio>, "class"> & {
   class?: string;

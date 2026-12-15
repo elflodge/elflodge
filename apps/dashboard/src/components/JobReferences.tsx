@@ -1,6 +1,12 @@
+import { Circle } from "@lucide/solid";
 import { Link } from "@tanstack/solid-router";
-import type { Submitter } from "contract";
+import type { Job, Submitter } from "contract";
 import { Show } from "solid-js";
+
+/** What names a job in its link, heading and title: its Custom ID unless blank, else its ID. */
+export function jobName(job: Pick<Job, "id" | "customId">) {
+  return job.customId?.trim() ? job.customId : job.id;
+}
 
 export function submitterName(submitter: Submitter) {
   return submitter.name || "Unnamed";
@@ -12,8 +18,8 @@ export function JobSubmitter(props: { submitter: Submitter; inList?: boolean }) 
       <span
         title={props.inList ? submitterName(props.submitter) : undefined}
         class={{
-          mono: props.submitter.kind === "key" && !!props.submitter.name,
-          unnamed: props.submitter.kind === "key" && !props.submitter.name,
+          "font-mono": props.submitter.kind === "key" && !!props.submitter.name,
+          "text-muted-foreground": props.submitter.kind === "key" && !props.submitter.name,
         }}
       >
         {submitterName(props.submitter)}
@@ -31,30 +37,35 @@ export function RunnerReference(props: {
   linked?: boolean;
 }) {
   return (
-    <span class="runner-ref">
+    // Keep the ID and connection state visible when Jobs truncates the name.
+    // Linked names in Usage and the job facts can wrap in full.
+    <span class="inline-flex max-w-full items-baseline gap-1 has-[a]:flex-wrap">
       <Show when={props.runner?.name !== undefined} fallback="A Runner since removed">
         <Show
           when={props.linked}
           fallback={
-            <span class="cut mono" title={props.runner?.name}>
+            <span class="cut font-mono" title={props.runner?.name}>
               {props.runner?.name}
             </span>
           }
         >
-          <Link class="mono stands-alone" to="/runners" hash={props.runner?.id}>
+          <Link class="font-mono stands-alone" to="/runners" hash={props.runner?.id}>
             {props.runner?.name}
           </Link>
         </Show>
       </Show>
-      <span class="sid" title={props.runner?.id}>
+      <span class="sid shrink-0" title={props.runner?.id}>
         {props.shortId}
       </span>
       <Show when={props.runner?.connected !== undefined}>
-        <span
-          class={["mark", props.runner?.connected ? "mark-connected" : "mark-disconnected"]}
-          aria-hidden="true"
+        <Circle
+          class={
+            props.runner?.connected
+              ? "self-center fill-current text-success"
+              : "self-center text-unknown"
+          }
         />
-        <span class="vh">{props.runner?.connected ? "connected" : "not connected"}</span>
+        <span class="sr-only">{props.runner?.connected ? "connected" : "not connected"}</span>
       </Show>
     </span>
   );

@@ -134,7 +134,7 @@ export function AgentFields(props: {
         error={props.refused(agentFields.outputSchema)}
       >
         <Textarea
-          class="mono"
+          class="font-mono"
           name={agentFields.outputSchema}
           // Ten rows: the starting schema's seven lines and a few more properties.
           rows={10}

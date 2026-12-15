@@ -1,25 +1,34 @@
+import type { JSX } from "@solidjs/web";
 import { announce, prepareAnnouncements } from "@ui-sdk/core";
 import { asError } from "contract";
 import { createSignal } from "solid-js";
 
 import { buttonVariants } from "~/components/ui/button";
+import {
+  CodeBlock,
+  CodeBlockContent,
+  CodeBlockLine,
+  CodeBlockFooter,
+} from "~/components/ui/code-block";
+
+type CopyButtonProps = {
+  text: string;
+  label: string;
+  accessibleLabel?: string;
+  /** Name the block to reveal on failure when the text is otherwise hidden. */
+  manualCopyLabel?: string;
+  /** The ID of what the button's purpose depends on, such as a note that the text is shown once. */
+  describedBy?: string;
+  buttonRef?: (button: HTMLButtonElement) => void;
+};
 
 /**
  * A button that copies `text`, such as a command or a key shown beside it, then says it did. Where
  * the browser does not allow it, as on a page served over plain HTTP from another machine, it says
  * to select the text and copy it, which the text beside it allows.
  */
-export function CopyButton(props: {
-  text: string;
-  label: string;
-  accessibleLabel?: string;
-  /** A table button has no adjacent copyable text unless a clipboard write fails. */
-  showTextOnFailure?: boolean;
-  /** The ID of what the button's purpose depends on, such as a note that the text is shown once. */
-  describedBy?: string;
-  buttonRef?: (button: HTMLButtonElement) => void;
-}) {
-  const [result, setResult] = createSignal<{ text: string; message: string; manual?: boolean }>();
+export function CopyButton(props: CopyButtonProps) {
+  const [result, setResult] = createSignal<{ text: string; message: string; manual?: string }>();
 
   async function copy() {
     const text = props.text;
@@ -31,19 +40,19 @@ export function CopyButton(props: {
       console.error(asError(error));
       show({
         text,
-        manual: props.showTextOnFailure,
+        manual: props.manualCopyLabel,
         message: "This browser did not allow copying here: select the text and copy it.",
       });
     }
   }
 
-  function show(next: { text: string; message: string; manual?: boolean }) {
+  function show(next: { text: string; message: string; manual?: string }) {
     setResult(next);
     announce(next.message);
   }
 
   return (
-    <p class="copy">
+    <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
       <button
         class={buttonVariants({ variant: "outline" })}
         type="button"
@@ -60,10 +69,40 @@ export function CopyButton(props: {
       </button>
       {result()?.text === props.text && (
         <>
-          <span class="copy-result">{result()?.message}</span>
-          {result()?.manual && <code class="command">{props.text}</code>}
+          <span>{result()?.message}</span>
+          {result()?.manual && (
+            <CodeBlock>
+              <CodeBlockContent wrap class="select-all" aria-label={result()?.manual}>
+                {props.text}
+              </CodeBlockContent>
+            </CodeBlock>
+          )}
         </>
       )}
-    </p>
+    </div>
+  );
+}
+
+/** Keep marks inline in one grid item so selecting the block copies the exact command or link. */
+export function CopyableCode(
+  props: Pick<CopyButtonProps, "text" | "label" | "describedBy" | "buttonRef"> & {
+    name: string;
+    children: JSX.Element;
+  },
+) {
+  return (
+    <CodeBlock>
+      <CodeBlockContent wrap class="select-all" aria-label={props.name}>
+        <CodeBlockLine>{props.children}</CodeBlockLine>
+      </CodeBlockContent>
+      <CodeBlockFooter class="text-foreground">
+        <CopyButton
+          text={props.text}
+          label={props.label}
+          describedBy={props.describedBy}
+          buttonRef={props.buttonRef}
+        />
+      </CodeBlockFooter>
+    </CodeBlock>
   );
 }

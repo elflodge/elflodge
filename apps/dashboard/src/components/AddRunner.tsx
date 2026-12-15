@@ -1,3 +1,4 @@
+import { CircleCheck, Hourglass } from "@lucide/solid";
 import { useQueryClient } from "@tanstack/solid-query";
 import { Button as SdkButton } from "@ui-sdk/solid/button";
 import { Dialog, DialogClose, DialogTrigger } from "@ui-sdk/solid/dialog";
@@ -19,7 +20,7 @@ import { version } from "../../package.json";
 import { api, hubWriteFailureMessage, secretAnswerFailure } from "../api-client.ts";
 import { isLoopback } from "../hub-address.ts";
 import { orpc } from "../query.ts";
-import { CopyButton } from "./CopyButton.tsx";
+import { CopyableCode } from "./CopyButton.tsx";
 import { Notice } from "./Notice.tsx";
 
 /**
@@ -167,14 +168,16 @@ function Instructions(
               disabled={!props.managesKeys}
               focusableWhenDisabled
               render={(button, state) => (
-                <div>
+                <div class="notice-flow">
                   <Show
                     when={props.managesKeys || state.pending}
                     fallback={
                       <p>
                         Put a registration key you hold in place of{" "}
-                        <mark class="placeholder">{"<a registration key>"}</mark>. Owners and admins
-                        create them.
+                        <mark class="placeholder mx-1 whitespace-nowrap">
+                          {"<a registration key>"}
+                        </mark>
+                        . Owners and admins create them.
                       </p>
                     }
                   >
@@ -216,27 +219,21 @@ function Instructions(
             When you run the command, your shell may save the registration key in its history.
           </span>
         </p>
-        <div class="copyable">
-          <pre
-            class="code wraps command"
-            tabindex="0"
-            aria-label="The command to run on the machine"
-          >
-            {command().map((piece) =>
-              piece.mark ? <mark class={piece.mark}>{piece.text}</mark> : piece.text,
-            )}
-          </pre>
-          <CopyButton
-            text={command()
-              .map((piece) => piece.text)
-              .join("")}
-            label="Copy the command"
-            describedBy={key() ? `${noteId} ${historyNoteId}` : historyNoteId}
-            buttonRef={(button) => {
-              copyCommand = button;
-            }}
-          />
-        </div>
+        <CopyableCode
+          name="The command to run on the machine"
+          text={command()
+            .map((piece) => piece.text)
+            .join("")}
+          label="Copy the command"
+          describedBy={key() ? `${noteId} ${historyNoteId}` : historyNoteId}
+          buttonRef={(button) => {
+            copyCommand = button;
+          }}
+        >
+          {command().map((piece) =>
+            piece.mark ? <mark class={piece.mark}>{piece.text}</mark> : piece.text,
+          )}
+        </CopyableCode>
         <p>
           <Show
             when={loopback}
@@ -248,8 +245,8 @@ function Instructions(
             }
           >
             This page's address, <code>{origin}</code>, reaches the hub only from this machine. In
-            place of <mark class="placeholder">{HUB_PLACEHOLDER}</mark>, put the address the
-            Runner's machine reaches it at;{" "}
+            place of <mark class="placeholder mx-1 whitespace-nowrap">{HUB_PLACEHOLDER}</mark>, put
+            the address the Runner's machine reaches it at;{" "}
           </Show>
           <SdkButton
             disabled={props.pending}
@@ -279,12 +276,13 @@ function Instructions(
           </SdkButton>
           .
         </p>
-        <div role="status" aria-atomic="true" class={props.readFailed ? "vh" : "waiting-line"}>
+        <div
+          role="status"
+          aria-atomic="true"
+          class={props.readFailed ? "sr-only" : "flex items-baseline gap-2 border-t pt-3"}
+        >
           <Show when={!props.readFailed}>
-            <span
-              class={newlyListed().length ? "mark mark-succeeded" : "mark mark-pending"}
-              aria-hidden="true"
-            />
+            {newlyListed().length ? <CircleCheck /> : <Hourglass />}
             <Show
               when={newlyListed().length}
               fallback={
@@ -299,7 +297,7 @@ function Instructions(
                   <For each={newlyListed()} keyed={(runner) => runner.id}>
                     {(runner) => (
                       <li>
-                        <span class="mono">{runner().name}</span>{" "}
+                        <span class="font-mono">{runner().name}</span>{" "}
                         <span class="sid">{props.shortId(runner())}</span>
                       </li>
                     )}

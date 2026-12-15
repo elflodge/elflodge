@@ -67,7 +67,7 @@ async function readInvitationSession() {
 
 function InvitationPage(props: { heading: string; children: JSX.Element }) {
   return (
-    <main id="main" class="page is-alone">
+    <main id="main" class="is-alone">
       <BrandMark alt="" />
       <h1>{props.heading}</h1>
       {props.children}
@@ -78,7 +78,7 @@ function InvitationPage(props: { heading: string; children: JSX.Element }) {
 function ReadingInvitation() {
   return (
     <InvitationPage heading="Invitation">
-      <p class="prose" role="status">
+      <p class="intro" role="status">
         Reading the invitation…
       </p>
     </InvitationPage>
@@ -93,7 +93,7 @@ function Invitation() {
       keyed
       fallback={
         <InvitationPage heading="Invitation">
-          <p class="prose">Open the invitation link you were sent.</p>
+          <p class="intro">Open the invitation link you were sent.</p>
         </InvitationPage>
       }
     >
@@ -190,7 +190,7 @@ function UnavailableInvitation(props: { focusLink: boolean }) {
   });
   return (
     <InvitationPage heading="Invitation">
-      <p class="prose">
+      <p class="intro">
         This invitation is no longer available. It may have been used or revoked, or have expired.
         Ask an Organization owner or admin for a new invitation. Only an owner can invite another
         owner.
@@ -305,8 +305,8 @@ function AcceptInvitation(props: {
       <Switch>
         <Match when={refusedAccount() === accountId()}>
           <Notice role="alert">
-            An account with <span class="mono">{props.invitation.email}</span> already exists. Sign
-            in with it to join.
+            An account with <span class="font-mono">{props.invitation.email}</span> already exists.
+            Sign in with it to join.
           </Notice>
           <p>
             <Link
@@ -319,15 +319,15 @@ function AcceptInvitation(props: {
               Sign in
             </Link>
           </p>
-          <p class="prose">Forgotten its password? Whoever runs the hub can reset it.</p>
+          <p class="intro">Forgotten its password? Whoever runs the hub can reset it.</p>
         </Match>
         <Match when={differentAccount()}>
-          <p class="prose">
-            This invitation is for <span class="mono">{props.invitation.email}</span>. You are
-            signed in as <span class="mono">{session()?.user.email}</span>.
+          <p class="intro">
+            This invitation is for <span class="font-mono">{props.invitation.email}</span>. You are
+            signed in as <span class="font-mono">{session()?.user.email}</span>.
           </p>
           <Show when={session()?.membership.status === "member"}>
-            <p class="prose">To invite them, send them this link.</p>
+            <p class="intro">To invite them, send them this link.</p>
           </Show>
           <p>
             <Link class="stands-alone" to="/">
@@ -344,16 +344,16 @@ function AcceptInvitation(props: {
           </form>
         </Match>
         <Match when={true}>
-          <p class="prose">
+          <p class="intro">
             <Show when={session()} keyed>
               {(signedIn) => (
                 <>
-                  You are signed in as <span class="mono">{signedIn.user.email}</span>.{" "}
+                  You are signed in as <span class="font-mono">{signedIn.user.email}</span>.{" "}
                 </>
               )}
             </Show>
             This invitation lets{" "}
-            {session() ? "you" : <span class="mono">{props.invitation.email}</span>} join{" "}
+            {session() ? "you" : <span class="font-mono">{props.invitation.email}</span>} join{" "}
             {props.invitation.organizationName} with {formatRoles(props.invitation.role)} access. It
             works once, until{" "}
             <Instant value={props.invitation.expiresAt} format={DATE_TIME_ZONED} />.
@@ -365,7 +365,7 @@ function AcceptInvitation(props: {
                   name="email"
                   type="email"
                   autocomplete="username"
-                  class="mono"
+                  class="font-mono"
                   readonly
                   defaultValue={props.invitation.email}
                 />
@@ -403,7 +403,7 @@ function AcceptInvitation(props: {
             </Button>
           </form>
           <Show when={!session()}>
-            <p class="prose">
+            <p class="intro">
               Already have an account here with this address?{" "}
               <Link to="/sign-in" search={signInSearch} hash>
                 Sign in to join
@@ -413,7 +413,7 @@ function AcceptInvitation(props: {
           </Show>
         </Match>
       </Switch>
-      <p role="status" class={pending() ? "note" : "vh"}>
+      <p role="status" class={pending() ? "note" : "sr-only"}>
         {pending() ? "Working…" : ""}
       </p>
     </InvitationPage>

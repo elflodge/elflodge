@@ -1,3 +1,4 @@
+import { Activity } from "@lucide/solid";
 import { Link, useLocation } from "@tanstack/solid-router";
 import { JOB_PAUSED, JOB_RECOVERED, JOB_RESUMED, JOB_SUCCEEDED, type Job } from "contract";
 import {
@@ -74,7 +75,7 @@ function JumpGroup(props: {
             <>
               {" "}
               <a
-                class="stands-alone"
+                class="stands-alone justify-center gap-1"
                 href={`#event-${row().id}`}
                 aria-label={`${props.name}, Event ${row().id}`}
                 onClick={props.onFollow}
@@ -95,7 +96,7 @@ function firstAddedItem(previous: number | undefined, lastAdded: number | undefi
   let item = linkTo(previous)?.closest("li")?.nextElementSibling;
   while (item instanceof HTMLElement) {
     if (item.getClientRects().length)
-      return item.querySelector<HTMLAnchorElement>(".ev-id") ?? item;
+      return item.querySelector<HTMLAnchorElement>('a[id^="event-"]') ?? item;
     if (item === end) break;
     item = item.nextElementSibling;
   }
@@ -136,18 +137,23 @@ function PageEdge(props: {
   return (
     <Show when={hasPage() || usedUp() || error()}>
       <div
-        class="events-edge-note"
+        class="events-edge-note grid border-t py-2 aria-hidden:invisible"
         tabindex={earlier() && usedUp() ? "-1" : undefined}
         aria-hidden={!earlier() && usedUp() ? "true" : undefined}
         ref={(el) => {
           box = el;
         }}
       >
-        <div aria-hidden={usedUp() ? "true" : undefined}>
+        <div
+          class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 aria-hidden:invisible"
+          aria-hidden={usedUp() ? "true" : undefined}
+        >
           <Show
             when={error()}
             fallback={
-              <p>{earlier() ? "Earlier Events are not shown." : "Later Events are not shown."}</p>
+              <p class="self-center">
+                {earlier() ? "Earlier Events are not shown." : "Later Events are not shown."}
+              </p>
             }
           >
             <Notice role="alert">
@@ -168,7 +174,7 @@ function PageEdge(props: {
           </Button>
         </div>
         <Show when={earlier() && usedUp()}>
-          <p>There are no earlier Events.</p>
+          <p class="self-center">There are no earlier Events.</p>
         </Show>
       </div>
     </Show>
@@ -337,8 +343,8 @@ export function JobTimeline(props: {
   const compactions = createMemo(() => rows().filter((row) => row.kind === "pi.compaction"));
   const errors = createMemo(() => rows().filter((row) => row.isError));
   return (
-    <section class="tl" aria-labelledby="job-events">
-      <div class="tl-head">
+    <section class="tl notice-flow min-w-0 border-t" aria-labelledby="job-events">
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
         <h2
           id="job-events"
           tabindex="-1"
@@ -349,10 +355,11 @@ export function JobTimeline(props: {
           Events
         </h2>
         <Show when={rows().length}>
-          <span class="read" role="status">
+          {/* Keep the controls in place for “100 earlier Events added. The latest 200 read.” */}
+          <span class="w-80 max-w-full text-xs text-muted-foreground" role="status">
             {readCount()}
           </span>
-          <div class="tl-choices">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-2 sm:ms-auto">
             <Button
               variant="outline"
               onClick={() =>
@@ -364,11 +371,10 @@ export function JobTimeline(props: {
             >
               {disclosures.all ? "Collapse all" : "Expand all"}
             </Button>
-            <fieldset class="seg">
-              <legend class="vh">Which Events</legend>
-              <label>
+            <fieldset class="flex flex-wrap gap-x-4">
+              <legend class="sr-only">Which Events</legend>
+              <label class="check">
                 <input
-                  class="vh"
                   type="radio"
                   name="event-kinds"
                   checked
@@ -378,8 +384,8 @@ export function JobTimeline(props: {
                 />
                 Everything
               </label>
-              <label>
-                <input class="vh view-records" type="radio" name="event-kinds" />
+              <label class="check">
+                <input class="view-records" type="radio" name="event-kinds" />
                 Runner’s records and errors
               </label>
             </fieldset>
@@ -405,12 +411,12 @@ export function JobTimeline(props: {
         </Show>
       </Show>
       <Show when={events.isLoading()}>
-        <div aria-busy="true">
+        <div class="space-y-2" aria-busy="true">
           <Skeleton class="h-3" />
           <Skeleton class="h-3 w-24" />
           <Skeleton class="h-3 w-[70%]" />
         </div>
-        <p class="vh" role="status">
+        <p class="sr-only" role="status">
           Loading Events
         </p>
       </Show>
@@ -444,8 +450,11 @@ export function JobTimeline(props: {
         timeline={() => timeline}
       />
       <Show when={rows().length}>
-        <nav class="jump-row" aria-label="Go to a moment of the job">
-          <span>Go to</span>
+        <nav
+          class="jump-row flex flex-wrap items-center gap-x-3 gap-y-2 border-t py-2 touch:gap-y-0"
+          aria-label="Go to a moment of the job"
+        >
+          <span class="text-xs">Go to</span>
           <Button
             variant="outline"
             disabled={events.isReadingPage()}
@@ -456,7 +465,11 @@ export function JobTimeline(props: {
           </Button>
           <For each={moments()} keyed={(row) => row.id}>
             {(row) => (
-              <a class="stands-alone" href={`#event-${row().id}`} onClick={openFollowed}>
+              <a
+                class="stands-alone justify-center gap-1"
+                href={`#event-${row().id}`}
+                onClick={openFollowed}
+              >
                 {row().lifecycle?.label}{" "}
                 <Show when={row().at}>
                   {(at) => <Instant value={at()} format={TIME_SECONDS} />}
@@ -490,7 +503,6 @@ export function JobTimeline(props: {
         </nav>
       </Show>
       <ol
-        class="timeline"
         aria-labelledby="job-events"
         tabindex="-1"
         ref={(el) => {
@@ -502,7 +514,7 @@ export function JobTimeline(props: {
             <>
               {/* Read directly: going to Latest can drop the Event before, and this line with it. */}
               <Show when={props.groups.dayLines.has(row().id) && row().at}>
-                <li class="day-line" tabindex="-1">
+                <li class="border-t bg-muted p-2 font-semibold" tabindex="-1">
                   <Instant value={row().at} format={DAY_YEAR} />
                 </li>
               </Show>
@@ -538,8 +550,8 @@ export function JobTimeline(props: {
           )}
         </For>
         <Show when={running()}>
-          <li class="ev is-live" id="latest" tabindex="-1">
-            <span class="mark mark-running" aria-hidden="true" /> Still running.{" "}
+          <li class="border-t border-live bg-muted p-3 wrap-anywhere" id="latest" tabindex="-1">
+            <Activity class="text-live" /> Still running.{" "}
             <Link to="." hash="job-activity">
               Latest activity
             </Link>{" "}
@@ -548,7 +560,6 @@ export function JobTimeline(props: {
         </Show>
       </ol>
       <div
-        class="timeline-end"
         role="group"
         aria-label="End of Events"
         tabindex="-1"
@@ -563,7 +574,11 @@ export function JobTimeline(props: {
         read={extend}
         timeline={() => timeline}
       />
-      <div role="status" aria-atomic="true" class="new-events">
+      <div
+        role="status"
+        aria-atomic="true"
+        class="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 border-t border-input bg-background px-3 py-2 empty:border-0 empty:p-0"
+      >
         <Show when={unread().length}>
           <>
             <span>

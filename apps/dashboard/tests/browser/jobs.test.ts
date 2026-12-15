@@ -16,6 +16,15 @@ function rows(page: BrowserPage) {
     .filter({ has: page.getByRole("cell") });
 }
 
+test("a job with a blank Custom ID is linked by its job ID", async ({ hub, open }) => {
+  const job = aListedJob("   ");
+  hub.jobs.list.answers({ jobs: [job], hasMore: false });
+  const page = await open("jobs");
+  await expect
+    .element(rows(page).getByRole("link", { name: job.id, exact: true }))
+    .toHaveAttribute("href", `/dashboard/jobs/${job.id}`);
+});
+
 test("the dashboard opens on the jobs list, which on an empty hub says to add a Runner, and once one is connected, to submit a job", async ({
   hub,
   open,
