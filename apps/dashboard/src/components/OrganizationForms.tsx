@@ -2,11 +2,11 @@ import type { JSX } from "@solidjs/web";
 import { useMutation } from "@tanstack/solid-query";
 import type { DialogController } from "@ui-sdk/solid/dialog";
 import { Field as SDKField, FieldDescription, FieldLabel } from "@ui-sdk/solid/field";
-import { RadioGroup } from "@ui-sdk/solid/radio";
 import { For, Show, createMemo, createSignal, createUniqueId, untrack } from "solid-js";
 
+import * as UI from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
-import { RadioGroupItem } from "~/components/ui/radio-group";
+import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 
 import { HUB_DEADLINE_MS } from "../api-client.ts";
 import { authClient, hasAuthCode, isAuthAccessError } from "../auth-client.ts";
@@ -65,21 +65,37 @@ function RoleChoices(props: {
           each={owner() ? (["member", "admin", "owner"] as const) : (["member", "admin"] as const)}
         >
           {(role) => (
-            <SDKField class="relative flex min-h-8 cursor-pointer items-baseline gap-2 touch:min-h-11">
+            <SDKField
+              render={(part) => (
+                <UI.Field
+                  {...part}
+                  role={undefined}
+                  orientation="horizontal"
+                  class="relative min-h-8 touch:min-h-11"
+                />
+              )}
+            >
               <RadioGroupItem class="z-10" value={role} />
-              <div>
+              <UI.FieldContent>
                 {/* The permission description is part of the target. Keep the radio above the label. */}
-                <FieldLabel class="after:absolute after:inset-0 after:cursor-pointer">
+                <FieldLabel
+                  render={(part) => (
+                    <UI.FieldLabel
+                      {...part}
+                      class="after:absolute after:inset-0 after:cursor-pointer"
+                    />
+                  )}
+                >
                   {ROLE_LABEL[role]}
                 </FieldLabel>
-                <FieldDescription class="note font-normal">
+                <FieldDescription render={(part) => <UI.FieldDescription {...part} />}>
                   {role === "member"
                     ? "Submits, reads and controls jobs and Batches. Each job spends money on models. Sees Runners and members."
                     : role === "admin"
                       ? "Also manages API keys, reads Usage, removes Runners, invites and removes members and changes their roles, owners excepted."
                       : `Also invites, changes and removes owners${props.own ? "." : ", you included."}`}
                 </FieldDescription>
-              </div>
+              </UI.FieldContent>
             </SDKField>
           )}
         </For>

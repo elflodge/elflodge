@@ -243,7 +243,7 @@ Before a populated list, a skip link leads to the list’s end (`jobs-end` or `b
 
 Let names and addresses wrap in full and keep actions together after each record. Use UI SDK’s announcer for the result of copying an invitation link. A live region inside the row could keep it out of what an open confirmation makes inert.
 
-A dialog offering roles labels UI SDK’s `RadioGroup` with a `Field`, each radio Solid UI's `RadioGroupItem`. The group stays read-only while the Hub answers so the selection still shows what was sent. Each field names the radio by its role and describes its permissions on the next line.
+A dialog offering roles labels Solid UI’s `RadioGroup` with a `Field`. Use a horizontal Field for each choice with a `RadioGroupItem` beside the label and permission description in `FieldContent`. Pressing the permission text selects the role. The group stays read-only while the Hub answers so the selection still shows what was sent. Each field names the radio by its role and describes its permissions on the next line.
 
 ### Batches list
 

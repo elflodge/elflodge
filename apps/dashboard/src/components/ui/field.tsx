@@ -74,6 +74,18 @@ const Field = (props: FieldProps) => {
   );
 };
 
+type FieldContentProps = ComponentProps<"div"> & {
+  class?: string | undefined;
+};
+
+const FieldContent = (props: FieldContentProps) => (
+  <div
+    data-slot="field-content"
+    {...props}
+    class={cn("group/field-content gap-0.5 flex flex-1 flex-col leading-snug", props.class)}
+  />
+);
+
 type FieldLabelProps = ComponentProps<typeof Label> & {
   class?: string | undefined;
 };
@@ -109,11 +121,13 @@ const FieldDescription = (props: FieldDescriptionProps) => (
 
 export {
   Field,
+  FieldContent,
   FieldSet,
   FieldLegend,
   FieldLabel,
   FieldDescription,
   type FieldProps,
+  type FieldContentProps,
   type FieldSetProps,
   type FieldLegendProps,
   type FieldLabelProps,
