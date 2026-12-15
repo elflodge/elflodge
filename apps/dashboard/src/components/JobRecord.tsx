@@ -188,17 +188,17 @@ export function JobLimits(props: { job: Job; resumeOffered: boolean; countFrom?:
                 </h3>
                 <p class="font-mono text-lg wrap-anywhere">
                   {USD_BUDGET.format(budget)} <span class="unit">USD</span>
+                  <Show when={cost() >= budget}>
+                    <span class="unit"> Budget reached</span>
+                  </Show>
                 </p>
                 <Show when={props.job.startedAt}>
-                  <div class={["scale", { "is-over": cost() >= budget }]}>
-                    <meter
-                      aria-label="Model budget used"
-                      min={0}
-                      max={budget}
-                      value={Math.min(cost(), budget)}
-                      aria-valuetext={`${formatUsd(cost())} of ${USD_BUDGET.format(budget)} USD, estimated`}
-                    />
-                  </div>
+                  <meter
+                    aria-label="Model budget used"
+                    max={budget}
+                    value={Math.min(cost(), budget)}
+                    aria-valuetext={`${formatUsd(cost())} of ${USD_BUDGET.format(budget)} USD, estimated`}
+                  />
                 </Show>
               </>
             )}
@@ -223,15 +223,12 @@ export function JobLimits(props: { job: Job; resumeOffered: boolean; countFrom?:
               </h3>
               <p class="font-mono text-lg wrap-anywhere">{duration(limit)}</p>
               <Show when={measured()}>
-                <div class="scale">
-                  <meter
-                    aria-label="Run timeout counted so far"
-                    min={0}
-                    max={limit}
-                    value={Math.min(counted(), limit)}
-                    aria-valuetext={`about ${spokenDuration(counted())} of ${spokenDuration(limit)} at the report`}
-                  />
-                </div>
+                <meter
+                  aria-label="Run timeout counted so far"
+                  max={limit}
+                  value={Math.min(counted(), limit)}
+                  aria-valuetext={`about ${spokenDuration(counted())} of ${spokenDuration(limit)} at the report`}
+                />
                 <dl>
                   <dt>Counted so far</dt>
                   <dd>about {duration(counted())} at the report</dd>
@@ -249,23 +246,6 @@ export function JobLimits(props: { job: Job; resumeOffered: boolean; countFrom?:
                   </p>
                 </Show>
               </Show>
-              <Show
-                when={
-                  props.job.startedAt &&
-                  props.job.status === "failed" &&
-                  props.job.failure.reason === "runTimedOut"
-                }
-              >
-                <div class="scale is-over">
-                  <meter
-                    aria-label="Run timeout reached"
-                    min={0}
-                    max={limit}
-                    value={limit}
-                    aria-valuetext="Run timeout reached"
-                  />
-                </div>
-              </Show>
             </div>
           )}
         </Show>
@@ -277,7 +257,7 @@ export function JobLimits(props: { job: Job; resumeOffered: boolean; countFrom?:
 export function JobOutputOrFailure(props: { text: string; failure?: boolean }) {
   const title = () => (props.failure ? "Failure message" : "Output");
   return (
-    <section class="output-or-failure" aria-labelledby="output-or-failure">
+    <section aria-labelledby="output-or-failure">
       <div class="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="output-or-failure">{title()}</h2>
         <Show when={!props.failure}>

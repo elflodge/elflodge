@@ -1,6 +1,6 @@
 import { size } from "effect/Iterable";
 import { linesIterator } from "effect/String";
-import { Show, createMemo, createSignal, createUniqueId, flush, onSettled } from "solid-js";
+import { Show, createMemo, createSignal, flush, onSettled } from "solid-js";
 
 import { buttonVariants } from "~/components/ui/button";
 
@@ -12,14 +12,12 @@ export function countLines(text: string) {
 
 /** Shorten the text by rendered lines: one logical line can fill a phone screen when it wraps. */
 export function TextPreview(props: {
-  id?: string;
+  id: string;
   text: string;
   label: string;
-  prose?: boolean;
   wraps?: boolean;
   wholeTextLabel?: string;
 }) {
-  const id = props.id ?? createUniqueId();
   const lines = createMemo(() => countLines(props.text));
   const [limitExceeded, setLimitExceeded] = createSignal<number>();
   const [expanded, setExpanded] = createSignal(false);
@@ -39,40 +37,30 @@ export function TextPreview(props: {
     return () => observer.disconnect();
   });
 
-  const content = () => (
-    <span
-      ref={(element) => {
-        text = element;
-      }}
-    >
-      {props.text}
-    </span>
-  );
   return (
     <div class="preview">
-      <Show
-        when={props.prose}
-        fallback={
-          <pre
-            id={id}
-            class={["code", "text-preview", { wraps: !!props.wraps }]}
-            tabindex="0"
-            aria-label={props.label}
-          >
-            <code>{content()}</code>
-          </pre>
-        }
+      <pre
+        id={props.id}
+        class={["code", { wraps: !!props.wraps }]}
+        tabindex="0"
+        aria-label={props.label}
       >
-        <p id={id} class="say text-preview">
-          <span>{content()}</span>
-        </p>
-      </Show>
+        <code>
+          <span
+            ref={(element) => {
+              text = element;
+            }}
+          >
+            {props.text}
+          </span>
+        </code>
+      </pre>
       <Show when={limitExceeded()} keyed>
         {(limit) => (
           <button
             class={buttonVariants({ variant: "outline" })}
             type="button"
-            aria-controls={id}
+            aria-controls={props.id}
             aria-expanded={expanded() ? "true" : "false"}
             onClick={(event) => {
               const shortening = expanded();

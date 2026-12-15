@@ -169,7 +169,7 @@ function BatchJobs(props: { batch: Batch; current: boolean }) {
     <section aria-labelledby="batch-jobs">
       <h2 id="batch-jobs">Its jobs</h2>
       <Show when={total()} fallback={<p>It has no jobs.</p>}>
-        <Table class="by-share text-xs sm:text-sm">
+        <Table class="text-xs sm:text-sm">
           <TableCaption class="sr-only m-0">Jobs by status</TableCaption>
           <TableHeader>
             <TableRow>
@@ -200,7 +200,6 @@ function BatchJobs(props: { batch: Batch; current: boolean }) {
                 <TableCell class="text-end">{formatCount(props.batch.jobCounts[status])}</TableCell>
                 <TableCell>
                   <meter
-                    min={0}
                     max={total()}
                     value={props.batch.jobCounts[status]}
                     aria-label={`Share of ${status} jobs`}

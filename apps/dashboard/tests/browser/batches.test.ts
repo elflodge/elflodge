@@ -275,3 +275,19 @@ test("a Batch ledger opens the jobs it counts and a job links back to the Batch"
     .click();
   await expect.element(page.getByRole("heading", { level: 1 })).toMatchTextContent(id);
 });
+
+test("the Batch ID still opens the Batch when its jobs link wraps below it", async ({
+  hub,
+  open,
+}) => {
+  const id = "customer-statements-december-26";
+  const job = aJob("invoice", { batchId: id });
+  hub.batches.get.answers(aBatch(id));
+  hub.jobs.get.answers(job);
+  hub.jobs.events.answers({ events: [], hasMore: false, status: job.status, job });
+  const page = await open(`jobs/${job.id}`, { viewport: { width: 320, height: 720 } });
+  const facts = page.getByRole("complementary");
+  // Press near the start of the ID, directly above “its jobs” on the next line.
+  await facts.getByRole("link", { name: id }).click({ position: { x: 16, y: 12 } });
+  await expect.element(page.getByRole("heading", { level: 1 })).toMatchTextContent(id);
+});

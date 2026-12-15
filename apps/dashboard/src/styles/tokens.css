@@ -2,13 +2,6 @@
 :root {
   color-scheme: light dark;
 }
-:root[data-theme="light"] {
-  color-scheme: light;
-}
-:root[data-theme="dark"] {
-  color-scheme: dark;
-}
-
 /* The live lamp uses the mark’s copper. Green signals a confirmed connection or completion.
    Unknown has its own colour because it calls for checking the Runner, not retrying a job. */
 @theme {
@@ -16,23 +9,19 @@
   --color-success: light-dark(#46634b, #c5d6bc);
   --color-unknown: light-dark(#76570a, #ebc76c);
   --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  /* A command or key should look exactly as it will be copied. */
+  --font-mono--font-feature-settings: "liga" 0, "calt" 0;
 }
 
-/* Where Solid UI's neutral theme falls short of the contrast the dashboard keeps. A field's edge is
-   all that shows where it is, and the ring all that shows where focus is, so both reach 3:1 in each
-   theme: the edge against the ground and a dialog's, the ring at the half strength Solid UI draws it.
-   In light, muted text reaches 4.5:1 on the muted ground too, and a destructive button's words on
-   its own tint, at rest and under the pointer. */
+/* The field edge and the half-opacity focus ring need 3:1 against their ground.
+   In light mode, muted text on muted and destructive text on its hover tint need 4.5:1. */
 :root {
-  --input: oklch(0.64 0 0);
-  --ring: oklch(0.205 0 0);
-  --muted-foreground: oklch(0.54 0 0);
-  --destructive: oklch(0.48 0.245 27.325);
-  /* Solid UI's own dark values for the two that only light changes, as this block follows its theme. */
-  @variant dark {
-    --input: oklch(1 0 0 / 35%);
-    --ring: oklch(0.87 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
+  --input: light-dark(oklch(0.64 0 0), oklch(1 0 0 / 35%));
+  --ring: light-dark(oklch(0.205 0 0), oklch(0.87 0 0));
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --muted-foreground: oklch(0.54 0 0);
+    --destructive: oklch(0.48 0.245 27.325);
   }
 }

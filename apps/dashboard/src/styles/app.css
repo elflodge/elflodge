@@ -107,10 +107,7 @@
 
 /* Where a control is full size: at narrow widths, or with a coarse pointer at any width. */
 @custom-variant touch {
-  @media (width <= 640px) {
-    @slot;
-  }
-  @media (pointer: coarse) {
+  @media (width <= 640px), (pointer: coarse) {
     @slot;
   }
 }

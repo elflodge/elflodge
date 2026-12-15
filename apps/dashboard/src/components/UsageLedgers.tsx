@@ -123,7 +123,6 @@ function FigureCells(props: { figures: Figures; largest?: number }) {
       <TableCell class="hidden w-32 @lg:table-cell">
         <Show when={props.largest !== undefined && props.figures.usage.cost.totalUsd > 0}>
           <meter
-            min={0}
             max={props.largest}
             value={props.figures.usage.cost.totalUsd}
             aria-label="Cost against the largest row"
@@ -164,7 +163,7 @@ function Ledger(props: {
               Tokens
             </TableHead>
             <TableHead scope="col" class="text-end">
-              Cost <span class="unit block">USD, est.</span>
+              Cost <span class="unit">USD, est.</span>
             </TableHead>
             <TableHead scope="col" class="hidden w-32 @lg:table-cell">
               Against the largest
