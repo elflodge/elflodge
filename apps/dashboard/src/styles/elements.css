@@ -33,7 +33,7 @@ time {
   @apply whitespace-nowrap;
 }
 mark {
-  @apply bg-muted text-foreground;
+  @apply bg-primary text-primary-foreground;
 }
 fieldset {
   min-width: 0;

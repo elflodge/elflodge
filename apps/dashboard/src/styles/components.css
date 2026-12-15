@@ -4,7 +4,7 @@
   @apply inline-flex items-center gap-1;
 }
 .hubstate a {
-  @apply min-h-6 no-underline hover:underline touch:min-h-11;
+  @apply min-h-6 touch:min-h-11;
 }
 .hubstate .mark-connected {
   color: var(--color-success);
@@ -364,7 +364,7 @@ p:has(> button) + .prose {
     width: auto;
     max-width: none;
   }
-  /* The ID contributes up to --batch-id-max to the table and can shrink below its unbroken text. */
+  /* The ID contributes up to 30rem to the table and can shrink below its unbroken text. */
   .batch-list .batch-id {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -517,7 +517,7 @@ p:has(> button) + .prose {
   @apply whitespace-pre-wrap wrap-anywhere;
 }
 mark.placeholder {
-  @apply bg-transparent outline-1 outline-offset-1 outline-dashed outline-muted-foreground;
+  @apply bg-transparent text-foreground outline-1 outline-offset-1 outline-dashed outline-muted-foreground;
 }
 p mark.placeholder {
   @apply mx-1 whitespace-nowrap;
@@ -601,11 +601,7 @@ p mark.placeholder {
 .job-list .c-job .cell-line {
   @apply flex min-w-0 items-baseline gap-2;
 }
-.job-name,
-.job-list .c-batch a {
-  @apply min-h-6 min-w-0 content-center touch:min-h-11;
-}
-.job-list .sid,
+.job-list .c-job .sid,
 .unit-inline {
   display: none;
 }
@@ -689,7 +685,7 @@ p mark.placeholder {
     grid-area: cost;
     overflow-wrap: anywhere;
   }
-  .job-list .sid {
+  .job-list .c-job .sid {
     @apply inline shrink-0;
   }
   .job-list .unit-inline {
@@ -928,12 +924,11 @@ p mark.placeholder {
   border-right: 2px solid var(--destructive);
   transform: skewX(-25deg);
 }
-@media (max-width: 640px) {
-  .limits {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 
+/* TextPreview measures the full text against this same limit to offer the disclosure. */
+.preview {
+  --job-preview-lines: 8;
+}
 .output-or-failure .text-preview {
   margin-top: --spacing(2);
 }
@@ -943,7 +938,7 @@ p mark.placeholder {
   font: inherit;
 }
 .preview:not(:has(> button[aria-expanded="true"])) > .text-preview > * {
-  max-block-size: 8lh;
+  max-block-size: calc(var(--job-preview-lines) * 1lh);
   overflow-y: clip;
 }
 .preview > button {

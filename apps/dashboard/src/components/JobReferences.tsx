@@ -12,7 +12,7 @@ export function JobSubmitter(props: { submitter: Submitter; inList?: boolean }) 
       <span
         title={props.inList ? submitterName(props.submitter) : undefined}
         class={{
-          mono: props.submitter.kind === "key" && !!props.submitter.name,
+          "font-mono": props.submitter.kind === "key" && !!props.submitter.name,
           unnamed: props.submitter.kind === "key" && !props.submitter.name,
         }}
       >

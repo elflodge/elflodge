@@ -848,6 +848,18 @@ test("a member reading earlier Events can jump to new ones, and sees the Output 
   expect(hub.jobs.get.calls).toHaveLength(jobReads);
 });
 
+test("a member can read the whole Output when it extends past the preview", async ({
+  hub,
+  open,
+}) => {
+  const values = Array.from({ length: 20 }, (_, index) => index);
+  const job = succeededJob("long-output", values);
+  const page = await openJob(hub, open, { job, events: [...history(1), aSuccess(11, values)] });
+  const code = await output(page).findElement();
+  await page.getByRole("button", { name: /^Show all .* lines$/ }).click();
+  await expect.poll(() => code.clientHeight).toBe(code.scrollHeight);
+});
+
 test("a member following an ended job sees another member resume it before its next Event", async ({
   hub,
   open,

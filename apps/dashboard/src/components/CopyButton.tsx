@@ -61,7 +61,7 @@ export function CopyButton(props: {
       {result()?.text === props.text && (
         <>
           <span class="text-xs text-muted-foreground">{result()?.message}</span>
-          {result()?.manual && <code class="command">{props.text}</code>}
+          {result()?.manual && <code class="select-all wrap-anywhere">{props.text}</code>}
         </>
       )}
     </p>

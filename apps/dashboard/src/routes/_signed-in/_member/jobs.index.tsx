@@ -221,7 +221,7 @@ function JobRow(props: { job: ListedJob; runnerIds: Map<string, string>; readAt:
       <td role="cell" class="c-job">
         <span class="cell-line">
           <Link
-            class="cut font-mono job-name"
+            class="cut font-mono stands-alone"
             title={props.job.customId}
             to="/jobs/$id"
             params={{ id: props.job.id }}
