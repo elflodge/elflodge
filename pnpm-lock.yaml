@@ -215,6 +215,9 @@ catalogs:
     '@hono/node-server':
       specifier: ^2.1.11
       version: 2.1.11
+    '@lucide/solid':
+      specifier: ^1.91.0
+      version: 1.91.0
     '@noble/hashes':
       specifier: ^2.5.0
       version: 2.5.0
@@ -518,6 +521,9 @@ importers:
       '@fontsource-variable/jetbrains-mono':
         specifier: 'catalog:'
         version: 5.3.1
+      '@lucide/solid':
+        specifier: 'catalog:'
+        version: 1.91.0(solid-js@2.0.5)
       '@noble/hashes':
         specifier: 'catalog:'
         version: 2.5.0
@@ -2061,6 +2067,11 @@ packages:
 
   '@kwsites/file-exists@1.1.1':
     resolution: {integrity: sha512-m9/5YGR18lIwxSFDwfE3oA7bWuq9kdau6ugN4H2rJeyhFQZcG9AgSHkQtSD15a8WvTgfz9aikZMrKPHvbpqFiw==}
+
+  '@lucide/solid@1.91.0':
+    resolution: {integrity: sha512-I5HY2K4ooTJeL0zyxnu0Jl5gkr4YjNvQlyC9ypGw2lLJ302iNCoOvcxWqyGPN3NRzq9xRBXaodDLToxJPQbImw==}
+    peerDependencies:
+      solid-js: ^2.0.0-rc.0
 
   '@mrleebo/prisma-ast@0.16.0':
     resolution: {integrity: sha512-a9ELYNIflEQP38tSu6gnUgSAWgXjuhMvC52868K5sWgyRmYsjiJMWTUmm8iy7hZT5EN2ZKVydMTFP2q3/+6ccg==}
@@ -7631,6 +7642,10 @@ snapshots:
       debug: 4.4.3(supports-color@10.2.2)
     transitivePeerDependencies:
       - supports-color
+
+  '@lucide/solid@1.91.0(solid-js@2.0.5)':
+    dependencies:
+      solid-js: 2.0.5
 
   '@mrleebo/prisma-ast@0.16.0':
     dependencies:

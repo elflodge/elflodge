@@ -294,10 +294,10 @@ export function DraftJobs(props: {
                       // let each row supply its own accessible names, focus targets and errors.
                       return (
                         <tr role="row" id={id}>
-                          <td role="cell" class="num" data-l="Job">
+                          <td role="cell" class="num">
                             {formatCount(number())}
                           </td>
-                          <td role="cell" class="is-id" data-l="Custom ID">
+                          <td role="cell" class="is-id">
                             <input
                               class={inputClass}
                               id={rowControlId(first.key, "customId")}
@@ -323,7 +323,7 @@ export function DraftJobs(props: {
                           <Show
                             when={first.kind === "file" && first}
                             fallback={
-                              <td role="cell" data-l="Input">
+                              <td role="cell">
                                 <textarea
                                   class={textareaClass}
                                   id={rowControlId(first.key, "input")}
@@ -353,13 +353,12 @@ export function DraftJobs(props: {
                                 id={rowControlId(first.key, "file")}
                                 role="cell"
                                 class="is-file"
-                                data-l="File"
                                 aria-invalid={holdsError() ? "true" : undefined}
                                 aria-describedby={holdsError() ? `${id}-file-error` : undefined}
                                 tabindex={holdsError() ? -1 : undefined}
                               >
-                                <span class="file">
-                                  <span class="cut font-mono" title={job().file.name}>
+                                <span class="flex min-w-0 justify-between gap-3">
+                                  <span class="cut min-w-0 font-mono" title={job().file.name}>
                                     {job().file.name}
                                   </span>{" "}
                                   <span class="num">{formatBytes(job().file.size)}</span>

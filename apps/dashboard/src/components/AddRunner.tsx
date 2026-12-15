@@ -1,3 +1,4 @@
+import { CircleCheck, Hourglass } from "@lucide/solid";
 import { useQueryClient } from "@tanstack/solid-query";
 import { Button as SdkButton } from "@ui-sdk/solid/button";
 import { Dialog, DialogClose, DialogTrigger } from "@ui-sdk/solid/dialog";
@@ -285,10 +286,7 @@ function Instructions(
           class={props.readFailed ? "sr-only" : "flex items-baseline gap-2 border-t pt-3"}
         >
           <Show when={!props.readFailed}>
-            <span
-              class={newlyListed().length ? "mark mark-succeeded" : "mark mark-pending"}
-              aria-hidden="true"
-            />
+            {newlyListed().length ? <CircleCheck /> : <Hourglass />}
             <Show
               when={newlyListed().length}
               fallback={

@@ -1,3 +1,4 @@
+import { Ban, Hourglass } from "@lucide/solid";
 import type { ListedBatch } from "contract";
 import { Show } from "solid-js";
 
@@ -30,7 +31,7 @@ export function BatchConditions(props: { batch: ListedBatch; detailed?: boolean 
       </Show>
       <Show when={control()}>
         <span class="beside" title={asked()}>
-          <span class="mark mark-pending" aria-hidden="true" />
+          <Hourglass />
           Cancel asked
           <Show when={props.detailed}>
             {" "}
@@ -42,7 +43,7 @@ export function BatchConditions(props: { batch: ListedBatch; detailed?: boolean 
       <Show when={props.batch.jobsWaitingForCanary} keyed>
         {(count) => (
           <span class="beside">
-            <span class="mark mark-blocked" aria-hidden="true" />
+            <Ban />
             {formatCount(count)} {plural(count, "job", "jobs")} waiting for its Canary
           </span>
         )}

@@ -1,3 +1,4 @@
+import { ChevronRight, CircleX } from "@lucide/solid";
 import type { JSX } from "@solidjs/web";
 import {
   JOB_CANCELLED,
@@ -200,7 +201,7 @@ function foldedContent(row: ReadJobEvent, currentOutput?: boolean): Folded | und
       if (!text?.trim()) return undefined;
       return {
         summary: `Message · ${formatLines(text)}`,
-        content: () => <p class="say">{text}</p>,
+        content: () => <p class="max-w-prose whitespace-pre-wrap">{text}</p>,
       };
     }
     case "pi.tool-result": {
@@ -240,7 +241,7 @@ function foldedContent(row: ReadJobEvent, currentOutput?: boolean): Folded | und
               part.type === "toolCall" ? (
                 <Call call={part} />
               ) : (
-                <p class="say thinking">
+                <p class="max-w-prose whitespace-pre-wrap text-muted-foreground">
                   {part.redacted ? "The provider withheld its thinking." : part.thinking}
                 </p>
               )
@@ -269,14 +270,14 @@ function ShownContent(props: Pick<RowProps, "row" | "shortRunId" | "currentOutpu
       case JOB_RESUMED:
       case JOB_RECOVERED:
         return (
-          <p class="rec">
+          <p class="rec text-muted-foreground">
             run <code title={record.data.runId}>{props.shortRunId}</code> on a Runner at version{" "}
             {record.data.runnerVersion}
           </p>
         );
       case JOB_FAILED:
         return (
-          <div class="rec">
+          <div class="rec text-muted-foreground">
             <FailureReason reason={record.data.reason} />
             <Show when={FAILURE_WORDS.get(record.data.reason)}>{(words) => <> — {words()}</>}</Show>
             {record.data.message && <pre class="code wraps">{record.data.message}</pre>}
@@ -307,7 +308,8 @@ function ShownContent(props: Pick<RowProps, "row" | "shortRunId" | "currentOutpu
           <>
             <For each={message.content}>
               {(part) => {
-                if (part.type === "text") return <p class="say">{part.text}</p>;
+                if (part.type === "text")
+                  return <p class="max-w-prose whitespace-pre-wrap">{part.text}</p>;
                 if (part.type === "toolCall" && part.argumentsError !== undefined) {
                   return (
                     <div class="call">
@@ -349,7 +351,7 @@ export function JobEventRow(props: RowProps) {
       ]}
     >
       <a
-        class="ev-id stands-alone"
+        class="ev-id stands-alone justify-self-start font-mono"
         id={`event-${props.row.id}`}
         href={`#event-${props.row.id}`}
         aria-label={`Event ${props.row.id}`}
@@ -357,13 +359,13 @@ export function JobEventRow(props: RowProps) {
       >
         {props.row.id}
       </a>
-      <span class="ev-time">
+      <span class="ev-time self-center text-xs text-muted-foreground sm:self-start sm:pt-1">
         <Show when={props.row.at}>{(at) => <Instant value={at()} format={TIME_SECONDS} />}</Show>
       </span>
-      <div class="ev-body">
-        <strong>
+      <div class="ev-body flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <strong class={{ "text-destructive": props.row.isError }}>
           <Show when={props.row.isError}>
-            <span class="mark mark-failed" aria-hidden="true" />{" "}
+            <CircleX />{" "}
           </Show>
           {props.subAgent && "Sub-agent: "}
           {eventLabel(props.row)}
@@ -382,29 +384,20 @@ export function JobEventRow(props: RowProps) {
                   "group -my-1 min-w-0 flex-[1_1_16rem] justify-start px-1 font-normal touch:my-0",
                 )}
               >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                  class="group-data-open:rotate-90"
-                >
-                  <path d="m9 18 6-6-6-6" />
-                </svg>
+                <ChevronRight class="group-data-open:rotate-90" />
                 <span class="truncate">{payload.summary}</span>
                 <span class="sr-only">(Event {props.row.id})</span>
               </CollapsibleTrigger>
-              <CollapsibleContent class="ev-folded">{payload.content()}</CollapsibleContent>
+              <CollapsibleContent class="mt-1 min-w-0 basis-full space-y-2">
+                {payload.content()}
+              </CollapsibleContent>
             </Collapsible>
           )}
         </Show>
       </div>
       <Show when={assistant()}>
         {(message) => (
-          <div class="ev-rail">
+          <div class="ev-rail flex flex-wrap gap-x-2 gap-y-1 text-xs text-muted-foreground sm:grid sm:gap-0 sm:text-end">
             <span>
               {formatUsd(message().usage.cost.total)}{" "}
               <span class="unit">

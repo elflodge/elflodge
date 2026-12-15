@@ -24,7 +24,10 @@ function Retry(props: { retry: { at: string; error: string } }) {
 
 export function JobActivity(props: { job: Job }) {
   return (
-    <section class="activity" aria-labelledby="job-activity">
+    <section
+      class="space-y-2 rounded-lg border-0 bg-muted/50 p-4 wrap-anywhere"
+      aria-labelledby="job-activity"
+    >
       <h2 id="job-activity" tabindex="-1">
         Latest activity
       </h2>
@@ -38,8 +41,8 @@ export function JobActivity(props: { job: Job }) {
           >
             {(conversation) => (
               <div>
-                <h3>Conversation {conversation().conversationId}</h3>
-                <ul>
+                <h3 class="text-muted-foreground">Conversation {conversation().conversationId}</h3>
+                <ul class="mt-2 space-y-2">
                   <Show when={conversation().generation} keyed>
                     {(call) => (
                       <li>

@@ -1,3 +1,4 @@
+import { Activity } from "@lucide/solid";
 import { Link, useLocation } from "@tanstack/solid-router";
 import { JOB_PAUSED, JOB_RECOVERED, JOB_RESUMED, JOB_SUCCEEDED, type Job } from "contract";
 import {
@@ -338,9 +339,10 @@ export function JobTimeline(props: {
   const errors = createMemo(() => rows().filter((row) => row.isError));
   return (
     <section class="tl" aria-labelledby="job-events">
-      <div class="tl-head">
+      <div class="tl-head flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
         <h2
           id="job-events"
+          class="m-0"
           tabindex="-1"
           ref={(el) => {
             heading = el;
@@ -349,10 +351,11 @@ export function JobTimeline(props: {
           Events
         </h2>
         <Show when={rows().length}>
-          <span class="read" role="status">
+          {/* Reserve room for the added-page announcement so the controls stay in place. */}
+          <span class="w-[46ch] max-w-full text-xs text-muted-foreground" role="status">
             {readCount()}
           </span>
-          <div class="tl-choices">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-2 sm:ms-auto">
             <Button
               variant="outline"
               onClick={() =>
@@ -443,8 +446,11 @@ export function JobTimeline(props: {
         timeline={() => timeline}
       />
       <Show when={rows().length}>
-        <nav class="jump-row" aria-label="Go to a moment of the job">
-          <span>Go to</span>
+        <nav
+          class="jump-row flex flex-wrap items-center gap-x-3 gap-y-2 border-t py-2 touch:gap-y-0"
+          aria-label="Go to a moment of the job"
+        >
+          <span class="text-xs">Go to</span>
           <Button
             variant="outline"
             disabled={events.isReadingPage()}
@@ -501,7 +507,7 @@ export function JobTimeline(props: {
             <>
               {/* Read directly: going to Latest can drop the Event before, and this line with it. */}
               <Show when={props.groups.dayLines.has(row().id) && row().at}>
-                <li class="day-line" tabindex="-1">
+                <li class="border-t bg-muted p-2 font-semibold" tabindex="-1">
                   <Instant value={row().at} format={DAY_YEAR} />
                 </li>
               </Show>
@@ -537,8 +543,8 @@ export function JobTimeline(props: {
           )}
         </For>
         <Show when={running()}>
-          <li class="ev is-live" id="latest" tabindex="-1">
-            <span class="mark mark-running" aria-hidden="true" /> Still running.{" "}
+          <li class="ev is-live block border-live bg-muted p-3" id="latest" tabindex="-1">
+            <Activity class="text-live" /> Still running.{" "}
             <Link to="." hash="job-activity">
               Latest activity
             </Link>{" "}
@@ -562,7 +568,11 @@ export function JobTimeline(props: {
         read={extend}
         timeline={() => timeline}
       />
-      <div role="status" aria-atomic="true" class="new-events">
+      <div
+        role="status"
+        aria-atomic="true"
+        class="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 border-t border-input bg-background px-3 py-2 empty:border-0 empty:p-0"
+      >
         <Show when={unread().length}>
           <>
             <span>

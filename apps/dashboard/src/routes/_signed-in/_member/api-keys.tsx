@@ -443,7 +443,7 @@ function KeyTable(props: { keys: ApiKey[]; confirmRevoke: AlertDialogController<
                 <td role="cell" data-l="Permissions">
                   <Permissions permissions={key().permissions} />
                 </td>
-                <td role="cell" data-l="Created by">
+                <td role="cell" data-l="Created by" class="whitespace-normal wrap-anywhere">
                   <Show when={key().creator} fallback="Unknown" keyed>
                     {(creator) => (
                       <>

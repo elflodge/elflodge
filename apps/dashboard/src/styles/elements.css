@@ -32,6 +32,9 @@ pre {
 time {
   @apply whitespace-nowrap;
 }
+.lucide {
+  @apply inline-block size-4 shrink-0 align-text-bottom;
+}
 mark {
   @apply bg-primary text-primary-foreground;
 }

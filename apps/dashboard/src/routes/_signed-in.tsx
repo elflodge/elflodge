@@ -1,3 +1,4 @@
+import { ChevronDown } from "@lucide/solid";
 import { Link, Outlet, createFileRoute, redirect, useRouter } from "@tanstack/solid-router";
 import { Popover, PopoverTrigger, createPopoverController } from "@ui-sdk/solid/popover";
 import { Show, createSignal, onSettled } from "solid-js";
@@ -116,7 +117,7 @@ function SignedIn() {
               <span class="max-w-56 truncate" title={session().user.name}>
                 {session().user.name}
               </span>
-              <span class="mark mark-opens" aria-hidden="true" />
+              <ChevronDown />
             </PopoverTrigger>
             {/* Keep a pending Sign out locked if the menu is closed and opened again. */}
             <PopoverContent

@@ -65,11 +65,14 @@ function RoleChoices(props: {
           each={owner() ? (["member", "admin", "owner"] as const) : (["member", "admin"] as const)}
         >
           {(role) => (
-            <SDKField class="role-choice">
-              <RadioGroupItem value={role} />
+            <SDKField class="relative flex min-h-8 cursor-pointer items-baseline gap-2 touch:min-h-11">
+              <RadioGroupItem class="z-10" value={role} />
               <div>
-                <FieldLabel>{ROLE_LABEL[role]}</FieldLabel>
-                <FieldDescription class="note">
+                {/* The permission description is part of the target. Keep the radio above the label. */}
+                <FieldLabel class="after:absolute after:inset-0 after:cursor-pointer">
+                  {ROLE_LABEL[role]}
+                </FieldLabel>
+                <FieldDescription class="note font-normal">
                   {role === "member"
                     ? "Submits, reads and controls jobs and Batches. Each job spends money on models. Sees Runners and members."
                     : role === "admin"

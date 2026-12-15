@@ -1,3 +1,4 @@
+import { Circle } from "@lucide/solid";
 import { Link } from "@tanstack/solid-router";
 import type { Submitter } from "contract";
 import { Show } from "solid-js";
@@ -13,7 +14,7 @@ export function JobSubmitter(props: { submitter: Submitter; inList?: boolean }) 
         title={props.inList ? submitterName(props.submitter) : undefined}
         class={{
           "font-mono": props.submitter.kind === "key" && !!props.submitter.name,
-          unnamed: props.submitter.kind === "key" && !props.submitter.name,
+          "text-muted-foreground": props.submitter.kind === "key" && !props.submitter.name,
         }}
       >
         {submitterName(props.submitter)}
@@ -50,10 +51,7 @@ export function RunnerReference(props: {
         {props.shortId}
       </span>
       <Show when={props.runner?.connected !== undefined}>
-        <span
-          class={["mark", props.runner?.connected ? "mark-connected" : "mark-disconnected"]}
-          aria-hidden="true"
-        />
+        <Circle class={props.runner?.connected ? "fill-current text-success" : "text-unknown"} />
         <span class="sr-only">{props.runner?.connected ? "connected" : "not connected"}</span>
       </Show>
     </span>

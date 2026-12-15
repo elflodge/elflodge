@@ -110,7 +110,7 @@ export function LabelFields(props: {
                 const error = () => props.refused(valueName(row));
                 return (
                   <tr role="row">
-                    <td role="cell" class="is-id" data-l="Key">
+                    <td role="cell" class="is-id">
                       <Input
                         id={`label-${row}-key`}
                         name={keyName(row)}
@@ -127,7 +127,7 @@ export function LabelFields(props: {
                     </td>
                     <Field
                       invalid={error() !== undefined}
-                      render={(part) => <td {...part} role="cell" data-l="Value" />}
+                      render={(part) => <td {...part} role="cell" />}
                     >
                       <Input
                         name={valueName(row)}

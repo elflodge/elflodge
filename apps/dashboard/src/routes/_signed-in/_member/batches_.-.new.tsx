@@ -1,3 +1,4 @@
+import { TriangleAlert } from "@lucide/solid";
 import { isSchemaIssue } from "@orpc/contract";
 import { useMutation, useQueryClient } from "@tanstack/solid-query";
 import { Link, createFileRoute, useRouter } from "@tanstack/solid-router";
@@ -787,8 +788,8 @@ function AgainstLimit(props: { over: string | undefined; children: string }) {
   return (
     <Show when={props.over} fallback={props.children} keyed>
       {(over) => (
-        <span class="is-over">
-          <span class="mark mark-error" aria-hidden="true" />
+        <span class="text-destructive">
+          <TriangleAlert class="mr-1" />
           {`${props.children}, ${over}`}
         </span>
       )}
@@ -883,8 +884,8 @@ function Sending(props: { progress: SendProgress | undefined }) {
     props.progress?.step === "uploading" ? props.progress.figures : undefined;
   const words = () => (props.progress ? stepWords[props.progress.step] : "");
   return (
-    <div class={words() ? "sending" : undefined}>
-      <p role="status" class={words() ? "note" : "sr-only"}>
+    <div class={words() ? "flex flex-wrap items-center gap-x-3 gap-y-1" : undefined}>
+      <p role="status" class={words() ? "basis-full text-xs" : "sr-only"}>
         {words()}
       </p>
       <Show when={reading()} keyed>

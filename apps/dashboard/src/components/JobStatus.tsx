@@ -1,3 +1,4 @@
+import { Ban, CircleQuestionMark, Hourglass } from "@lucide/solid";
 import type {
   BlockedBy,
   OpenBlockedBy,
@@ -140,7 +141,7 @@ export function BesideStatus(props: { job: ListedJob | Job; detailed?: boolean }
     <>
       <Show when={unknown()}>
         <span class="beside is-unknown" title={unknownTitle()}>
-          <span class="mark mark-unknown" aria-hidden="true" />
+          <CircleQuestionMark />
           <span>
             Status unknown
             <Show
@@ -156,7 +157,7 @@ export function BesideStatus(props: { job: ListedJob | Job; detailed?: boolean }
       </Show>
       <Show when={control()}>
         <span class="beside" title={asked()}>
-          <span class="mark mark-pending" aria-hidden="true" />
+          <Hourglass />
           <span>
             {controlWords()}
             <Show
@@ -180,7 +181,7 @@ export function BesideStatus(props: { job: ListedJob | Job; detailed?: boolean }
       >
         {(blockedBy) => (
           <span class="beside">
-            <span class="mark mark-blocked" aria-hidden="true" />
+            <Ban />
             {blockedBy}
           </span>
         )}

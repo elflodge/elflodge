@@ -11,6 +11,7 @@
     "@better-fetch/fetch": "catalog:",
     "@fontsource-variable/geist": "catalog:",
     "@fontsource-variable/jetbrains-mono": "catalog:",
+    "@lucide/solid": "catalog:",
     "@noble/hashes": "catalog:",
     "@orpc/client": "catalog:",
     "@orpc/contract": "catalog:",

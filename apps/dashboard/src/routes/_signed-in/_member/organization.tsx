@@ -612,13 +612,13 @@ function OrganizationPage(props: { organizationId: string }) {
             </Show>
           )}
         </For>
-        <section class="record-section">
+        <section class="mt-4 mb-12 space-y-2">
           <h2>Members</h2>
           <p>
             {roster().total} {plural(roster().total, "member", "members")}
           </p>
           <p class="note">{timeZoneNote()}</p>
-          <table class="records is-fit" role="table">
+          <table class="records is-fit w-auto max-w-full" role="table">
             <caption class="sr-only">Members</caption>
             <TableHead columns={["Name", "Email", "Role", "Joined"]} />
             <tbody role="rowgroup">
@@ -644,7 +644,11 @@ function OrganizationPage(props: { organizationId: string }) {
                           <small class="note">you</small>
                         </Show>
                       </td>
-                      <td role="cell" data-l="Email" class="font-mono">
+                      <td
+                        role="cell"
+                        data-l="Email"
+                        class="font-mono whitespace-normal wrap-anywhere"
+                      >
                         {row().user.email}
                       </td>
                       <td role="cell" data-l="Role">
@@ -710,7 +714,7 @@ function OrganizationPage(props: { organizationId: string }) {
           </Show>
         </section>
         <Show when={manages()}>
-          <section class="record-section">
+          <section class="mt-4 mb-12 space-y-2">
             <h2>Invitations</h2>
             <p class="note">
               The hub sends no email. Copy an invitation's link and send it yourself. A link works
@@ -718,7 +722,7 @@ function OrganizationPage(props: { organizationId: string }) {
             </p>
             <Show when={liveInvitations().length} fallback={<p>No invitations are waiting.</p>}>
               <InvitationAddressNote />
-              <table class="records is-fit" role="table">
+              <table class="records is-fit w-auto max-w-full" role="table">
                 <caption class="sr-only">Invitations</caption>
                 <TableHead columns={["Email", "Role", "Invited by", "Expires"]} />
                 <tbody role="rowgroup">
@@ -731,7 +735,7 @@ function OrganizationPage(props: { organizationId: string }) {
                         <td data-l="Role" role="cell">
                           {roleLabel(invite().role)}
                         </td>
-                        <td data-l="Invited by" role="cell">
+                        <td data-l="Invited by" role="cell" class="whitespace-normal wrap-anywhere">
                           {invite().inviter.id === context().user.id
                             ? "you"
                             : invite().inviter.name}

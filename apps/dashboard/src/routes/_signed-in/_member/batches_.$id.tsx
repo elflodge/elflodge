@@ -1,9 +1,20 @@
+import { CircleQuestionMark } from "@lucide/solid";
 import { useQuery } from "@tanstack/solid-query";
 import { Link, createFileRoute, notFound, useRouteContext } from "@tanstack/solid-router";
 import { batchRefSchema, jobStatusSchema, problemOf, type Batch } from "contract";
 import { For, Show, createMemo, deep, latest } from "solid-js";
 
 import { Skeleton } from "~/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableFooter,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "~/components/ui/table";
 
 import { HubReadError, hubFailureDetail } from "../../../api-client.ts";
 import { totalJobs } from "../../../batch.ts";
@@ -158,33 +169,36 @@ function BatchJobs(props: { batch: Batch; current: boolean }) {
     <section aria-labelledby="batch-jobs">
       <h2 id="batch-jobs">Its jobs</h2>
       <Show when={total()} fallback={<p>It has no jobs.</p>}>
-        <table class="ledger by-share">
-          <caption class="sr-only">Jobs by status</caption>
-          <thead>
-            <tr>
-              <th scope="col">Status</th>
-              <th scope="col" class="num">
+        <Table class="by-share text-xs sm:text-sm">
+          <TableCaption class="sr-only m-0">Jobs by status</TableCaption>
+          <TableHeader>
+            <TableRow>
+              <TableHead scope="col">Status</TableHead>
+              <TableHead scope="col" class="text-end">
                 Jobs
-              </th>
-              <th scope="col">Share</th>
-              <th scope="col">
+              </TableHead>
+              <TableHead scope="col" class="w-1/3">
+                Share
+              </TableHead>
+              <TableHead scope="col">
                 <span class="sr-only">Jobs list</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          {/* Keep the row height steady when a count reaches zero and its link goes away. */}
+          <TableBody class="[&_tr]:h-10 touch:[&_tr]:h-11 [&_td]:py-0">
             {jobStatusSchema.options.map((status) => (
-              <tr>
-                <th scope="row">
+              <TableRow>
+                <TableHead scope="row">
                   <Show when={props.batch.jobCounts[status]} fallback={STATUS_WORDS[status]}>
                     <JobStatus
                       status={status}
                       lastRecorded={status === "running" && runningLastRecorded()}
                     />
                   </Show>
-                </th>
-                <td class="num">{formatCount(props.batch.jobCounts[status])}</td>
-                <td>
+                </TableHead>
+                <TableCell class="text-end">{formatCount(props.batch.jobCounts[status])}</TableCell>
+                <TableCell>
                   <meter
                     min={0}
                     max={total()}
@@ -192,8 +206,8 @@ function BatchJobs(props: { batch: Batch; current: boolean }) {
                     aria-label={`Share of ${status} jobs`}
                     aria-valuetext={`${formatCount(props.batch.jobCounts[status])} of ${formatCount(total())} jobs`}
                   />
-                </td>
-                <td>
+                </TableCell>
+                <TableCell class="text-end">
                   <Show when={props.batch.jobCounts[status]}>
                     <Link
                       class="stands-alone"
@@ -203,27 +217,26 @@ function BatchJobs(props: { batch: Batch; current: boolean }) {
                       See them<span class="sr-only">: its {status} jobs</span>
                     </Link>
                   </Show>
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             ))}
-          </tbody>
-          <tfoot>
-            <tr>
-              <th scope="row">
+          </TableBody>
+          <TableFooter>
+            <TableRow>
+              <TableHead scope="row">
                 <Link class="stands-alone" to="/jobs" search={{ batchId: props.batch.id }}>
                   All its jobs
                 </Link>
-              </th>
-              <td class="num">{formatCount(total())}</td>
-              <td colspan={2} />
-            </tr>
-          </tfoot>
-        </table>
+              </TableHead>
+              <TableCell class="text-end">{formatCount(total())}</TableCell>
+              <TableCell colspan={2} />
+            </TableRow>
+          </TableFooter>
+        </Table>
         {/* Read directly: the count changes while its link may hold the focus. */}
         <Show when={props.batch.statusUnknownJobs}>
           <p class="note is-unknown">
-            <span class="mark mark-unknown" aria-hidden="true" />{" "}
-            {formatCount(props.batch.statusUnknownJobs)} of these{" "}
+            <CircleQuestionMark /> {formatCount(props.batch.statusUnknownJobs)} of these{" "}
             {plural(props.batch.statusUnknownJobs, "has", "have")} status unknown: each is counted
             under its last recorded status.{" "}
             <Link to="/jobs" search={{ batchId: props.batch.id, statusUnknown: true }}>

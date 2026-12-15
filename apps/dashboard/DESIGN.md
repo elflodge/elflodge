@@ -16,9 +16,7 @@ Use Solid UI components in `src/components/ui/` and their existing variants firs
 - `elements.css` sets page typography, visible focus, native controls and reduced motion. It keeps facts in a definition list readable when labels and values need separate lines.
 - `components.css` includes the responsive record tables, meters and journal. `app.css` imports the layers and defines the touch variant.
 
-The stylesheets sit in cascade layers, declared once in `app.css`: `ui-sdk, theme, base, dashboard, components, utilities`. UI SDK's rules come first, as its docs ask, then Tailwind's theme and reset, then `elements.css` and `components.css` in `dashboard`, then Tailwind's utilities. A class on a Solid UI part therefore wins over a dashboard rule whatever the selectors, and a dashboard rule cannot change what a part's classes set except by an `!important` declaration, as the reduced-motion rule and the rule that stops motion inside closing dialog content do; within `dashboard` a rule still wins by its selector. `tokens.css` stays outside the layers, as Solid UI's theme does, and follows it, so its values win. A Tailwind class prefixed `touch:` applies at 640px and below or with a coarse pointer, where a control is 44px.
-
-`src/routes/__root.tsx` links `app.css` and the two faces, which come from the `@fontsource-variable` packages and are served by the hub with the rest of the build. The faces are linked there rather than imported by `app.css` so that the build's third-party notices carry their licences. The build keeps only the comments at the start of a stylesheet, so `app.css` starts with the notices of what reaches the bundle without being a package it imports: Solid UI's styles and components, with shadcn/ui's, which they adapt, tw-animate-css and Lucide's icons.
+In `app.css`, the dashboard layer follows UI SDK and Tailwind’s reset. Utilities come last so a component’s own classes win. Link the fonts in the root document to include their licences in the build. Keep notices for copied assets at the start of the stylesheet, where the build preserves them.
 
 ## Tokens
 
@@ -32,8 +30,6 @@ Use Geist for the interface, tabular figures for comparisons and JetBrains Mono 
 
 ### The shell
 
-Every page for a signed-in member is inside it (`src/routes/_signed-in.tsx`).
-
 `Destinations` gives the router links in order. Underline the link with `aria-current` so the current page stays distinct when another destination is hovered. Below `lg`, the destinations move into Menu and the current name stays in the bar. At `xl` the Organization also fits in the bar. The account popover gives the full names when the bar cuts them short.
 
 Both popovers anchor to their triggers and scroll within the available height. Opening the account popover leaves focus on its trigger so the next Tab reaches the first link.
@@ -46,13 +42,9 @@ Both popovers anchor to their triggers and scroll within the available height. O
 
 ### The hub strip
 
-The strip is part of the shell: it is on every page inside it, an account page such as Change password included, so a page begins at the same height everywhere.
+Show the Organization’s Runner connections and unfinished job counts on every member page. Each count links to its list. The running count includes jobs whose last recorded status was Running. Only light the copper activity icon when at least one job is confirmed running. If all are uncertain, say “status unknown” beside the count.
 
-Under the bar, for a member, a band says what the hub says now of the Organization's Runners and unfinished jobs (`src/components/HubStrip.tsx`): how many Runners are connected, how many agents are running, how many jobs are queued, and, when there are any, how many are paused and how many have a status the hub cannot confirm ("status unknown"). It reads `GET /runners` and `GET /jobs/counts` again at the shared `REFRESH_INTERVAL_MS` interval in `src/query.ts` while the page is visible.
-
-- Each item is a mark and its words, small. An item may hold a link, such as to the list it counts, in the item's colour and at least 24px tall. The Runners item leads to the Runners page. Each job count opens the Jobs list filtered to what it counts.
-- The running mark takes the lamp's colour only while the hub can confirm that at least one job is running. At zero it is plain, as queued and paused are. When every job counted as running has its status unknown, nothing is known to be live: the item is `li.hub-unknown`, with `mark-unknown` in place of the running mark, and says so: "3 agents running, status unknown". The count stays the hub's, which counts such a job under the last status the hub recorded. What the hub cannot confirm is in amber, words and mark: jobs whose status is unknown, and Runners there are none of which is connected (`li.hub-unknown`). "No Runners" is plain.
-- A read's items show only while its last answer is less than 15 seconds old, so an earlier answer is never shown as current. When they give way, one line in their place says why. While the browser reports that it is offline, no read is made, and one line replaces every item at once, whatever their age: "The hub cannot be read: this browser is offline." It carries no time, being true for as long as it shows. Otherwise, if the latest read to finish failed, the line says what could not be read and when, drawn like the offline line in the failed colour: "The job counts could not be read at 15:41 CET." The time is the latest failure's, and the line stays while the reads go on failing. If none has failed, as when the hub is slow to answer or the page has just come back into view, the line gives the time of the last answer, in amber with the unknown mark (`li.hub-unknown`): "The job counts have not been read since 15:41 CET." Until a read's first answer there is no time to give, and its items are not there. If the items cannot be drawn, the strip says they could not be shown. The bar and the page stay.
+Hide a read’s figures after 15 seconds. Replace them with the time of the last answer, or the time and reason for a newer failure. While offline, replace the whole strip with one offline message. A failed read or display error must leave the bar and page usable.
 
 ### A page
 
@@ -60,9 +52,7 @@ Put the page heading and its controls in a wrapping `.head`. Use a router link w
 
 Each page names itself in its document title, the name first so a narrow tab keeps it, then the product, with a middle dot between as in GitHub's titles ("Issues · owner/repo · GitHub"): "Jobs · Elflodge". Its route sets it with the router's `head` option through `pageHead` (`src/page-title.ts`), which writes the product's name from the one constant the root's title uses too, or, for a page about the Organization, `memberPageHead` with the route context `_member` gives. A list or form inside the shell takes its heading's words; the pages without the shell are titled by what they are for, "Sign in", "Set up" and "Invitation", whatever their heading reads. A job is titled as its heading names it, by its Custom ID or else its ID, from the cache its loader warmed, and a Batch by its ID. A page that could not be read keeps its name, as a list or the invitation page does; a job that could not be read is titled by the ID in its address. A page the route's load puts in place of another carries its own heading: "Page not found", "Job not found", "Batch not found", or "Organization access" for an account that is no member. A title is set when a route loads, so a job that a later read finds deleted or missing keeps the title it had. The product alone is the title where no page's applies: on a signed-in page whose session could not be read, and on a page opened from another while it shows that it is loading. A page whose loader only fetches hints, as Submit a job's limits, has its title at once.
 
-Use `p.prose` to limit line length in explanations. `p.note` is a small line of supporting text. In a field, the note gives a hint above the control. Text and times flow together so punctuation sits against the preceding word or time. A note with a mark spaces it beside the sentence. `p.note.is-unknown` says, with the unknown mark, that what is beside it cannot be confirmed.
-
-`ul` lists items one under another, without bullets, as several values of one fact.
+Keep explanations to a comfortable line length. Put supporting text beside what it explains and a field hint above the control.
 
 ### Empty
 
@@ -78,15 +68,6 @@ The mark's `alt` is empty here because the heading names the product.
 
 The router shows `DefaultCatchBoundary` in place of a page that failed and `NotFound` in place of one that does not exist (`src/components/`). An address no page has is a page inside the shell (`src/routes/_signed-in/$.tsx`), so a member keeps the bar there, and someone signed out signs in first, as at any other page. Both are a `FallbackPage`, which takes a heading and what goes under it. Inside the shell it is a page like any other, its heading in `div.head`. Outside the shell, as when the session could not be read, it is a page without the shell. The way on from a page that stands in for a missing one, such as the list it belongs to, is an `a.stands-alone` in a `p.prose` under what it says.
 
-```tsx
-<FallbackPage heading="This page could not be shown">
-  <Notice role="alert">{asError(props.error).message}</Notice>
-  <p>
-    <Button onClick={() => router.invalidate()}>Try again</Button>
-  </p>
-</FallbackPage>
-```
-
 What failed is said in an alert notice above "Try again". A read that fails says what could not be read, then the hub's words where it gave any: "The session could not be read: …". `readFromHub` (`src/api-client.ts`) names the failed read for both Better Auth and oRPC.
 
 ### Fields
@@ -101,32 +82,13 @@ Use `Input` for a line of text and `Textarea` for several, from `src/components/
 
 A unit goes in the label through `unit`, as `span.unit`. Say “Optional” in the hint. Required fields carry no mark. For several controls under one legend, `FieldGroup` uses UI SDK’s `FieldSet` as `fieldset.field`, with a `FieldLegend` and descriptions for the hint and refusal. The set carries `aria-invalid="true"` while refused and `tabindex="-1"` so it can receive focus. A caller’s `class` adds its variant. In a filters row, pass `class="filter-field"` to put the label beside the control. Filter fields take no hint.
 
-```tsx
-<Field
-  label="New model budget"
-  unit="USD"
-  hint={`Cost so far ${USD_THRESHOLD.format(props.job.usage.cost.totalUsd)} USD, est. The new budget must exceed this cost.`}
-  error={fields.refused("modelBudgetUsd")}
->
-  <FieldControl
-    class={inputClass}
-    name="modelBudgetUsd"
-    type="number"
-    required
-    min="0"
-    step="any"
-    readonly={fields.pending()}
-  />
-</Field>
-```
-
 Place refusals by the hub's locator. Never match the hub's words or guess the field from the HTTP status. When a refusal locates an input that a control edits, pass the hub’s words to `Field` or `FieldGroup` as its `error`. After the descriptions have registered and Solid has flushed them to the controls, the first refused control or set takes focus unless the member moved on. The form alert shows any issues outside its controls. For a refusal without locations it shows the hub’s detail. When every issue has a field, the fields carry the whole answer. Keep the values entered. The submit button stays focusable through navigation and the form ignores further submissions while pending. Submit a job and Submit a Batch, whose success lands on what they made, make their submitted controls read-only while pending, as Resume does with its budget: an edit made then would be lost on success, and a refusal stays with the value it refused. A create that got no answer saying what the hub did leaves its ID possibly taken until a send under that ID succeeds or the page is left, whatever is edited meanwhile, since a refusal of a later send says nothing of an earlier one. When the ID was made, the page writes it into the empty ID field (the Batch ID, or Submit a job's Custom ID), so there is one case: the field holds the ID that may be taken, an edit of another field keeps it, and another record takes a deliberate change of the ID. While the field holds such an ID, the alert adds under the hub's words, the ID a link to what the hub holds under it: "The hub may already have a job under this Custom ID: <ID>. Submit again to find out: if it was made, the same values return that job and changed ones are refused at Custom ID. To submit another job, change the Custom ID or clear it." Submit a Batch, where the hub refuses a changed agent, Label or breaker at the Batch ID and a changed job at its Custom ID, one such conflict refusing the whole request, and otherwise keeps every job the Batch has and adds those with a new Custom ID, says: "The hub may already have a Batch under this Batch ID: <ID>. Submit again to find out: the same values return that Batch. If it was made, a change here does not edit it: a changed field is refused at Batch ID, a changed job at its Custom ID, and the Batch keeps every job it has and takes any job with a new Custom ID. To submit this as another Batch, change the Batch ID or clear it." Once the member changes or clears that ID, the alert says instead "The hub may already have a Batch from an earlier submission: <ID>. Submitting now goes under another Batch ID and leaves that one as it is." (a job and another Custom ID, on Submit a job; with several IDs, "…leaves those as they are."), and typing the ID back brings the first words back. While the field holds one such ID and others are possibly taken too, the others follow its words: "The hub may also have a Batch from an earlier submission: <ID>." Each ID is a link that opens in a new tab, "(opens in a new tab)" after it in the sentence: it is the one kind of link that does, since the member follows it to look before sending again, and leaving would lose the draft. The link is the read of that record when the member wants it: the page reads nothing by itself, not even a preload when the link is focused or hovered, since a record not found does not prove that the create will not still land. While any ID is possibly taken, everything else the page says is about this try or this page: a later stop or failure says this try did not send the Batch rather than that none was created, Remove all says that a Batch the hub may have keeps its jobs, and the leave dialog says the hub may have it.
 
 The agent a job runs is one set of fields on Submit a job and Submit a Batch, `AgentFields` (`src/components/AgentFields.tsx`): Instructions, Output schema, Model budget and Run timeout, with hints for one job or for each job of a Batch, the field each page puts after Instructions and after the schema (the Input, the Custom ID or the Batch ID), and `agentOf` to read them. The hub's limits fill two hints from `src/job-limits.ts`, kept apart so that a route's loader, which every page loads, can start the read without the fields. Labels are `LabelFields` (`src/components/LabelFields.tsx`): key and value pairs as draft records, then Add a Label. The browser refuses a repeated key at that key; the hub's refusal at `labels.<key>` stands at that Label's value until the value is edited or its row removed, while other rows come and go, and a refusal of their count stands until the count fits. What a page that sends a draft keeps, the IDs possibly taken, whether a create is on its way and the leave blocker, is `createDraftSubmission` (`src/components/DraftSubmission.tsx`), with `EarlierWords` for the alert; the words while the field holds a possibly taken ID are the page's own, as a repeat does different things to a job and to a Batch.
 
 A group that takes files, as the Jobs of Submit a Batch, is a `FieldGroup` in UI SDK's `FileInputDropzone`, inside its `FileInput`. While files are held over it the zone carries `data-dragging`, and the group shows a dashed outline on the raised ground, with `p.note.drop-note` saying what dropping does in place of the note after it. The stylesheet shows and hides that note rather than the page rendering it from the zone's state: a note taken out from under the pointer as the drop ends the drag leaves the drop to no zone. Only files count, and while the form is pending the group takes none: a drag that begins then shows no outline, and one already over the group when the form becomes pending keeps its outline until it leaves or drops, and the drop is refused. The group keeps its own Add files, the way by keyboard: `FileInputTrigger` rendered as UI SDK's `Button`, disabled with `focusableWhenDisabled` while the form is pending, so it keeps the focus it has, which the part's own disabled trigger loses. The zone takes files pasted while focus is anywhere inside the group, including its buttons. In a row's Custom ID or Input, a paste inserts text when the clipboard's plain text and HTML are both nonblank, even if it also carries an image, as when copying spreadsheet cells. A lone image with its URL still adds a job, as does a file pasted when either text format is missing or blank. The browser handles text-only pastes and pastes outside the group. While the zone is on the page, a file dropped outside it is refused rather than opened by the browser, also while the form is pending. A dropped folder adds a job for each file in it and its subfolders, skipping `.DS_Store`, `Thumbs.db` and `desktop.ini`. `FileInput` reads such a drop up to 1,000 files, files dropped beside the folder counted too, and says nothing when it stops there (vercel-labs/ui#1040), so when a drop gives that many and a file from a folder is among them, the page says "A dropped folder is read up to 1,000 files, so some of its files may not have been added." in a `p.note` under the group's buttons, and adds it to the announcement. The note rests on the part's limit, not on a refusal: it holds nothing back from Submit, and goes when a row is next added or removed. A folder the read never reached, as when 1,000 loose files come before it in the drop, is left out without the note. Each choice, drop or paste adds a job for each file, the same file chosen again included: the `FileInput` holds no files, as it gives each change's files to the rows and cancels the change, which also leaves unsaid its own count of files accepted. The list says what it added or removed through UI SDK's `announce`, as "2 files added as jobs 3 to 4.", with how many of them cannot be sent.
 
-A send of several steps, such as reading files, uploading them and creating the Batch, shows `div.sending` under the form's controls: the step as `p[role=status]`, a `Progress` bar and the figures in words, such as "Uploaded 6 of 14 files, 1.3 MiB of 4.1 MiB." Each step names what is happening: "Reading the files", then "Uploading the files the hub does not hold" from the question to the hub of which contents it holds, its figures appearing once the hub has answered, then "Creating the Batch…" from the moment the create is sent, for every send. A step with nothing to do, such as reading when no job has a file, is not shown, the page's own quick check of the request shows nothing, and a step with no figure to give, such as creating, shows its words alone. Stop stands beside Submit in `div.controls` while the step can be stopped. The step and its figures show as the send goes, while the form is pending.
+A long submission reports its current step in a live status. Add Solid UI’s Progress and figures with units when the total is known. Skip empty steps. Let the member stop while reading or uploading files. Once creation starts, the hub may already have accepted the Batch.
 
 Checkboxes of one kind, such as one resource's permissions, are a `fieldset.check-group`: its `legend`, then the `label.check`s on a line that wraps.
 
@@ -136,21 +98,7 @@ Use the browser's own validation (`required`, `type`, `minlength`, `pattern`, `m
 
 ### Notices
 
-One sentence the reader must not miss, in Solid UI's `Alert`, a box with an icon before its words (`src/components/Notice.tsx`). An `alert` says what failed or was refused, its icon an exclamation in a circle and its words in the destructive colour; a `status` says that something was done, its icon a tick in a circle. A notice is at most 60rem wide, with room under it. A form's answer is a notice above its button. Several refusals joined by line breaks stand on lines of their own. When an action removes its focused control, the notice can take focus: pass `focusRef` to focus its element after rendering. This gives it `tabindex="-1"` so it stays outside the tab order.
-
-```tsx
-<Notice role="alert">The new password and its confirmation differ.</Notice>
-<Notice role="status">Your password is changed.</Notice>
-```
-
-which draw
-
-```html
-<div data-slot="alert" role="alert" class="…">
-  <svg aria-hidden="true">…</svg>
-  <div data-slot="alert-description">The new password and its confirmation differ.</div>
-</div>
-```
+Use `Notice` for a message the reader must not miss. A refusal has the alert role and a success has the status role. Separate multiple refusals with line breaks. A notice can take focus through `focusRef` when an action removes the focused control.
 
 ### Buttons
 
@@ -174,23 +122,7 @@ Add Runner opens with focus on the dialog so reading starts at the instructions.
 
 Rename and Change role close on success and focus the page’s notice, scrolled into view. Submitting the role the member already has closes the dialog and returns focus to its trigger. If the reader loses management access, an open Rename or Invite explains why it is unavailable and disables submit. One Change role dialog serves the roster. Its trigger supplies the member, and a fresh roster supplies their current role. A changed role replaces a draft based on the old one. If the member has left or the reader has lost permission, a polite live region above the fields says why. A reader the roster no longer lists at all is left to the session read, which replaces the page. It is silent while the request runs. The submit button stays focusable and takes no press. Invite places the hub’s two address refusals at Email. Its answer names the address and focuses Copy, described by the instructions for sending the link.
 
-Solid UI draws the dialogs: a rounded box on the popover ground, centred over a faint, blurred scrim, scrolling when its content exceeds the window. A confirmation is 24rem wide at most, and a form dialog too unless it is wide (`wide` on `FormDialog`, `sm:max-w-2xl` on the content), with room for the Runner command or the Create key form. The heading is the part's title, the body `.dialog-b`, and the buttons are in the part's footer: `AlertDialogCancel` in a question, with `AlertDialogAction` where confirming sends nothing (Remove all, Leave) and, in `ConfirmDialog`, which waits for the hub, UI SDK's Close part rendering a `Button`; the confirming or submit button last, beside the others on a wide screen and under them on a phone. A long name in the heading or a button wraps inside the dialog. An alert dialog fades and grows in and out. A form dialog closes without motion so a key shown once leaves the page when focus returns to the trigger. UI SDK waits for animations and transitions that start as the dialog closes. That includes a colour change on the Close button, so the stylesheet stops motion inside closing dialog content too. In `ConfirmDialog` its description part holds the body's paragraphs with `display: contents`, so they stay the body's own; it is still the explanation's live region, which Chromium exposes. In Remove all and Leave, whose body is one paragraph, the description part is that paragraph, `p.dialog-b`.
-
-```tsx
-<ConfirmDialog
-  controller={confirmRemove}
-  heading={(runner) => (
-    <>
-      Remove <span class="font-mono">{runner.name}</span> <span class="sid">{runner.sid}</span>?
-    </>
-  )}
-  confirm={(runner) => `Remove ${runner.name} ${runner.sid}`}
-  act={remove}
-  notice={() => notice}
->
-  {() => <p>Its key stops working and its connection is dropped at once.</p>}
-</ConfirmDialog>
-```
+Keep the first focused action first on a phone too, and let names wrap. A form dialog must remove a one-time key as soon as focus returns to its trigger. UI SDK waits for transitions started during close, including a colour change on the Close button. This is why the dashboard disables motion throughout the closing form dialog.
 
 Leaving a page with a draft not yet sent, as on Submit a job and Submit a Batch, asks first (`LeaveDialog`, `src/components/DraftSubmission.tsx`), in UI SDK's alert dialog with `role="alertdialog"`, rendered into the body as `ConfirmDialog` is. The router's `useBlocker` holds the navigation, a link's or Back's, and the dialog is open while the blocker's status is `blocked`. It says what leaving loses, with "Stay" first and focused and a destructive "Leave the page", a Close part whose value lets the navigation go on. Stay or Escape resets the blocker and keeps the page, with focus back where it was; asked from a link in the account menu, the menu closes, and Stay or Escape returns focus to the menu's button; a change of fragment alone, such as the skip link's, is not leaving. A create that succeeds while the dialog is open resets the blocker, which closes the dialog at once, while the page still loads what it made, and the member lands there. Once the member chooses to leave, what this try has not yet sent stops before the navigation goes on, as the page may stay while the next one loads, and the answer to a pending request no longer takes them to what it made. From the moment a create is sent, which a progress step does not decide, and while an ID is possibly taken, the dialog says instead: "The hub may already have a Batch from this page: look for it in Batches before submitting it again." (a job and Jobs on Submit a job). While an ID is possibly taken it asks even when nothing is left to lose, and then does not say what leaving loses. Its description is a polite live region, so words that change while it is open, as when a create is sent, are heard; the heading's own change is not announced. Closing the tab or reloading gets the browser's own question, except when the document is being replaced after a sign-out or a change of member.
 
@@ -213,12 +145,7 @@ An address, a host name or a file name shown as data always goes in the mono; a 
 - **A count**, of tokens or of jobs, is written with `formatCount`. The unit is not part of the figure: it goes in the column head, or after the figure in `span.unit`.
 - **An amount in US dollars** is written with `formatUsd`, to four decimal places or at most two significant digits, whichever gives more precision. Its budget uses `USD_BUDGET` with the same rounding and a minimum of two decimal places. A figure a member types against, such as the cost a new budget must exceed or the hub's default and largest budget in Submit a job's hint, is exact, with `USD_THRESHOLD`.
 - **A size in bytes** is written with `formatBytes` (`src/format-bytes.ts`, apart so that only the pages that write sizes load Effect's `ByteSize`) in the binary units the contract states its limits in, the unit chosen by the size, to one decimal place without a trailing zero: "614 B", "1.3 KiB", "146 KiB", "16 MiB", as the contract's refusals write its limits.
-- **A figure past its limit**, among the facts a form shows before Submit, is `span.is-over`: the error mark and the figure in the failed colour, with the limit and how far past it in words, "16 MiB of at most 16 MiB, 100 B over", "each at most 100 MiB, 1 file over". The mark is not read, and a rounded figure can hide a small excess, so the words say it.
-
-```tsx
-<p class="note">{timeZoneNote()}</p>
-<Instant value={job.createdAt} />
-```
+- **A figure past its limit**, among the facts a form shows before Submit, shows an error icon and the figure in the destructive colour, with the limit and how far past it in words, "16 MiB of at most 16 MiB, 100 B over", "each at most 100 MiB, 1 file over". The mark is not read, and a rounded figure can hide a small excess, so the words say it.
 
 `.num` sets a figure in the mono and aligns it right. In a column head it stays in the sans, and a `span.unit` in the head goes on its own line under the name.
 
@@ -226,11 +153,9 @@ A Runner's model has its thinking level beside it in `span.unit`, such as "think
 
 ### Records table
 
-Records that each have a page of their own, such as a list of Batches, are a `table.records`: one ruled line a record, its identifier first. The identifier's cell is `td.is-id` holding an `a.cut` to its page; the identifier column takes what the others leave and cuts its value at its end, the whole value in the link's `title`. Every other cell carries `data-l`, the name of its column and, where the head has one, its unit, such as `data-l="Cost, USD"`. Above 640px the cell keeps its value whole, except for lists of permissions, which can wrap. The identifier's link is a target of its own: 24px tall, and 44px at 640px and below or with a coarse pointer. The caption names the list; where the page heading already does, it is `.sr-only`, hidden but read.
+Use Solid UI’s Table for comparisons that stay tabular. For lists where scrolling sideways would separate a record’s values from its identifier, keep the identifier first and put the values below it on a phone. Keep both the identifier and its action reachable.
 
-A record with no page of its own, such as an API key, has its identifier as a `span.cut`, and may end with its one action, such as Revoke, in `td.is-act`, whose column head is `.sr-only`. A table of short values such as API keys uses `.records.is-narrow` to keep the name near its values, up to 64rem wide. Its name column takes a fifth of the table, leaving room for the permissions. An absent name reads "Unnamed" in the secondary sans (`.unnamed`).
-
-At 640px and below a record is a block: its identifier on a line of its own, then one value per line. Its name and unit, from `data-l`, take the first 7rem. A long value wraps in the space beside its name. The action in `td.is-act` starts its line, as a value does. The folded cell label has an empty text alternative because the column head already names the value. The column heads are hidden but still read by the declarations `.sr-only` has, repeated in the table's rule, since a class cannot apply at one width only. That layout drops a table's implicit roles, so the table states them.
+A record with a page links to it and can shorten the name when the full text is available there. Let other identifiers wrap. Keep the column headers available to assistive technology and use explicit table roles when changing the display of rows and cells. The visible labels on folded cells have an empty text alternative because the header already names each value.
 
 Rows a form gathers before it sends them are draft records, `table.records.is-draft`: fields in the cells, each row ending with its Remove in `td.is-act`, and `.is-pairs` for two fields a row, as Labels. The layout is fixed, so a thousand rows lay out at once. The form is the one source of what is typed; the page keeps for each row only what the form cannot say, its kind, its file and what was told when it was added, and keeps its last reading of the form for the figures and the Custom ID checks, read once for each committed change: a field left (its `change`), rows or Labels added or removed, and Submit, which sends what it reads then. A keystroke does not reread the draft. Each field's `aria-label` names its row, as "Custom ID of job 3", since a column head does not say which row a field is in. Label rows use UI SDK’s Input, with the value cell rendered by Field. A draft job’s Custom ID and typed Input are native controls. Each keeps its row-specific name, its ID for Add and refusal links, and its reference to its own refusal paragraph. This keeps typing and adding rows responsive in drafts of up to 1,000 jobs. A row's refusal stands under its field as `p.field-error`, each problem once though a row's own words and the page's check can both name it. Once a send has ended, an alert counts and links the rows whose words stand now, by what stops them: what the page's own check or a row's own words find ("cannot be sent"), what the hub refused, and the files that could not be read or uploaded, each kind in a sentence of its own, so an edit, an addition or a removal changes it; the sentence about trying again after a failed upload stands only while such a row does. A refusal of the jobs as a whole, as for their count, ends once the rows are within the limits. Each link leads to the control that carries the words: the file's cell for a file the hub or the browser refused, could not read or could not upload, otherwise the Custom ID or the Input, whose description holds them. Ten links, then how many more: a choice of what an alert can hold. A file a row holds is `td.is-file` with `span.file`: its name as `span.cut.font-mono`, cut at its end with the whole name in its `title`, and its size. A refused file's name takes the failed colour, and its cell takes `aria-invalid` and `tabindex="-1"` so that a link can focus it. At 640px and below, a draft record folds to two lines at most: its number, the field that names it and Remove, then what it holds; two fields a row stay on one line with Remove. The heads of the first line stay in sight above the first row, as Job and Custom ID, or Key and Value, since a field in a row shows no label of its own; the head of the second line, "Input or file", is hidden, as what that line holds shows what it is, and the cells show no `data-l` names. Every field keeps its `aria-label` and Remove its name, so each control of a folded row is named without a head.
 
@@ -248,7 +173,7 @@ As the table narrows, hide the submitter first, then Labels and tokens, then the
 
 `div.job-status[role=status][tabindex="-1"]` holds the status badge, every condition in full, and the reason a failed or cancelled job cannot resume. Only applicable controls show. The buttons share a row in `.job-controls`. Below the row, each `p.note` names its control, flush left in button order. The button names its note through `aria-describedby`. While the hub answers a control, the other controls are disabled but stay focusable, and the status shows “Working…”, for the eye only. The pressed control or its dialog announces the wait. Pause and a direct Resume keep the focus while they run, and stay while their request runs even when a read withdraws them; they take no second press and are announced as busy. Their failure shows as the page's alert, in the words a confirmation uses, until the next control starts; success focuses the status. A Resume sent from the budget form keeps focus and shows its refusal in that dialog. Cancel and Delete open the page's `ConfirmDialog` (Dialogs), Cancel in every state that offers it, as it can end work in progress; its explanation says what Cancel ends, then whether that is final. A disabled Cancel stays while a cancel waits for its Runner, and a disabled Pause while a pause waits, each described by the status. Confirmed, the dialog closes with focus on the status or the deletion notice. With a spent budget, Resume opens a `FormDialog` for the new amount in USD. On success it closes with focus on the job’s status. The budget field is read-only during its request. It keeps and describes a refused amount and receives focus unless the member moved elsewhere. A member who moved focus to Close keeps it there. A conflict appears in the dialog notice. Resume’s note explains a spent budget or a lost journal. A Batch that is cancelled or being cancelled hides Resume. The status explains why, using the last successful Batch read. Polling can withdraw Resume while its budget dialog is open. A poll that finds the job can resume directly also withdraws the budget form, since sending the draft could lower a budget another member raised. The dialog keeps the entered value, explains why the form no longer applies, and keeps its submit button focusable and disabled. If a poll switches an idle Resume between the direct button and the dialog trigger while it holds focus, focus moves to the Resume that replaces it; focus held elsewhere stays where it is. When a poll changes which Resume is needed while a direct Resume's request runs, the pressed button stays until the hub answers. If the hub refuses and the button still held focus, the page's alert takes it, as when a pressed control has gone; focus the member moved elsewhere stays there. While a resume request runs, the part that started it stays mounted. If Resume has gone when the member dismisses the form, UI SDK returns focus to a nearby control, such as Delete after the Batch is cancelled. A confirmed deletion shows the bare record until the hub gives 404. When the job read answers 404, the not-found page replaces the job's page, an open confirmation with it, and has focus on its Jobs link. A successful Cancel sent before is still written when the hub's answer lands, as the newest fact: the job's page comes back, with focus on the body, until the next read. A Cancel the hub also answers with 404 leaves the not-found page.
 
-`section.activity`, on a muted background, belongs only to a running job whose status is known. Group its model call, tools and compactions by conversation. A paused, failed or expired read cannot establish that the job is still running. Each Events page that reaches the newest end supplies the whole job, including its status, usage and activity. Resume also checks cancellation in a separate Batch read. Following continues after a job ends so a resume or deletion shows. Reading earlier history leaves that record in place. Reading from Start before reaching the end, or a refused follower, returns the record to the job read. The activity panel needs a fresh job. The timeline’s live line also needs the journal’s end. The heading is “Latest activity”. Each activity line gives the time the Runner observed its change. A report can omit activity, so the last recorded report time and the Runner’s last contact belong in the job facts.
+The activity section belongs only to a running job whose status is known. Group its model call, tools and compactions by conversation. A paused, failed or expired read cannot establish that the job is still running. Each Events page that reaches the newest end supplies the whole job, including its status, usage and activity. Resume also checks cancellation in a separate Batch read. Following continues after a job ends so a resume or deletion shows. Reading earlier history leaves that record in place. Reading from Start before reaching the end, or a refused follower, returns the record to the job read. The activity panel needs a fresh job. The timeline’s live line also needs the journal’s end. The heading is “Latest activity”. Each activity line gives the time the Runner observed its change. A report can omit activity, so the last recorded report time and the Runner’s last contact belong in the job facts.
 
 The limits section sets each limit beside the other or stacks them on a phone. Each figure gives the limit with its unit. A native, named `meter` in `.scale` measures cost against the lifetime budget. Its accessible value text carries the full cost even above budget. `.is-over` strikes the end tick when the limit is reached. For a running job with known status, the timeout meter estimates the seconds from the latest start, resume or Recovery through the last report. Mark both the count and the deadline as approximate. Show them only when the arrival read or a live arrival establishes when the current timeout began. A job that failed for exceeding its timeout keeps a full scale. The record uses the same amount formats as the Jobs list. The Resume dialog gives the exact cost a new budget must exceed. Cost, tokens and meters appear only after the job starts. “So far” applies while the job is unfinished or Resume is offered. Before the job starts, the heading is “Limits”. Deleting it then removes the section. A job deleted after it starts keeps its cost and tokens under “Usage”.
 
@@ -263,17 +188,14 @@ The member reads from top to bottom. The first page holds up to the latest hundr
 - Each edge box says whether earlier or later Events are missing. The hub pages by journal number. Event timestamps can fall out of order. Align the button to the top so a wrapping refusal grows downward. Show a paging or jump failure in a Notice at the edge it tried to read. Name the failed command and let the member retry it there. End the notice with a full stop when the hub gives no words. Keep paging and jump buttons focusable and disabled during a requested read and available during background polls. At the first Event the box keeps its height, says “There are no earlier Events.” and takes focus only if its button had it. The lower box also keeps its space when its button goes.
 - The timeline reads forwards. The visible edge box anchors paging so “Show earlier Events” keeps its place and focus as earlier Events open below it. The labelled jump row reaches Start and Latest, plus moments and numbered Events on the loaded pages. Its `.jump-content` groups follow the kind filter. On touch screens the jump links and buttons have a 44px target in both directions and the wrapped lines have no extra row gap.
 - Focus stays at the place on the screen where the reader pressed. If “Show later Events” had focus, it goes to the first added item the filter shows. A date line, gap line or run heading takes focus itself. An Event takes focus on its number. If the filter hides every addition, restore focus to the button, or to the list when the button goes. Paging leaves scrolling to the browser. The count says how many Events were added until the Events next change. Only a successful read can confirm the end. If following fails, the count describes the Events held and Latest retries from the last held Event. Keep Latest beside the failure when the journal is empty.
-- In `ol.timeline`, each opening gets a `li.run-h` with its heading, recorded time, run ID and known models. A `li.run-gap` between a closing and a resume gives the previous recorded ending and the resume, each with its date and time. The hub can cancel a paused job without a Runner Event. A `li.day-line` separates local days.
-- Each `li.ev` carries a linked journal number (`.ev-id`), time when recorded (`.ev-time`) and content (`.ev-body`). For example, `<a class="ev-id stands-alone" id="event-27" href="#event-27" aria-label="Event 27">27</a>`. Use `.rec` for Runner details, `.say` for message text and `.call` for tool arguments. On phones the number and time share a line with a 44px hit target extended around the number. The agent step’s `.ev-rail` gives its USD cost, tokens and model. Use the job’s amount formatter. A provider-billed cost says “USD”, and other step costs say “USD, est.”. The rail moves below the body on a phone. Messages keep the wrapping sans and code keeps the mono.
+- Keep openings, gaps between runs and local day changes in reading order. Give a run’s heading, recorded time, ID and models. A paused job can be cancelled without a Runner Event.
+- Link each journal number to its Event. On a phone keep the number and time together and put cost, tokens and model after the content. Distinguish provider-billed USD from estimates. Preserve spaces in messages and set code in monospace.
+
 - An Event always shows what the agent said and every failure in full: the job’s failure reason and message, a model call’s error, invalid tool arguments and a tool’s error. A failed tool shows its error diagnostics, such as “Command exited with code 2”, or its output when it has no error diagnostic. Other diagnostics, including the path to a full output file, stay with the disclosed result. Everything else an Event carries folds behind one Solid UI `Collapsible`: thinking and tool arguments together, a tool’s output, the Output of a success that the page does not show above, and the whole record of an unfamiliar kind. A message to the agent, a compaction or a reset folds when it carries text. An Event with nothing to fold has no trigger. The trigger names the contents, such as “Thinking and bash arguments” or “Result · 66 lines”, with the Event’s number for assistive technology. It never includes the message, command or output itself. Opening the Event shows the whole payload, including any extra tool arguments, with no further control inside.
 - A link to `#event-N` opens that Event: on arrival, on reload, from the page, and on Back or Forward. When it is not loaded, the page reads towards it, then scrolls to it and focuses its number unless the member has moved the focus. If the filter hides it, the filter returns to “Everything”. For an Event already shown, the browser and the router place the page, so Back restores the reader’s place.
 - Mark a Runner record `.is-runner` and a failed Event `.is-error`, with words and the cross mark. Indent a known sub-agent conversation with `.conv-sub` and name it.
-- Only `li.ev.is-live#latest` takes the lamp in the timeline. When the activity panel is shown and the loaded stretch reaches the live end, a single “Still running” line links back to the “Latest activity” heading. The filter keeps this line. A router link lets Back restore the reader’s place at the end. Keep `div.new-events[role=status]` mounted. While the timeline is in view, the notice sticks to its lower edge as a ground-coloured band across its column, with a rule above. A focusable marker named “End of Events” immediately after the list provides a destination when the live line is absent. Its visibility confirms that the reader has reached the end before arrivals are marked seen. Give the count and, when it carries a timestamp, the last arriving Event’s number and recorded time. The button reaches the first visible new number or the end when the filter hides every arrival.
+- Only `li.ev.is-live#latest` takes the lamp in the timeline. When the activity panel is shown and the loaded stretch reaches the live end, a single “Still running” line links back to the “Latest activity” heading. The filter keeps this line. A router link lets Back restore the reader’s place at the end. Keep the live region for arrivals mounted. While the timeline is in view, the notice sticks to its lower edge as a ground-coloured band across its column, with a rule above. A focusable marker named “End of Events” immediately after the list provides a destination when the live line is absent. Its visibility confirms that the reader has reached the end before arrivals are marked seen. Give the count and, when it carries a timestamp, the last arriving Event’s number and recorded time. The button reaches the first visible new number or the end when the filter hides every arrival.
 - A sentence above the record dates the current run and any Recovery seen since arrival. A Recovery can establish when the timeout restarted even if the run opening predates the arrival read.
-
-Within the jump row, anchors reach loaded Events and buttons can request another page.
-
-The run heading is a list item. The arrivals band follows the list inside the section.
 
 ### A job's status
 
@@ -282,14 +204,6 @@ Use Solid UI’s secondary Badge for the status. An outline and “last recorded
 ### Runner reference
 
 `span.runner-ref` holds the Runner name as a cut identifier, its short ID, and the connection mark with "connected" or "not connected" for assistive technology. The abbreviation takes account of both the Runners list and the Runners on the page. The cell is empty before the job is placed or after its Runner is removed.
-
-```html
-<span class="runner-ref">
-  <span class="cut font-mono" title="cedar">cedar</span>
-  <span class="sid" title="a81b275d-965c-43b4-8328-b8b49ea83b64">a81b275d</span>
-  <span class="mark mark-connected" aria-hidden="true"></span><span class="sr-only">connected</span>
-</span>
-```
 
 ### Filters
 
@@ -315,14 +229,9 @@ Before a populated list, a skip link leads to the list’s end (`jobs-end` or `b
 
 ### Organization records and role choices
 
-The Organization's name and Rename share a wrapping row. Each list is a
-`section.record-section` with its own heading and `table.records.is-fit`, sized to its
-content. Plain-text identifiers, addresses and the names of inviters and key creators wrap in full. A row's `td.is-act` holds
-`div.controls` when two controls can act there. They sit together after the record on a phone.
-An invitation's Copy link says its result through UI SDK's announcer rather than a live region in
-the row, which would keep the row out of what an open confirmation makes inert.
+Let names and addresses wrap in full and keep actions together after each record. Use UI SDK’s announcer for the result of copying an invitation link. A live region inside the row could keep it out of what an open confirmation makes inert.
 
-A dialog offering roles labels UI SDK’s `RadioGroup` with a `Field`, each radio Solid UI's `RadioGroupItem`. The group stays read-only while the Hub answers so the selection still shows what was sent. Each `.role-choice` field names the radio by its role and describes its permissions on the next line.
+A dialog offering roles labels UI SDK’s `RadioGroup` with a `Field`, each radio Solid UI's `RadioGroupItem`. The group stays read-only while the Hub answers so the selection still shows what was sent. Each field names the radio by its role and describes its permissions on the next line.
 
 ### Batches list
 
@@ -336,9 +245,9 @@ Above a record heading, Solid UI's breadcrumb (`RecordCrumbs`) lists its parents
 
 ### Ledger
 
-A Batch meter shows the fraction of its jobs in one status. Give it the whole count as its maximum and say both counts in the accessible value. A Usage meter compares a cost to the largest row, so it shows only the filled length. Keep the figures as text alongside each meter.
+Use Solid UI’s Table for Batch counts, Usage and tool calls. Keep a numeric value beside each meter. A Batch meter measures a share of the whole, so give it the total as its maximum and announce both counts. Usage compares costs against the largest row and shows only the filled length.
 
-Tool calls, under the Cost and Tokens of a job and of a Batch, are a Solid UI `Table` of two columns, Tool and Calls, inside a closed `details` whose `summary` says "Show tool calls" (`ToolCallsLedger`). Each row has the hub's tool name in `code`, wrapping at any character, and its end-aligned count, in name order so rows keep their places as counts grow. A `p.note` under the table says these are calls. Nothing shows before a call, and a read with new counts leaves the disclosure as the member left it.
+Show tool calls by name so rows stay in place as counts grow. Let long names wrap. Omit the disclosure before the first call, and keep its state across refreshes.
 
 ### Usage report
 
@@ -346,19 +255,11 @@ Usage follows Runners in the bar and opens on activation. Owners and admins see 
 
 The effective dates stand in `p.report-range`. A preset leads with its name, followed by “so far” if it ends on the hub’s today. A custom range gives its dates and zone, followed by “so far” when it reaches the report’s today, as in “15 – 20 Nov (UTC) so far.” When either end falls outside the year of the read, the range includes the year and a year heading precedes the first day of each year in the ledger. The counting rule and the hub’s read time follow in a `p.note`, with the time in the reader’s zone.
 
-```tsx
-<p class="report-range">Last 30 days so far, 22 Oct – 20 Nov (UTC).</p>
-<p class="note">
-  Each job end counts on the day the hub recorded it, deleted jobs included. A job resumed after it
-  ended counts again. Read at <Instant value={report.readAt} format={TIME_ZONED} />.
-</p>
-```
-
 Show reads the displayed report again in place. A stale report also refreshes when it becomes visible. If the hub refused the question before a report was shown, pressing Show on the same question keeps the refusal without another read. If that address also breaks a native form constraint, Show focuses the field and the browser displays its validation message. Otherwise a refused field takes focus when the member has stayed on Show. A transient failure on the same question keeps its figures. A permission refusal hides them while the shell checks membership. A failed first read offers a retry and, for a non-default question, a link to the last thirty days by Batch. Pass `format={TIME_SECONDS_ZONED}` to `FailedReadNotice` so each read time gives the second and its zone. An empty window names its range, with “Show the last 30 days” for other windows. It keeps the grouping.
 
-`div.ledger-layout` holds two sections in reading order. They stand side by side when each has 30rem plus the gap, and stack otherwise. Each table takes its accessible name from its heading. Job ends, tokens and estimated USD follow the row name. The group ledger gives up to ten groups in the hub's order, then the sum of any others. The day ledger gives every UTC day in order. Both footers use the hub's total.
+Put groups before days, side by side when both have room. Give each table its heading as an accessible name. Show up to ten groups in the hub’s order, then the sum of the rest. Include every UTC day, even empty ones. Both footers use the hub’s totals.
 
-In `table.ledger.by-cost`, the group’s name cell (`th.is-name`) takes the space left by the figures. A name cell with a link uses the Records ID cell’s padding. A name cell with only text keeps the table’s padding. A Runner’s name or removal description and short ID share the baseline in `span.runner-ref`. Batch IDs use `a.cut.stands-alone`, with the full ID in the title and on the record. Runner names wrap, and the short ID can follow on another line. Each Label value is a JSON string in `code`, preserving spaces. A missing Label is described in words. A `.bar-cell` holds a native meter against the largest cost in that table. Its header reads “Against the largest”. Zero, other and total rows leave the cell empty. At a table width of 30rem or less the bar column gives way and all three figures stay whole. The weekday uses muted text. `tr.is-last-day-of-week` rules off a Sunday. Single-line day rows keep the standard row height. At 20rem and below, use the narrower tabular figures in Geist. Let the status and date wrap so the figures stay separate. Today’s row says “so far”, which can wrap beneath its date.
+Preserve spaces in a Label’s JSON value and distinguish a missing Label in words. Keep Runner short IDs visible. On narrow tables drop the comparison bars first, then reduce cell padding so job ends, tokens and estimated USD still fit. Check with large counts. A row label can wrap, but it must never overlap a figure.
 
 ### Batch page
 
@@ -376,9 +277,9 @@ Each Runner is a Solid UI Item with its full ID as the fragment target. The name
 
 While the first read is pending on navigation, the list uses the same Item layout with three Skeleton rows and announces “Loading Runners”. While visible, it polls at the hub strip’s refresh interval.
 
-### Marks
+### Icons
 
-The hub strip and record conditions pair a mark with words. Hide a decorative mark from assistive technology. Keep its shape in forced colours with the system text colour. A connection indicator without visible words needs the connection state in its accessible text.
+Use named icons from `@lucide/solid`. Pair them with words and leave decorative icons hidden from assistive technology. If only the connection icon fits, include the connection state as screen-reader text.
 
 ## Rules
 

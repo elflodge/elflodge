@@ -134,7 +134,7 @@ test("a member sees a Batch control in flight and its result on the record and l
   await counts.arrived;
   const ledger = page.getByRole("table", { name: "Jobs by status" });
   await expect
-    .element(ledger.getByRole("row").filter({ hasText: "Succeeded" }).getByCSS("td.num"))
+    .element(ledger.getByRole("row").filter({ hasText: "Succeeded" }).getByRole("cell").first())
     .toHaveTextContent("1");
   expect(hub.batches.get.calls).toHaveLength(reads);
   await expect.element(page.getByRole("status").filter({ hasText: "By a caller" })).toHaveFocus();

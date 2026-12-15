@@ -1,3 +1,4 @@
+import { Circle, CircleQuestionMark } from "@lucide/solid";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query";
 import { createFileRoute } from "@tanstack/solid-router";
 import {
@@ -238,18 +239,18 @@ function RunnerList(props: {
                   fallback={
                     <>
                       <p class="flex items-center gap-1 font-medium text-unknown">
-                        <span class="mark mark-disconnected" aria-hidden="true" />
+                        <Circle />
                         Not connected
                       </p>
                       <p class="note is-unknown">
-                        <span class="mark mark-unknown" aria-hidden="true" />
+                        <CircleQuestionMark />
                         <span>Its queued and running jobs show status unknown.</span>
                       </p>
                     </>
                   }
                 >
                   <p class="flex items-center gap-1 font-medium text-success">
-                    <span class="mark mark-connected" aria-hidden="true" />
+                    <Circle class="fill-current" />
                     Connected
                   </p>
                 </Show>

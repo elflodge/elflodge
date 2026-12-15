@@ -47,6 +47,7 @@ catalog:
   "@fontsource-variable/geist": ^5.3.1
   "@fontsource-variable/jetbrains-mono": ^5.3.1
   "@hono/node-server": ^2.1.11
+  "@lucide/solid": ^1.91.0
   "@noble/hashes": ^2.5.0
   "@orpc/client": 2.0.0-beta.54
   "@orpc/contract": 2.0.0-beta.54

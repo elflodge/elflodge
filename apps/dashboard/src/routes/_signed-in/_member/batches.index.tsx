@@ -184,7 +184,11 @@ function BatchTable(props: { batches?: ListedBatch[] }) {
                   <td role="cell" data-l="Jobs" class="num">
                     {formatCount(totalJobs(batch().jobCounts))}
                   </td>
-                  <td role="cell" data-l="Created by" class="batch-submitter">
+                  <td
+                    role="cell"
+                    data-l="Created by"
+                    class="batch-submitter whitespace-normal wrap-anywhere"
+                  >
                     <JobSubmitter submitter={batch().submitter} inList />
                   </td>
                   <td role="cell" data-l="Created">
