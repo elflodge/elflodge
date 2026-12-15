@@ -34,7 +34,7 @@ Use Geist for the interface, tabular figures for comparisons and JetBrains Mono 
 
 Every page for a signed-in member is inside it (`src/routes/_signed-in.tsx`).
 
-`Destinations` gives the router links in order. The active link’s `aria-current` also highlights it. Below `lg`, the destinations move into Menu and the current name stays in the bar. At `xl` the Organization also fits in the bar. The account popover gives the full names when the bar cuts them short.
+`Destinations` gives the router links in order. Underline the link with `aria-current` so the current page stays distinct when another destination is hovered. Below `lg`, the destinations move into Menu and the current name stays in the bar. At `xl` the Organization also fits in the bar. The account popover gives the full names when the bar cuts them short.
 
 Both popovers anchor to their triggers and scroll within the available height. Opening the account popover leaves focus on its trigger so the next Tab reaches the first link.
 
@@ -382,7 +382,7 @@ The hub strip and record conditions pair a mark with words. Hide a decorative ma
 
 ## Rules
 
-1. **A link is underlined**, except in the top bar and where it is drawn as a button (`buttonVariants`), which a page's one action is when it leads to another page. A button that is words alone shows what it does another way: its place in a menu, the chevron after the member's name.
+1. **Underline links.** Links styled as buttons use their variant. In the navigation, underline only the current destination. A button that is words alone shows what it does another way: its place in a menu, the chevron after the member's name.
 2. **Targets:** with a fine pointer, 32px for a control and 24px for a link standing alone; at 640px and below or with a coarse pointer, 44px for both, each way. A link outside a sentence takes `.stands-alone`, which gives it those. A link inside a sentence keeps its line's height. In the ruled `dl` in `.facts-aside`, a link keeps its line’s height and an `::after` centred on the line extends what can be pressed to the target size.
 3. **The lamp colour is only for what is live now.** The running mark takes the lamp's colour only while the counts establish that at least one job is running. A job whose status is unknown is not known to be live.
 4. **Give status in words.** Colour and marks help readers scan.

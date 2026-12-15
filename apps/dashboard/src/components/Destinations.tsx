@@ -30,7 +30,7 @@ export function Destinations(props: { class: string }) {
             {...options}
             class={buttonVariants({
               variant: "ghost",
-              class: "w-full justify-start aria-[current=page]:bg-muted",
+              class: "w-full justify-start aria-[current=page]:underline",
             })}
           >
             {label}
