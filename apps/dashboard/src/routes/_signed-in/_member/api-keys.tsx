@@ -377,8 +377,10 @@ function CreateKey(props: { controller: DialogController }) {
           >
             <For each={GRANTABLE}>
               {([resource, group]) => (
-                <fieldset class="check-group">
-                  <legend>{group.legend}</legend>
+                <fieldset class="flex flex-wrap gap-x-4">
+                  <legend class="float-left w-full font-normal text-muted-foreground">
+                    {group.legend}
+                  </legend>
                   <For each={group.actions}>
                     {(action) => (
                       <label class="check">
@@ -414,7 +416,7 @@ function KeyItems(props: { keys: ApiKey[]; confirmRevoke: AlertDialogController<
               <ItemTitle>
                 <KeyName name={key().name} />
               </ItemTitle>
-              <dl class="compact">
+              <dl class="grid-cols-[auto_minmax(0,1fr)] gap-x-3 *:border-0 *:p-0">
                 <dt>Starts with</dt>
                 <dd class="font-mono">{key().start ?? ""}</dd>
                 <dt>Permissions</dt>

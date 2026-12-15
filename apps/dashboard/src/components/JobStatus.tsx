@@ -140,7 +140,7 @@ export function BesideStatus(props: { job: ListedJob | Job; detailed?: boolean }
   return (
     <>
       <Show when={unknown()}>
-        <span class="beside is-unknown" title={unknownTitle()}>
+        <span class="beside text-unknown" title={unknownTitle()}>
           <CircleQuestionMark />
           <span>
             Status unknown

@@ -10,6 +10,8 @@ import { REFRESH_INTERVAL_MS, orpc } from "../query.ts";
 import { browserOnline, readIsFresh } from "../read-freshness.ts";
 import { Instant } from "./Instant.tsx";
 
+const countLink = "inline-flex min-h-6 items-center gap-1 touch:min-h-11";
+
 /** What the hub says now about the Organization's Runners and unfinished jobs. */
 export function HubStrip() {
   const online = browserOnline();
@@ -22,7 +24,7 @@ export function HubStrip() {
 
   return (
     <section class="border-b bg-muted/50 px-4 text-xs lg:px-6" aria-label="The hub now">
-      <ul class="hubstate flex flex-wrap gap-x-4 sm:justify-end">
+      <ul class="flex flex-wrap gap-x-4 *:inline-flex *:items-center *:gap-1 sm:justify-end">
         <Show
           when={online()}
           fallback={<Failed>The hub cannot be read: this browser is offline.</Failed>}
@@ -36,7 +38,7 @@ export function HubStrip() {
               const noneConnected = () => list().length > 0 && connected() === 0;
               return (
                 <li class={{ "text-unknown": noneConnected() }}>
-                  <Link to="/runners">
+                  <Link class={countLink} to="/runners">
                     <Circle class={connected() > 0 ? "fill-current text-success" : undefined} />
                     {list().length === 0
                       ? "No Runners"
@@ -57,7 +59,12 @@ export function HubStrip() {
                 <>
                   {/* A count of running jobs may say agents (CONTEXT.md). */}
                   <li class={{ "text-unknown": allRunningUnknown() }}>
-                    <Link activeOptions={{ exact: true }} to="/jobs" search={{ status: "running" }}>
+                    <Link
+                      class={countLink}
+                      activeOptions={{ exact: true }}
+                      to="/jobs"
+                      search={{ status: "running" }}
+                    >
                       <Show
                         when={allRunningUnknown()}
                         fallback={<Activity class={running() > 0 ? "text-live" : undefined} />}
@@ -69,7 +76,12 @@ export function HubStrip() {
                     </Link>
                   </li>
                   <li>
-                    <Link activeOptions={{ exact: true }} to="/jobs" search={{ status: "queued" }}>
+                    <Link
+                      class={countLink}
+                      activeOptions={{ exact: true }}
+                      to="/jobs"
+                      search={{ status: "queued" }}
+                    >
                       <Clock />
                       {formatCount(read().jobCounts.queued)} queued
                     </Link>
@@ -77,6 +89,7 @@ export function HubStrip() {
                   <Show when={read().jobCounts.paused > 0}>
                     <li>
                       <Link
+                        class={countLink}
                         activeOptions={{ exact: true }}
                         to="/jobs"
                         search={{ status: "paused" }}
@@ -89,6 +102,7 @@ export function HubStrip() {
                   <Show when={unknownTotal() > 0}>
                     <li class="text-unknown">
                       <Link
+                        class={countLink}
                         activeOptions={{ exact: true }}
                         to="/jobs"
                         search={{ statusUnknown: "true" }}

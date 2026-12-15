@@ -45,6 +45,8 @@ export type DraftRow = {
   readonly problems: readonly string[];
 } & ({ readonly kind: "typed" } | { readonly kind: "file"; readonly file: File });
 
+const draftInput = "min-w-0 space-y-1 @max-xl:col-span-2 @max-xl:col-start-2 @max-xl:row-start-2";
+
 /**
  * The jobs of `rows` as `data`, a snapshot of the form, holds them, each row's fields read by its
  * place in the list.
@@ -187,8 +189,14 @@ export function DraftJobs(props: {
           addFiles(details.added);
         }}
       >
-        <FileInputDropzone>
-          <FieldGroup label="Jobs" hint={props.hint} error={props.error}>
+        <FileInputDropzone class="group/drop">
+          {/* Draw around the fieldset so the highlight meets its legend. */}
+          <FieldGroup
+            class="group-data-dragging/drop:bg-muted group-data-dragging/drop:outline-1 group-data-dragging/drop:outline-offset-8 group-data-dragging/drop:outline-dashed group-data-dragging/drop:outline-input"
+            label="Jobs"
+            hint={props.hint}
+            error={props.error}
+          >
             <div class="controls">
               <FileInputTrigger
                 ref={(element) => {
@@ -240,9 +248,13 @@ export function DraftJobs(props: {
             {/* Shown in place of the note on no jobs while files are held over the group, by the
                 stylesheet: a note taken out under the pointer as the drop ends the drag would leave
                 the drop to no zone. */}
-            <p class="note drop-note">Drop the files to add a job for each.</p>
+            <p class="note hidden font-medium text-foreground group-data-dragging/drop:block">
+              Drop the files to add a job for each.
+            </p>
             <Show when={!props.rows.length}>
-              <p class="note">No jobs yet. Files can also be dropped here.</p>
+              <p class="note group-data-dragging/drop:hidden">
+                No jobs yet. Files can also be dropped here.
+              </p>
             </Show>
             <Show when={props.rows.length}>
               <a class="skip-list" href={`#${props.after}`}>
@@ -314,7 +326,7 @@ export function DraftJobs(props: {
                             <Show
                               when={first.kind === "file" && first}
                               fallback={
-                                <div class="draft-input">
+                                <div class={draftInput}>
                                   <textarea
                                     class={textareaClass}
                                     id={rowControlId(first.key, "input")}
@@ -346,7 +358,7 @@ export function DraftJobs(props: {
                                   id={rowControlId(first.key, "file")}
                                   role="group"
                                   aria-labelledby={`${id}-filename`}
-                                  class="draft-input group pt-1.5"
+                                  class={["group pt-1.5", draftInput]}
                                   aria-invalid={holdsError() ? "true" : undefined}
                                   aria-describedby={holdsError() ? `${id}-file-error` : undefined}
                                   tabindex={holdsError() ? -1 : undefined}

@@ -38,7 +38,7 @@ export function TextPreview(props: {
   });
 
   return (
-    <div class="preview">
+    <div class="preview mt-2">
       <pre
         id={props.id}
         class={["code", { wraps: !!props.wraps }]}
@@ -58,7 +58,7 @@ export function TextPreview(props: {
       <Show when={limitExceeded()} keyed>
         {(limit) => (
           <button
-            class={buttonVariants({ variant: "outline" })}
+            class={buttonVariants({ variant: "outline", class: "mt-1" })}
             type="button"
             aria-controls={props.id}
             aria-expanded={expanded() ? "true" : "false"}

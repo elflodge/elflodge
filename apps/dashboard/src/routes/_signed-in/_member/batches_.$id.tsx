@@ -2,9 +2,8 @@ import { CircleQuestionMark } from "@lucide/solid";
 import { useQuery } from "@tanstack/solid-query";
 import { Link, createFileRoute, notFound, useRouteContext } from "@tanstack/solid-router";
 import { batchRefSchema, jobStatusSchema, problemOf, type Batch } from "contract";
-import { For, Show, createMemo, deep, latest } from "solid-js";
+import { Show, createMemo, deep, latest } from "solid-js";
 
-import { Skeleton } from "~/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -24,6 +23,7 @@ import { Instant } from "../../../components/Instant.tsx";
 import { JobSubmitter } from "../../../components/JobReferences.tsx";
 import { JobStatus, STATUS_WORDS } from "../../../components/JobStatus.tsx";
 import { RecordCrumbs } from "../../../components/RecordCrumbs.tsx";
+import { LoadingRecord, RecordHeading, RecordLabels } from "../../../components/RecordDetails.tsx";
 import { ToolCallsLedger } from "../../../components/ToolCallsLedger.tsx";
 import {
   DATE_TIME_SECONDS,
@@ -58,20 +58,7 @@ export const Route = createFileRoute("/_signed-in/_member/batches_/$id")({
   pendingComponent: () => (
     <>
       <RecordCrumbs to="/batches" />
-      <div class="head">
-        <h1 class="subject">
-          <span class="kind">Batch</span>
-          <Skeleton class="my-1 h-5 w-48" />
-        </h1>
-      </div>
-      <div aria-busy="true">
-        <Skeleton class="h-3" />
-        <Skeleton class="h-3 w-[70%]" />
-        <Skeleton class="h-3 w-24" />
-      </div>
-      <p class="sr-only" role="status">
-        Loading the Batch
-      </p>
+      <LoadingRecord kind="Batch" />
     </>
   ),
   notFoundComponent: (props) => (
@@ -117,12 +104,7 @@ function BatchPage() {
   return (
     <>
       <RecordCrumbs to="/batches" />
-      <div class="head">
-        <h1 class="subject">
-          <span class="kind">Batch</span>
-          {batch().id}
-        </h1>
-      </div>
+      <RecordHeading kind="Batch">{batch().id}</RecordHeading>
       <p class="note">{timeZoneNote()}</p>
       <Show when={read.isError}>
         <FailedReadNotice
@@ -134,7 +116,7 @@ function BatchPage() {
       </Show>
       <div class="record-with-aside">
         <div class="record-sections">
-          <div>
+          <div class="notice-flow">
             <BatchControls batch={batch()} />
           </div>
           <BatchJobs batch={batch()} current={current()} />
@@ -233,7 +215,7 @@ function BatchJobs(props: { batch: Batch; current: boolean }) {
         </Table>
         {/* Read directly: the count changes while its link may hold the focus. */}
         <Show when={props.batch.statusUnknownJobs}>
-          <p class="note is-unknown">
+          <p class="note text-unknown">
             <CircleQuestionMark /> {formatCount(props.batch.statusUnknownJobs)} of these{" "}
             {plural(props.batch.statusUnknownJobs, "has", "have")} status unknown: each is counted
             under its last recorded status.{" "}
@@ -269,21 +251,7 @@ function BatchFacts(props: { batch: Batch }) {
         <dd>
           <JobSubmitter submitter={props.batch.submitter} />
         </dd>
-        <Show when={Object.keys(props.batch.labels).length}>
-          <dt>Labels</dt>
-          <dd>
-            <ul class="labels">
-              <For each={Object.entries(props.batch.labels)}>
-                {(entry) => (
-                  <li>
-                    <span class="text-muted-foreground">{entry[0]}=</span>
-                    {entry[1]}
-                  </li>
-                )}
-              </For>
-            </ul>
-          </dd>
-        </Show>
+        <RecordLabels labels={props.batch.labels} />
         <dt>Failure breaker</dt>
         <dd>{breakerSettings(props.batch.breaker)}</dd>
       </dl>

@@ -160,7 +160,7 @@ test("a member can correct a refused range and leave the end open through today"
   hub.usage.get.answers(weekly());
   await from.fill(week.from);
   await show.click();
-  await expect.element(page.getByCSS(".report-range")).toMatchTextContent("(UTC) so far.");
+  await expect.element(page.getByText(/\(UTC\) so far\.$/)).toBeVisible();
   const read = hub.usage.get.calls.at(-1);
   expect(read).toMatchObject({ from: week.from });
   expect(read).not.toHaveProperty("to");

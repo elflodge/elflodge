@@ -1,11 +1,3 @@
-.hubstate > li,
-.hubstate a {
-  @apply inline-flex items-center gap-1;
-}
-.hubstate a {
-  @apply min-h-6 touch:min-h-11;
-}
-
 /* Common page and form patterns shared across routes. */
 .page.is-alone {
   @apply mx-auto grid max-w-md gap-4 p-5 pt-16 wrap-anywhere;
@@ -22,8 +14,9 @@
 :not(.is-alone) > .prose + .prose {
   @apply mt-2;
 }
-[data-slot="alert"] {
-  @apply mb-4 max-w-4xl;
+/* Forms, dialogs and signed-out pages already have a grid gap. */
+.notice-flow > [data-slot="alert"] {
+  @apply mb-4;
 }
 .note {
   @apply block text-xs text-muted-foreground;
@@ -56,51 +49,13 @@
 .fields > button {
   justify-self: start;
 }
-:is(.is-alone, .fields, .dialog-b, .events-edge-note > div) > [data-slot="alert"] {
-  margin: 0;
-}
 .field {
   @apply grid min-w-0 gap-1.5;
-}
-.field > label,
-.filter-field > label {
-  @apply font-medium;
-}
-.check-group {
-  @apply flex flex-wrap gap-x-4;
-}
-.check-group > legend {
-  @apply float-left w-full font-normal text-muted-foreground;
 }
 .check {
   @apply inline-flex min-h-8 cursor-pointer items-center gap-1.5 touch:min-h-11;
 }
 
-/* Draw around the fieldset so the highlight meets its legend. */
-[data-slot="file-input-dropzone"][data-dragging] > fieldset.field {
-  background: var(--muted);
-  outline: 1px dashed var(--input);
-  outline-offset: --spacing(2);
-}
-.drop-note {
-  @apply font-medium text-foreground;
-}
-[data-slot="file-input-dropzone"]:not([data-dragging]) .drop-note,
-[data-slot="file-input-dropzone"][data-dragging] .drop-note + .note {
-  display: none;
-}
-.draft-input {
-  @apply min-w-0 space-y-1 @max-xl:col-span-2 @max-xl:col-start-2 @max-xl:row-start-2;
-}
-dl.compact {
-  @apply grid-cols-[auto_minmax(0,1fr)] gap-x-3;
-}
-dl.compact > * {
-  @apply border-0 p-0;
-}
-.fields > dl {
-  @apply border-t;
-}
 .sid {
   @apply font-mono;
 }
@@ -123,9 +78,6 @@ thead .unit {
 .dialog-b {
   @apply grid gap-3 py-3 wrap-anywhere;
 }
-.dialog-b > :is([data-slot="alert-dialog-description"], .withdrawal) {
-  display: contents;
-}
 .copyable {
   @apply grid min-w-0 gap-1;
 }
@@ -145,60 +97,10 @@ mark.placeholder {
 p mark.placeholder {
   @apply mx-1 whitespace-nowrap;
 }
-.copy {
-  @apply flex flex-wrap items-center gap-x-3 gap-y-1;
-}
 .beside {
   @apply flex items-center gap-1 text-xs whitespace-normal text-muted-foreground wrap-anywhere;
 }
-.note.is-unknown,
-.beside.is-unknown {
-  @apply text-unknown;
-}
-
-.labels {
-  @apply grid gap-1 font-mono text-xs;
-}
-.labels.is-line {
-  @apply flex gap-2;
-}
-.labels.is-line > li {
-  min-width: 0;
-}
-
-/* Keep the short ID and connection state beside a truncated name in Jobs.
-   Linked names in Usage and the job facts can wrap in full. */
-.runner-ref {
-  @apply inline-flex max-w-full items-baseline gap-1;
-}
-.runner-ref:has(a) {
-  flex-wrap: wrap;
-}
-.runner-ref > .sid {
-  @apply shrink-0;
-}
-.runner-ref > .lucide {
-  align-self: center;
-}
-[data-slot="skeleton"] + [data-slot="skeleton"] {
-  @apply mt-2;
-}
-
-/* Usage keeps validation messages under their controls when the form wraps. */
-.filter-field {
-  @apply grid min-w-0 items-center gap-1 md:inline-grid md:grid-cols-[auto_auto] md:gap-x-2;
-}
-.filter-field > .field-error {
-  @apply md:col-start-2;
-}
-
 /* Keep the facts in a rail only where the main record can still show both limits. */
-.subject {
-  @apply font-mono font-medium wrap-anywhere;
-}
-.subject .kind {
-  @apply mb-1 block font-sans text-sm text-muted-foreground;
-}
 .record-with-aside {
   @apply mt-4 grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(20rem,1fr)] lg:gap-x-8;
 }
@@ -234,10 +136,6 @@ p mark.placeholder {
   @apply mt-3 items-start;
 }
 
-.limit dd {
-  @apply font-mono;
-}
-
 /* The browser paints even an exhausted budget green. Reserve that for success.
    Keep native measurement semantics and let the browser size the fill. */
 meter {
@@ -260,14 +158,10 @@ meter::-moz-meter-bar {
 .by-cost meter::-moz-meter-bar {
   min-width: 1px;
 }
-.limit meter {
-  @apply my-2;
-}
 
 /* Measure the full text inside the clipped code, even when a single line wraps. */
 .preview {
   --job-preview-lines: 8;
-  @apply mt-2;
 }
 .preview code,
 .preview code > span {
@@ -278,60 +172,27 @@ meter::-moz-meter-bar {
   max-block-size: calc(var(--job-preview-lines) * 1lh);
   overflow-y: clip;
 }
-.preview > button {
-  @apply mt-1;
-}
 
-.tl {
-  @apply min-w-0 border-t;
-}
 @variant lg {
   .record-with-aside:has(.tl) > .facts-aside {
     grid-column: 2;
     grid-row: 1 / span 2;
   }
 }
-.events-edge-note {
-  @apply grid border-t py-2;
-}
-.jump-row a {
-  @apply justify-center gap-1;
-}
+
 /* The old controls still size the row when the last page replaces them. */
 .events-edge-note > * {
   grid-area: 1 / 1;
 }
-.events-edge-note > div {
-  @apply grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3;
-}
-.events-edge-note p {
-  @apply self-center;
-}
-.events-edge-note[aria-hidden],
-.events-edge-note > [aria-hidden] {
-  visibility: hidden;
-}
 
-/* Keep each Event’s number beside its content when time and usage move to separate lines. */
+/* Keep display in the same layer as the records filter below. The number and clock
+   share the first row on phones, with the body and usage below the clock. */
 .ev {
   display: grid;
-  grid-template-columns: minmax(3ch, max-content) 8ch minmax(0, 1fr) minmax(0, 10rem);
-  grid-template-areas: "number time body rail";
-  @apply items-start gap-x-3 border-t px-1 py-2 wrap-anywhere;
-}
-.ev-id {
-  grid-area: number;
-  /* Use the row’s padding for the link target. It has a column to itself. */
-  @apply -my-0.5 touch:-my-2;
-}
-.ev-time {
-  grid-area: time;
-}
-.ev-body {
-  grid-area: body;
-}
-.ev-rail {
-  grid-area: rail;
+  grid-template-columns: auto minmax(0, 1fr);
+  @variant sm {
+    grid-template-columns: minmax(3ch, max-content) 8ch minmax(0, 1fr) minmax(0, 10rem);
+  }
 }
 .ev-body > :is(p, .rec, .call, .code) {
   @apply min-w-0 basis-full;
@@ -339,16 +200,6 @@ meter::-moz-meter-bar {
 .ev-body :is(.call, .rec) .code {
   @apply mt-1 text-foreground;
 }
-.conv-sub .ev-body {
-  @apply border-s border-muted-foreground ps-3;
-}
-.tl:has(.view-records:checked) :is(.ev:not(.is-runner, .is-error, .is-live), .jump-content) {
+.tl:has(.view-records:checked) :is(.ev:not(.is-runner, .is-error), .jump-content) {
   display: none;
-}
-@variant max-sm {
-  .ev {
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-areas: "number time" ". body" ". rail";
-    gap: --spacing(1) --spacing(2);
-  }
 }

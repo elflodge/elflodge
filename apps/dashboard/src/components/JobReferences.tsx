@@ -32,7 +32,9 @@ export function RunnerReference(props: {
   linked?: boolean;
 }) {
   return (
-    <span class="runner-ref">
+    // Keep the ID and connection state visible when Jobs truncates the name.
+    // Linked names in Usage and the job facts can wrap in full.
+    <span class="inline-flex max-w-full items-baseline gap-1 has-[a]:flex-wrap">
       <Show when={props.runner?.name !== undefined} fallback="A Runner since removed">
         <Show
           when={props.linked}
@@ -47,11 +49,17 @@ export function RunnerReference(props: {
           </Link>
         </Show>
       </Show>
-      <span class="sid" title={props.runner?.id}>
+      <span class="sid shrink-0" title={props.runner?.id}>
         {props.shortId}
       </span>
       <Show when={props.runner?.connected !== undefined}>
-        <Circle class={props.runner?.connected ? "fill-current text-success" : "text-unknown"} />
+        <Circle
+          class={
+            props.runner?.connected
+              ? "self-center fill-current text-success"
+              : "self-center text-unknown"
+          }
+        />
         <span class="sr-only">{props.runner?.connected ? "connected" : "not connected"}</span>
       </Show>
     </span>

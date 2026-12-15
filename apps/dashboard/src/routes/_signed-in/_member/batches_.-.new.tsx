@@ -551,7 +551,7 @@ function SubmitBatch() {
           hint="Pauses the Batch when its jobs fail, so a flaw they share shows after a few jobs instead of after all of them."
           error={refused("breaker")}
         >
-          <label class="check">
+          <label class="check font-medium">
             <input
               type="checkbox"
               name="breaker"
@@ -804,7 +804,7 @@ function Facts(props: { facts: ReturnType<typeof draftFacts>; limitsFailed: bool
   const files = () => props.facts.files;
   const budgets = () => props.facts.budgets;
   return (
-    <dl id="submit-facts" tabindex="-1" aria-label="What Submit sends">
+    <dl class="border-t" id="submit-facts" tabindex="-1" aria-label="What Submit sends">
       <dt>Jobs</dt>
       <dd>
         <AgainstLimit

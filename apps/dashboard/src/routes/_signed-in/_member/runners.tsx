@@ -242,7 +242,7 @@ function RunnerList(props: {
                         <Circle />
                         Not connected
                       </p>
-                      <p class="note is-unknown">
+                      <p class="note text-unknown">
                         <CircleQuestionMark />
                         <span>Its queued and running jobs show status unknown.</span>
                       </p>

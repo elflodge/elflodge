@@ -46,7 +46,7 @@ export function StatusFilters<T extends string>(props: {
 }) {
   return (
     <FieldGroup label="Status">
-      <div class="check-group">
+      <div class="flex flex-wrap gap-x-4">
         <For each={props.statuses}>
           {(status) => (
             <label class="check">

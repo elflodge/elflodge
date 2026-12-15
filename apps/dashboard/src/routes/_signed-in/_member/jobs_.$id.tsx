@@ -13,8 +13,6 @@ import {
   onSettled,
 } from "solid-js";
 
-import { Skeleton } from "~/components/ui/skeleton";
-
 import { HubReadError, hubFailureDetail } from "../../../api-client.ts";
 import { FailedReadNotice, ReadErrorPage } from "../../../components/FailedReadNotice.tsx";
 import { FallbackPage } from "../../../components/FallbackPage.tsx";
@@ -25,6 +23,7 @@ import { JobFacts, JobLimits, JobOutputOrFailure } from "../../../components/Job
 import { RunSentence } from "../../../components/JobRun.tsx";
 import { JobTimeline } from "../../../components/JobTimeline.tsx";
 import { RecordCrumbs } from "../../../components/RecordCrumbs.tsx";
+import { LoadingRecord, RecordHeading } from "../../../components/RecordDetails.tsx";
 import { focusIfLost } from "../../../form.ts";
 import { TIME_ZONED, timeZoneNote } from "../../../format.ts";
 import { readJobEvent } from "../../../job-event-record.ts";
@@ -64,24 +63,7 @@ export const Route = createFileRoute("/_signed-in/_member/jobs_/$id")({
     }
   },
   remountDeps: ({ params }) => params.id,
-  pendingComponent: () => (
-    <>
-      <div class="head">
-        <h1 class="subject">
-          <span class="kind">Job</span>
-          <Skeleton class="my-1 h-5 w-48" />
-        </h1>
-      </div>
-      <div aria-busy="true">
-        <Skeleton class="h-3" />
-        <Skeleton class="h-3 w-[70%]" />
-        <Skeleton class="h-3 w-24" />
-      </div>
-      <p class="sr-only" role="status">
-        Loading the job
-      </p>
-    </>
-  ),
+  pendingComponent: () => <LoadingRecord kind="Job" />,
   notFoundComponent: (props) => (
     <MissingJob id={typeof props.data === "string" ? props.data : ""} />
   ),
@@ -199,12 +181,9 @@ function JobPage() {
       }
     >
       <RecordCrumbs to="/jobs" batchId={job().batchId} />
-      <div class="head">
-        <h1 class="subject">
-          <span class="kind">Job</span>
-          <span class="whitespace-break-spaces">{jobName(job())}</span>
-        </h1>
-      </div>
+      <RecordHeading kind="Job">
+        <span class="whitespace-break-spaces">{jobName(job())}</span>
+      </RecordHeading>
       <Show
         when={
           !job().deletedAt &&
@@ -218,7 +197,7 @@ function JobPage() {
       <p class="note">{timeZoneNote()}</p>
       <Switch>
         <Match when={!online()}>
-          <p class="note is-unknown">
+          <p class="note text-unknown">
             This browser is offline. The job was last read at{" "}
             <Instant value={new Date(read.dataUpdatedAt)} format={TIME_ZONED} />.
           </p>
@@ -232,7 +211,7 @@ function JobPage() {
           />
         </Match>
         <Match when={waitingForRead()}>
-          <p class="note is-unknown">
+          <p class="note text-unknown">
             The job has not been read since{" "}
             <Instant value={new Date(read.dataUpdatedAt)} format={TIME_ZONED} />.
           </p>
@@ -240,7 +219,7 @@ function JobPage() {
       </Switch>
       <div class="record-with-aside">
         <div class="record-sections">
-          <div>
+          <div class="notice-flow">
             <JobControls
               job={job()}
               lastRecorded={lastRecorded()}

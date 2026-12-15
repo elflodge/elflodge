@@ -75,7 +75,7 @@ function JumpGroup(props: {
             <>
               {" "}
               <a
-                class="stands-alone"
+                class="stands-alone justify-center gap-1"
                 href={`#event-${row().id}`}
                 aria-label={`${props.name}, Event ${row().id}`}
                 onClick={props.onFollow}
@@ -96,7 +96,7 @@ function firstAddedItem(previous: number | undefined, lastAdded: number | undefi
   let item = linkTo(previous)?.closest("li")?.nextElementSibling;
   while (item instanceof HTMLElement) {
     if (item.getClientRects().length)
-      return item.querySelector<HTMLAnchorElement>(".ev-id") ?? item;
+      return item.querySelector<HTMLAnchorElement>('a[id^="event-"]') ?? item;
     if (item === end) break;
     item = item.nextElementSibling;
   }
@@ -137,18 +137,23 @@ function PageEdge(props: {
   return (
     <Show when={hasPage() || usedUp() || error()}>
       <div
-        class="events-edge-note"
+        class="events-edge-note grid border-t py-2 aria-hidden:invisible"
         tabindex={earlier() && usedUp() ? "-1" : undefined}
         aria-hidden={!earlier() && usedUp() ? "true" : undefined}
         ref={(el) => {
           box = el;
         }}
       >
-        <div aria-hidden={usedUp() ? "true" : undefined}>
+        <div
+          class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 aria-hidden:invisible"
+          aria-hidden={usedUp() ? "true" : undefined}
+        >
           <Show
             when={error()}
             fallback={
-              <p>{earlier() ? "Earlier Events are not shown." : "Later Events are not shown."}</p>
+              <p class="self-center">
+                {earlier() ? "Earlier Events are not shown." : "Later Events are not shown."}
+              </p>
             }
           >
             <Notice role="alert">
@@ -169,7 +174,7 @@ function PageEdge(props: {
           </Button>
         </div>
         <Show when={earlier() && usedUp()}>
-          <p>There are no earlier Events.</p>
+          <p class="self-center">There are no earlier Events.</p>
         </Show>
       </div>
     </Show>
@@ -338,8 +343,8 @@ export function JobTimeline(props: {
   const compactions = createMemo(() => rows().filter((row) => row.kind === "pi.compaction"));
   const errors = createMemo(() => rows().filter((row) => row.isError));
   return (
-    <section class="tl" aria-labelledby="job-events">
-      <div class="tl-head flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
+    <section class="tl notice-flow min-w-0 border-t" aria-labelledby="job-events">
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
         <h2
           id="job-events"
           tabindex="-1"
@@ -406,7 +411,7 @@ export function JobTimeline(props: {
         </Show>
       </Show>
       <Show when={events.isLoading()}>
-        <div aria-busy="true">
+        <div class="space-y-2" aria-busy="true">
           <Skeleton class="h-3" />
           <Skeleton class="h-3 w-24" />
           <Skeleton class="h-3 w-[70%]" />
@@ -460,7 +465,11 @@ export function JobTimeline(props: {
           </Button>
           <For each={moments()} keyed={(row) => row.id}>
             {(row) => (
-              <a class="stands-alone" href={`#event-${row().id}`} onClick={openFollowed}>
+              <a
+                class="stands-alone justify-center gap-1"
+                href={`#event-${row().id}`}
+                onClick={openFollowed}
+              >
                 {row().lifecycle?.label}{" "}
                 <Show when={row().at}>
                   {(at) => <Instant value={at()} format={TIME_SECONDS} />}
@@ -494,7 +503,6 @@ export function JobTimeline(props: {
         </nav>
       </Show>
       <ol
-        class="timeline"
         aria-labelledby="job-events"
         tabindex="-1"
         ref={(el) => {
@@ -542,7 +550,7 @@ export function JobTimeline(props: {
           )}
         </For>
         <Show when={running()}>
-          <li class="ev is-live block border-live bg-muted p-3" id="latest" tabindex="-1">
+          <li class="border-t border-live bg-muted p-3 wrap-anywhere" id="latest" tabindex="-1">
             <Activity class="text-live" /> Still running.{" "}
             <Link to="." hash="job-activity">
               Latest activity
@@ -552,7 +560,6 @@ export function JobTimeline(props: {
         </Show>
       </ol>
       <div
-        class="timeline-end"
         role="group"
         aria-label="End of Events"
         tabindex="-1"

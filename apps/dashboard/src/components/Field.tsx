@@ -24,19 +24,26 @@ type FieldProps = {
 type FieldLayout =
   | {
       /** A label above its control. */
-      class?: "field";
+      layout?: "stacked";
     }
   | {
       /** A label beside its control in a filters row. */
-      class: "filter-field";
+      layout: "inline";
       hint?: never;
     };
 
 /** One control under a label. */
 export function Field(props: FieldProps & FieldLayout & { children: JSX.Element }) {
   return (
-    <SDKField class={props.class ?? "field"} invalid={props.error !== undefined}>
-      <FieldLabel>
+    <SDKField
+      class={
+        props.layout === "inline"
+          ? "grid min-w-0 items-center gap-1 md:inline-grid md:grid-cols-[auto_auto] md:gap-x-2"
+          : "field"
+      }
+      invalid={props.error !== undefined}
+    >
+      <FieldLabel class="font-medium">
         {props.label}
         {/* The space sits inside the unit's text: Chromium drops a separate space text node from
             the label's accessible name, which would read "budgetUSD". */}
@@ -48,18 +55,18 @@ export function Field(props: FieldProps & FieldLayout & { children: JSX.Element 
         <FieldDescription class="note">{props.hint}</FieldDescription>
       </Show>
       {props.children}
-      <RefusalDescription error={props.error} />
+      <RefusalDescription error={props.error} inline={props.layout === "inline"} />
     </SDKField>
   );
 }
 
 // UI SDK's FieldError with match announces only the last of several refusals, without its field's name.
 // Use that part when UI SDK can deliver a refusal on focus without a competing announcement.
-export function RefusalDescription(props: { error?: string }) {
+export function RefusalDescription(props: { error?: string; inline?: boolean }) {
   return (
     <Show when={props.error} keyed>
       {(words) => (
-        <FieldDescription class="field-error">
+        <FieldDescription class={["field-error", { "md:col-start-2": props.inline }]}>
           <FieldError>{words}</FieldError>
         </FieldDescription>
       )}

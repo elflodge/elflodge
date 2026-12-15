@@ -348,7 +348,10 @@ test("Remove all asks first: keeping keeps every job, and removing sends nothing
   // A submission of the page's form starts in the click that causes it, so counting them needs no
   // wait.
   let submitted = 0;
-  document.querySelector("form.fields")?.addEventListener("submit", () => submitted++);
+  (await page.getByRole("main").getByCSS("form").findElement()).addEventListener(
+    "submit",
+    () => submitted++,
+  );
   await addFiles(page, [["note.txt", "A note."]]);
   await page.getByRole("button", { name: "Add a job" }).click();
   await page.getByLabelText("Input of job 2").fill("Typed.");

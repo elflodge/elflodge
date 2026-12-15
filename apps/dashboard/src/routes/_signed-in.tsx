@@ -172,7 +172,7 @@ function SignedIn() {
       <Show when={memberOrganization()}>
         <HubStrip />
       </Show>
-      <main id="main" class="px-4 py-5 pb-12 lg:px-6">
+      <main id="main" class="notice-flow px-4 py-5 pb-12 lg:px-6">
         <Show when={error()} keyed>
           {(message) => <Notice role="alert">{message}</Notice>}
         </Show>

@@ -43,7 +43,7 @@ export function CopyButton(props: {
   }
 
   return (
-    <p class="copy">
+    <p class="flex flex-wrap items-center gap-x-3 gap-y-1">
       <button
         class={buttonVariants({ variant: "outline" })}
         type="button"

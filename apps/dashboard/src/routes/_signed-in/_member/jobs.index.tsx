@@ -301,10 +301,10 @@ function JobRow(props: { job: ListedJob; runnerIds: Map<string, string>; readAt:
 function Labels(props: { labels: ListedJob["labels"] }) {
   const entries = createMemo(() => Object.entries(props.labels));
   return (
-    <ul class="labels is-line max-w-44">
+    <ul class="flex max-w-44 gap-2 font-mono text-xs">
       <Show when={entries()[0]} keyed>
         {([key, value]) => (
-          <li>
+          <li class="min-w-0">
             <span class="cut" title={`${key}=${value}`}>
               <span class="text-muted-foreground">{key}=</span>
               {value}

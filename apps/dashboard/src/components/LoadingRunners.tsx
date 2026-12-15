@@ -15,7 +15,7 @@ export function LoadingRunners() {
       <ItemGroup aria-busy="true">
         {Array.from({ length: 3 }, () => (
           <Item role="listitem" variant="outline" aria-hidden="true">
-            <ItemContent>
+            <ItemContent class="gap-3">
               <Skeleton class="h-5 w-48 max-w-full" />
               <Skeleton class="h-3 w-24" />
               <Skeleton class="h-7 w-28" />

@@ -14,6 +14,7 @@ export function Notice(props: {
 }) {
   return (
     <Alert
+      class="max-w-4xl"
       variant={props.role === "alert" ? "destructive" : "default"}
       role={props.role}
       ref={(element) => props.focusRef?.(element)}

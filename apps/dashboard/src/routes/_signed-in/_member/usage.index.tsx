@@ -92,7 +92,7 @@ function Report() {
   };
   return (
     <>
-      <p class="report-range">
+      <p>
         <Show when={range() !== "custom"}>
           {rangeName(range())}
           {soFar() ? " so far" : ""},{" "}

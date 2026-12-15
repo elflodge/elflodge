@@ -342,16 +342,16 @@ export function JobEventRow(props: RowProps) {
   return (
     <li
       class={[
-        "ev",
+        "ev items-start gap-x-2 gap-y-1 border-t px-1 py-2 wrap-anywhere sm:gap-x-3 sm:gap-y-0",
         {
           "is-runner": !!props.row.lifecycle,
           "is-error": props.row.isError,
-          "conv-sub": !!props.subAgent,
         },
       ]}
     >
+      {/* Use the row’s padding for the link target. It has a column to itself. */}
       <a
-        class="ev-id stands-alone justify-self-start font-mono"
+        class="stands-alone -my-0.5 justify-self-start font-mono touch:-my-2"
         id={`event-${props.row.id}`}
         href={`#event-${props.row.id}`}
         aria-label={`Event ${props.row.id}`}
@@ -359,10 +359,15 @@ export function JobEventRow(props: RowProps) {
       >
         {props.row.id}
       </a>
-      <span class="ev-time self-center text-xs text-muted-foreground sm:self-start sm:pt-1">
+      <span class="self-center text-xs text-muted-foreground sm:self-start sm:pt-1">
         <Show when={props.row.at}>{(at) => <Instant value={at()} format={TIME_SECONDS} />}</Show>
       </span>
-      <div class="ev-body flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+      <div
+        class={[
+          "ev-body flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 max-sm:col-start-2",
+          { "border-s border-muted-foreground ps-3": !!props.subAgent },
+        ]}
+      >
         <strong class={{ "text-destructive": props.row.isError }}>
           <Show when={props.row.isError}>
             <CircleX />{" "}
@@ -397,7 +402,7 @@ export function JobEventRow(props: RowProps) {
       </div>
       <Show when={assistant()}>
         {(message) => (
-          <div class="ev-rail flex flex-wrap gap-x-2 gap-y-1 text-xs text-muted-foreground sm:grid sm:gap-0 sm:text-end">
+          <div class="flex flex-wrap gap-x-2 gap-y-1 text-xs text-muted-foreground max-sm:col-start-2 sm:grid sm:gap-0 sm:text-end">
             <span>
               {formatUsd(message().usage.cost.total)}{" "}
               <span class="unit">

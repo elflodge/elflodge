@@ -270,7 +270,7 @@ function ReportForm(props: { report?: UsageReport; error?: unknown }) {
       ref={(el) => {
         form = el;
       }}
-      class="mb-4 border-b pb-3"
+      class="notice-flow mb-4 border-b pb-3"
       aria-label="Usage report"
       onInput={({ currentTarget }) => checkWindow(currentTarget)}
       onSubmit={async (event) => {
@@ -285,7 +285,7 @@ function ReportForm(props: { report?: UsageReport; error?: unknown }) {
     >
       <div class="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:has-[.field-error]:items-start">
         {/* Desktop Firefox 125 and Safari 17.5 have no month picker. */}
-        <Field class="filter-field" label="Range" error={field("range")}>
+        <Field layout="inline" label="Range" error={field("range")}>
           <FieldControl
             render={(part) => <NativeSelect {...part} />}
             name="period"
@@ -303,11 +303,7 @@ function ReportForm(props: { report?: UsageReport; error?: unknown }) {
         <Show when={custom()}>
           <For each={["from", "to"] as const}>
             {(name) => (
-              <Field
-                class="filter-field"
-                label={name === "from" ? "From" : "To"}
-                error={field(name)}
-              >
+              <Field layout="inline" label={name === "from" ? "From" : "To"} error={field(name)}>
                 <FieldControl
                   class={inputClass}
                   type="date"
@@ -319,7 +315,7 @@ function ReportForm(props: { report?: UsageReport; error?: unknown }) {
             )}
           </For>
         </Show>
-        <Field class="filter-field" label="Grouped by" error={field("group")}>
+        <Field layout="inline" label="Grouped by" error={field("group")}>
           <FieldControl
             render={(part) => <NativeSelect {...part} />}
             name="groupBy"
@@ -333,7 +329,7 @@ function ReportForm(props: { report?: UsageReport; error?: unknown }) {
           </FieldControl>
         </Field>
         <Show when={label()}>
-          <Field class="filter-field" label="Label key" error={field("label")}>
+          <Field layout="inline" label="Label key" error={field("label")}>
             <Input
               name="labelKey"
               pattern={LABEL_KEY_PATTERN.source}

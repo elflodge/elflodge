@@ -7,7 +7,7 @@ import {
   JOB_STARTED,
   type Job,
 } from "contract";
-import { For, Show, createMemo, latest } from "solid-js";
+import { Show, createMemo, latest } from "solid-js";
 
 import { duration, spokenDuration } from "../duration.ts";
 import { DATE_TIME_SECONDS, TIME_SECONDS, USD_BUDGET, formatCount, formatUsd } from "../format.ts";
@@ -17,6 +17,7 @@ import { shortIds } from "../short-ids.ts";
 import { CopyButton } from "./CopyButton.tsx";
 import { Instant, LastContact } from "./Instant.tsx";
 import { JobSubmitter, RunnerReference } from "./JobReferences.tsx";
+import { RecordLabels } from "./RecordDetails.tsx";
 import { TextPreview } from "./TextPreview.tsx";
 import { ToolCallsLedger } from "./ToolCallsLedger.tsx";
 
@@ -70,21 +71,7 @@ export function JobFacts(props: { job: Job; readAt: number }) {
             </>
           )}
         </Show>
-        <Show when={props.job.labels && Object.keys(props.job.labels).length}>
-          <dt>Labels</dt>
-          <dd>
-            <ul class="labels">
-              <For each={Object.entries(props.job.labels ?? {})}>
-                {(entry) => (
-                  <li>
-                    <span class="text-muted-foreground">{entry[0]}=</span>
-                    {entry[1]}
-                  </li>
-                )}
-              </For>
-            </ul>
-          </dd>
-        </Show>
+        <RecordLabels labels={props.job.labels} />
         <Show when={!props.job.deletedAt}>
           <dt>Runner</dt>
           <dd>
@@ -178,7 +165,7 @@ export function JobLimits(props: { job: Job; resumeOffered: boolean; countFrom?:
         {props.job.deletedAt ? "Usage" : props.job.startedAt ? "Limits and usage" : "Limits"}
       </h2>
       <div class="grid gap-4 sm:grid-cols-2">
-        <div class="limit min-w-0">
+        <div class="min-w-0">
           <Show when={props.job.modelBudgetUsd} keyed>
             {(budget) => (
               <>
@@ -193,6 +180,7 @@ export function JobLimits(props: { job: Job; resumeOffered: boolean; countFrom?:
                 </p>
                 <Show when={props.job.startedAt}>
                   <meter
+                    class="my-2"
                     aria-label="Model budget used"
                     max={budget}
                     value={Math.min(cost(), budget)}
@@ -205,24 +193,25 @@ export function JobLimits(props: { job: Job; resumeOffered: boolean; countFrom?:
           <Show when={props.job.startedAt}>
             <dl>
               <dt>Cost{suffix()}</dt>
-              <dd>
+              <dd class="font-mono">
                 {formatUsd(cost())} <span class="unit">USD, est.</span>
               </dd>
               <dt>Tokens{suffix()}</dt>
-              <dd>{formatCount(props.job.usage.totalTokens)}</dd>
+              <dd class="font-mono">{formatCount(props.job.usage.totalTokens)}</dd>
             </dl>
             <ToolCallsLedger calls={props.job.toolCalls} />
           </Show>
         </div>
         <Show when={props.job.runTimeoutSeconds} keyed>
           {(limit) => (
-            <div class="limit min-w-0">
+            <div class="min-w-0">
               <h3>
                 Run timeout <span class="unit">each run</span>
               </h3>
               <p class="font-mono text-lg wrap-anywhere">{duration(limit)}</p>
               <Show when={measured()}>
                 <meter
+                  class="my-2"
                   aria-label="Run timeout counted so far"
                   max={limit}
                   value={Math.min(counted(), limit)}
@@ -230,9 +219,9 @@ export function JobLimits(props: { job: Job; resumeOffered: boolean; countFrom?:
                 />
                 <dl>
                   <dt>Counted so far</dt>
-                  <dd>about {duration(counted())} at the report</dd>
+                  <dd class="font-mono">about {duration(counted())} at the report</dd>
                   <dt>Times out at about</dt>
-                  <dd>
+                  <dd class="font-mono">
                     <Instant value={timesOutAt()} format={TIME_SECONDS} />
                   </dd>
                 </dl>

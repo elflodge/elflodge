@@ -168,7 +168,7 @@ function Instructions(
               disabled={!props.managesKeys}
               focusableWhenDisabled
               render={(button, state) => (
-                <div>
+                <div class="notice-flow">
                   <Show
                     when={props.managesKeys || state.pending}
                     fallback={
