@@ -1269,6 +1269,12 @@ p mark.placeholder {
 }
 
 @container (max-width: 20rem) {
+  .ledger.by-cost {
+    @apply text-xs;
+  }
+  .ledger.by-cost td.num {
+    @apply font-sans;
+  }
   .ledger.by-cost :is(th, td):nth-child(-n + 3) {
     padding-inline-end: --spacing(1);
   }

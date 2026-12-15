@@ -9,7 +9,7 @@ import { formatCount, formatUsd, plural, UTC_DAY, UTC_WEEKDAY } from "../format.
 import { shortIds } from "../short-ids.ts";
 import { groupings, usageGrouping } from "../usage-grouping.ts";
 import { JobSubmitter, RunnerReference, submitterName } from "./JobReferences.tsx";
-import { JobStatus } from "./JobStatus.tsx";
+import { STATUS_WORDS } from "./JobStatus.tsx";
 
 type Figures = Pick<UsageReport, "jobEnds" | "usage">;
 
@@ -51,7 +51,7 @@ function groupRows(report: UsageReport) {
     case "status":
       return renderRows(
         () => report.groups,
-        ({ status }) => <JobStatus status={status} lastRecorded={false} />,
+        ({ status }) => STATUS_WORDS[status],
       );
     case "runner": {
       const ids = createMemo(() =>
