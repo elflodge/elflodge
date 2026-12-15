@@ -145,9 +145,9 @@ describe.skipIf(inject("hub") !== "node")("the Docker images", () => {
         HUB_URL: "http://hub:8787",
         RUNNER_REGISTRATION_KEY: key,
         // Pi needs a model it knows and a key for its provider; no job runs here.
-        RUNNER_MODEL_PROVIDER: "anthropic",
-        RUNNER_MODEL_ID: "claude-haiku-4-5",
-        ANTHROPIC_API_KEY: "not a key",
+        RUNNER_MODEL_PROVIDER: "openrouter",
+        RUNNER_MODEL_ID: "openrouter/free",
+        OPENROUTER_API_KEY: "not a key",
       })
       .start();
     // A Runner registers under its host's name, which Docker makes the start of the container's ID.

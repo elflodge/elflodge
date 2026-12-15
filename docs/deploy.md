@@ -88,7 +88,7 @@ The hub and a Runner from their published images on one machine, as a deployment
 
 Allow a window for the hub to restart and migrate its database. Rerun only the `curl` line in step 1 from the new release's guide to get its Compose file. If you pin the image tags with `ELFLODGE_VERSION` in your shell or Compose `.env`, update it to the target version or unset it to use the file's tags. Do the same with the previous release's file if you go back. Run `docker compose pull hub` now so a failed image download leaves the old hub serving.
 
-Check `RUNNER_MODEL_ID` before changing images. A Runner configured with a retired ID cannot start.
+Check `RUNNER_MODEL_ID` against [Pi 1.8’s provider catalogs](https://github.com/earendil-works/pi/tree/v1.8.0/packages/ai/src/providers) before changing images. A Runner configured with an unknown ID cannot start. Some IDs disappeared without a changelog entry, including [Anthropic’s](https://github.com/earendil-works/pi/blob/v1.8.0/packages/ai/src/providers/anthropic.models.ts) `claude-sonnet-4-5` and `claude-sonnet-4-5-20250929`.
 
 - [Pi 1.8](https://github.com/earendil-works/pi/blob/v1.8.0/packages/ai/CHANGELOG.md) replaces Qwen Token Plan Individual's `qwen4-max-preview` with `qwen4-max`. Ant Ling retires Ling 2.6 and Ring 2.6.
 - [Pi 1.6](https://github.com/earendil-works/pi/blob/v1.6.0/packages/ai/CHANGELOG.md) removes `deepseek-v3.2` and `deepseek-v4-flash` from the Qwen Token Plan Team providers. [Pi 1.6.1](https://github.com/earendil-works/pi/blob/v1.6.1/packages/ai/CHANGELOG.md) removes Groq's `llama-3.1-8b-instant`, `llama-3.3-70b-versatile` and `qwen/qwen3.6-27b`.
