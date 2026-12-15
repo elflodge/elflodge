@@ -43,9 +43,8 @@ type DialogContentProps<T = unknown> = (Omit<
 }) & {
   showCloseButton?: boolean;
 };
-// Without Solid UI's motion: UI SDK keeps a closing part on the page until every animation in it has
-// ended, an entrance still running included, and a dialog can hold a one-time key, which must be gone
-// from the page once focus is back on its trigger.
+// Focus returns as closing starts. Skip the exit animation so a one-time key
+// leaves the page when focus returns to the trigger.
 const DialogContent = <T,>(props: DialogContentProps<T>) => {
   const others = omit(props, "children", "showCloseButton");
   return (

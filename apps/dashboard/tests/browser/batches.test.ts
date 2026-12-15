@@ -131,9 +131,8 @@ test("a member sees a Batch control in flight and its result on the record and l
     .toHaveTextContent("1");
   expect(hub.batches.get.calls).toHaveLength(reads);
   await expect.element(page.getByRole("status").filter({ hasText: "By a caller" })).toHaveFocus();
-  // The Batch's status no longer waits. UI SDK's shared announcer keeps the "Working…" it announced
-  // once the press had waited a second, as it keeps every announcement until the next. By part of
-  // its text, so a longer line that still says it is absent too.
+  // Check the Batch's own status. The shared live region can still say
+  // “Working…” for up to seven seconds after the announcement.
   await expect
     .element(page.getByCSS("#batch-status").getByText("Working…", { exact: false }))
     .toHaveLength(0);

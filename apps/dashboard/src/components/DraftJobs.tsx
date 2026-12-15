@@ -287,8 +287,8 @@ export function DraftJobs(props: {
                           ? wordsOf(...current.problems, refusal?.file)
                           : wordsOf(refusal?.input);
                       };
-                      // Rows already need their own names and focus IDs. With UI SDK field parts,
-                      // adding 1,000 typed rows took 1,925 ms versus 431 ms with native controls.
+                      // A draft can mount 1,000 rows at once. Native controls keep that fast and
+                      // let each row supply its own accessible names, focus targets and errors.
                       return (
                         <tr role="row" id={id}>
                           <td role="cell" class="num" data-l="Job">
