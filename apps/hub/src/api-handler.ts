@@ -6,7 +6,7 @@ import { RequestLimitHandlerPlugin } from "@orpc/server/plugins";
 import type { StandardHandlerInterceptor } from "@orpc/server/standard";
 import { getOwn, isPlainObject, setOwn } from "@orpc/shared";
 import { parseStandardUrl } from "@standard-server/core";
-import { errorStatusMap, MAX_BODY_BYTES, openOutputSchemaConverter } from "contract";
+import { errorStatuses, MAX_BODY_BYTES, openOutputSchemaConverter } from "contract";
 import { PROBLEM_JSON_CONTENT_TYPE } from "hono-problem-details";
 
 import { locateRequestProblems, toProblemDetails } from "./problem-details.ts";
@@ -61,7 +61,7 @@ export function createApiHandler<T extends object>(
   } = {},
 ) {
   return new OpenAPIHandler(router, {
-    errorStatusMap,
+    errorStatuses,
     errorResponseBodyEncoder: toProblemDetails,
     errorResponseContentType: PROBLEM_JSON_CONTENT_TYPE,
     interceptors: [locateRequestProblems, restoreDroppedQueryNamesForValidation],

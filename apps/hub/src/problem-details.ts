@@ -9,7 +9,7 @@ import {
 } from "@orpc/server";
 import type { StandardHandlerInterceptor } from "@orpc/server/standard";
 import { getOwn } from "@orpc/shared";
-import { errorStatusMap, problemDetailsSchema, withErrorData, type RequestProblem } from "contract";
+import { errorStatuses, problemDetailsSchema, withErrorData, type RequestProblem } from "contract";
 import { problemDetails, type ProblemDetails } from "hono-problem-details";
 import { prettifyError } from "zod/mini";
 
@@ -99,7 +99,7 @@ export function toProblemDetails(
 
 /** The status oRPC's handler answers `code` with, including its default for codes it does not know. */
 function statusOf(code: string): number {
-  return getOwn(errorStatusMap, code) ?? DEFAULT_ERROR_STATUS;
+  return getOwn(errorStatuses, code) ?? DEFAULT_ERROR_STATUS;
 }
 
 /**

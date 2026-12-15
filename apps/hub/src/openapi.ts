@@ -3,7 +3,7 @@ import { getCookies } from "better-auth/cookies";
 import {
   API_KEY_SECURITY_SCHEME,
   apiContract,
-  errorStatusMap,
+  errorStatuses,
   MAX_BODY_BYTES,
   MAX_FILE_BYTES,
   openOutputSchemaConverter,
@@ -29,7 +29,7 @@ export const sessionCookieName = Auth.use((auth) =>
 /** Generates the hub's OpenAPI document, with members' sessions in the cookie `sessionCookie`. */
 export function generateOpenAPIDocument(sessionCookie: string) {
   return generator.generate(apiContract, {
-    errorStatusMap,
+    errorStatuses,
     base: {
       // The hub's own version, which a release sets to the release's.
       info: {
