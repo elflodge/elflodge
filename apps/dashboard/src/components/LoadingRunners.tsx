@@ -23,7 +23,7 @@ export function LoadingRunners() {
           </Item>
         ))}
       </ItemGroup>
-      <p class="vh" role="status">
+      <p class="sr-only" role="status">
         Loading Runners
       </p>
     </>

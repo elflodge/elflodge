@@ -7,8 +7,8 @@ import { logoDark, logoLight } from "../logo.ts";
 export function BrandMark(props: { alt: string }) {
   return (
     <>
-      <img class="brand-mark only-light" src={logoLight} alt={props.alt} width="28" height="28" />
-      <img class="brand-mark only-dark" src={logoDark} alt={props.alt} width="28" height="28" />
+      <img class="dark:hidden" src={logoLight} alt={props.alt} width="28" height="28" />
+      <img class="hidden dark:block" src={logoDark} alt={props.alt} width="28" height="28" />
     </>
   );
 }

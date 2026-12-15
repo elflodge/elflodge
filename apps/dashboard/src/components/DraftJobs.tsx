@@ -245,11 +245,14 @@ export function DraftJobs(props: {
               <p class="note">No jobs yet. Files can also be dropped here.</p>
             </Show>
             <Show when={props.rows.length}>
-              <a class="vh skip-list" href={`#${props.after}`}>
+              <a
+                class="sr-only focus:not-sr-only focus:inline-flex focus:min-h-11 focus:items-center"
+                href={`#${props.after}`}
+              >
                 Skip the jobs
               </a>
               <table class="records is-draft" role="table">
-                <caption class="vh">The Batch’s jobs</caption>
+                <caption class="sr-only">The Batch’s jobs</caption>
                 <thead role="rowgroup">
                   <tr role="row">
                     <th scope="col" role="columnheader" class="num">
@@ -262,7 +265,7 @@ export function DraftJobs(props: {
                       Input or file
                     </th>
                     <th scope="col" role="columnheader" class="is-act">
-                      <span class="vh">Remove</span>
+                      <span class="sr-only">Remove</span>
                     </th>
                   </tr>
                 </thead>
@@ -356,7 +359,7 @@ export function DraftJobs(props: {
                                 tabindex={holdsError() ? -1 : undefined}
                               >
                                 <span class="file">
-                                  <span class="cut mono" title={job().file.name}>
+                                  <span class="cut font-mono" title={job().file.name}>
                                     {job().file.name}
                                   </span>{" "}
                                   <span class="num">{formatBytes(job().file.size)}</span>

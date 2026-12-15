@@ -118,7 +118,7 @@ function TableHead(props: { columns: string[] }) {
           )}
         </For>
         <th scope="col" role="columnheader">
-          <span class="vh">Actions</span>
+          <span class="sr-only">Actions</span>
         </th>
       </tr>
     </thead>
@@ -427,7 +427,7 @@ function OrganizationPage(props: { organizationId: string }) {
   async function revoke(invite: Revocation) {
     const label = (
       <>
-        The invitation for <span class="mono">{invite.email}</span>
+        The invitation for <span class="font-mono">{invite.email}</span>
       </>
     );
     const queryKey = invitationsOptions(role()).queryKey;
@@ -565,7 +565,7 @@ function OrganizationPage(props: { organizationId: string }) {
         </Show>
       </div>
       <Show when={!left()}>
-        <div class="org-name">
+        <div class="mb-4 flex flex-wrap items-center gap-3 wrap-anywhere">
           <strong>{org()?.name}</strong>
           <Show when={canInviteOrRename()}>
             <DialogTrigger class={buttonVariants({ variant: "outline" })} controller={renameDialog}>
@@ -619,7 +619,7 @@ function OrganizationPage(props: { organizationId: string }) {
           </p>
           <p class="note">{timeZoneNote()}</p>
           <table class="records is-fit" role="table">
-            <caption class="vh">Members</caption>
+            <caption class="sr-only">Members</caption>
             <TableHead columns={["Name", "Email", "Role", "Joined"]} />
             <tbody role="rowgroup">
               <For each={ordered()} keyed={(m) => m.id}>
@@ -644,7 +644,7 @@ function OrganizationPage(props: { organizationId: string }) {
                           <small class="note">you</small>
                         </Show>
                       </td>
-                      <td role="cell" data-l="Email" class="mono">
+                      <td role="cell" data-l="Email" class="font-mono">
                         {row().user.email}
                       </td>
                       <td role="cell" data-l="Role">
@@ -719,13 +719,13 @@ function OrganizationPage(props: { organizationId: string }) {
             <Show when={liveInvitations().length} fallback={<p>No invitations are waiting.</p>}>
               <InvitationAddressNote />
               <table class="records is-fit" role="table">
-                <caption class="vh">Invitations</caption>
+                <caption class="sr-only">Invitations</caption>
                 <TableHead columns={["Email", "Role", "Invited by", "Expires"]} />
                 <tbody role="rowgroup">
                   <For each={liveInvitations()} keyed={(i) => i.id}>
                     {(invite) => (
                       <tr role="row">
-                        <td class="is-id mono" role="cell">
+                        <td class="is-id font-mono" role="cell">
                           {invite().email}
                         </td>
                         <td data-l="Role" role="cell">
@@ -848,7 +848,7 @@ function OrganizationPage(props: { organizationId: string }) {
         controller={confirmRevoke}
         heading={(invite) => (
           <>
-            Revoke the invitation for <span class="mono">{invite.email}</span>?
+            Revoke the invitation for <span class="font-mono">{invite.email}</span>?
           </>
         )}
         confirm={(invite) => `Revoke the invitation for ${invite.email}`}

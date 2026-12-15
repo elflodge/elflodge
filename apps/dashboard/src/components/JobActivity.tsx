@@ -6,7 +6,7 @@ import { Instant } from "./Instant.tsx";
 
 function ObservedChange(props: { changedAt: string }) {
   return (
-    <span class="sub">
+    <span class="block text-xs text-muted-foreground">
       Runner saw this change at <Instant value={new Date(props.changedAt)} format={TIME_SECONDS} />.
     </span>
   );
@@ -17,7 +17,7 @@ function Retry(props: { retry: { at: string; error: string } }) {
     <>
       {" "}
       failed. It tries again at <Instant value={new Date(props.retry.at)} format={TIME_SECONDS} />.
-      <span class="sub">{props.retry.error}</span>
+      <span class="block text-xs text-muted-foreground">{props.retry.error}</span>
     </>
   );
 }
@@ -39,7 +39,7 @@ export function JobActivity(props: { job: Job }) {
             {(conversation) => (
               <div>
                 <h3>Conversation {conversation().conversationId}</h3>
-                <ul class="plain">
+                <ul>
                   <Show when={conversation().generation} keyed>
                     {(call) => (
                       <li>

@@ -199,9 +199,7 @@ export function JobControls(props: {
           status = element;
         }}
       >
-        <div class="status-lg">
-          <JobStatus status={props.job.status} lastRecorded={props.lastRecorded} />
-        </div>
+        <JobStatus status={props.job.status} lastRecorded={props.lastRecorded} />
         <BesideStatus job={props.job} detailed />
         <Show when={props.job.statusUnknown}>
           <p class="note">

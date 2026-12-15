@@ -364,11 +364,10 @@ export function JobTimeline(props: {
             >
               {disclosures.all ? "Collapse all" : "Expand all"}
             </Button>
-            <fieldset class="seg">
-              <legend class="vh">Which Events</legend>
-              <label>
+            <fieldset class="flex flex-wrap gap-x-4">
+              <legend class="sr-only">Which Events</legend>
+              <label class="check">
                 <input
-                  class="vh"
                   type="radio"
                   name="event-kinds"
                   checked
@@ -378,8 +377,8 @@ export function JobTimeline(props: {
                 />
                 Everything
               </label>
-              <label>
-                <input class="vh view-records" type="radio" name="event-kinds" />
+              <label class="check">
+                <input class="view-records" type="radio" name="event-kinds" />
                 Runner’s records and errors
               </label>
             </fieldset>
@@ -410,7 +409,7 @@ export function JobTimeline(props: {
           <Skeleton class="h-3 w-24" />
           <Skeleton class="h-3 w-[70%]" />
         </div>
-        <p class="vh" role="status">
+        <p class="sr-only" role="status">
           Loading Events
         </p>
       </Show>

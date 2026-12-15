@@ -90,7 +90,7 @@ export function LabelFields(props: {
           }}
           onInput={markRepeatedKeys}
         >
-          <caption class="vh">Labels</caption>
+          <caption class="sr-only">Labels</caption>
           <thead role="rowgroup">
             <tr role="row">
               <th scope="col" role="columnheader" class="is-id">
@@ -100,7 +100,7 @@ export function LabelFields(props: {
                 Value
               </th>
               <th scope="col" role="columnheader" class="is-act">
-                <span class="vh">Remove</span>
+                <span class="sr-only">Remove</span>
               </th>
             </tr>
           </thead>
@@ -115,7 +115,7 @@ export function LabelFields(props: {
                         id={`label-${row}-key`}
                         name={keyName(row)}
                         aria-label={`Key of Label ${index() + 1}`}
-                        class="mono"
+                        class="font-mono"
                         required
                         pattern={LABEL_KEY_PATTERN.source}
                         title={`A name of at most ${MAX_LABEL_NAME_LENGTH} letters, digits, -, _ and ., beginning and ending with a letter or digit, optionally behind a DNS subdomain and /`}

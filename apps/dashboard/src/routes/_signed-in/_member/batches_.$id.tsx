@@ -12,7 +12,7 @@ import { FailedReadNotice, ReadErrorPage } from "../../../components/FailedReadN
 import { FallbackPage } from "../../../components/FallbackPage.tsx";
 import { Instant } from "../../../components/Instant.tsx";
 import { JobSubmitter } from "../../../components/JobReferences.tsx";
-import { JobStatus } from "../../../components/JobStatus.tsx";
+import { JobStatus, STATUS_WORDS } from "../../../components/JobStatus.tsx";
 import { RecordCrumbs } from "../../../components/RecordCrumbs.tsx";
 import { ToolCallsLedger } from "../../../components/ToolCallsLedger.tsx";
 import {
@@ -59,7 +59,7 @@ export const Route = createFileRoute("/_signed-in/_member/batches_/$id")({
         <Skeleton class="h-3 w-[70%]" />
         <Skeleton class="h-3 w-24" />
       </div>
-      <p class="vh" role="status">
+      <p class="sr-only" role="status">
         Loading the Batch
       </p>
     </>
@@ -75,8 +75,8 @@ function MissingBatch(props: { id: string }) {
   return (
     <FallbackPage heading="Batch not found">
       <p class="prose">
-        No Batch with the ID <code class="job-address">{props.id}</code>. IDs are compared exactly,
-        capitals included.
+        No Batch with the ID <code class="wrap-anywhere">{props.id}</code>. IDs are compared
+        exactly, capitals included.
       </p>
       <p class="prose">
         <Link to="/batches" class="stands-alone">
@@ -159,7 +159,7 @@ function BatchJobs(props: { batch: Batch; current: boolean }) {
       <h2 id="batch-jobs">Its jobs</h2>
       <Show when={total()} fallback={<p>It has no jobs.</p>}>
         <table class="ledger by-share">
-          <caption class="vh">Jobs by status</caption>
+          <caption class="sr-only">Jobs by status</caption>
           <thead>
             <tr>
               <th scope="col">Status</th>
@@ -168,18 +168,20 @@ function BatchJobs(props: { batch: Batch; current: boolean }) {
               </th>
               <th scope="col">Share</th>
               <th scope="col">
-                <span class="vh">Jobs list</span>
+                <span class="sr-only">Jobs list</span>
               </th>
             </tr>
           </thead>
           <tbody>
             {jobStatusSchema.options.map((status) => (
-              <tr class={{ "is-zero": props.batch.jobCounts[status] === 0 }}>
+              <tr>
                 <th scope="row">
-                  <JobStatus
-                    status={status}
-                    lastRecorded={status === "running" && runningLastRecorded()}
-                  />
+                  <Show when={props.batch.jobCounts[status]} fallback={STATUS_WORDS[status]}>
+                    <JobStatus
+                      status={status}
+                      lastRecorded={status === "running" && runningLastRecorded()}
+                    />
+                  </Show>
                 </th>
                 <td class="num">{formatCount(props.batch.jobCounts[status])}</td>
                 <td>
@@ -198,7 +200,7 @@ function BatchJobs(props: { batch: Batch; current: boolean }) {
                       to="/jobs"
                       search={{ batchId: props.batch.id, status: [status] }}
                     >
-                      See them<span class="vh">: its {status} jobs</span>
+                      See them<span class="sr-only">: its {status} jobs</span>
                     </Link>
                   </Show>
                 </td>
@@ -225,7 +227,7 @@ function BatchJobs(props: { batch: Batch; current: boolean }) {
             {plural(props.batch.statusUnknownJobs, "has", "have")} status unknown: each is counted
             under its last recorded status.{" "}
             <Link to="/jobs" search={{ batchId: props.batch.id, statusUnknown: true }}>
-              See them<span class="vh">: its jobs with status unknown</span>
+              See them<span class="sr-only">: its jobs with status unknown</span>
             </Link>
           </p>
         </Show>
@@ -247,7 +249,7 @@ function BatchFacts(props: { batch: Batch }) {
       <h2 id="batch-facts">The Batch</h2>
       <dl>
         <dt>ID</dt>
-        <dd class="mono selectable">{props.batch.id}</dd>
+        <dd class="font-mono select-all">{props.batch.id}</dd>
         <dt>Created</dt>
         <dd>
           <Instant value={props.batch.createdAt} format={DATE_TIME_SECONDS} />
@@ -263,8 +265,8 @@ function BatchFacts(props: { batch: Batch }) {
               <For each={Object.entries(props.batch.labels)}>
                 {(entry) => (
                   <li>
-                    <span class="lk">{entry[0]}</span>
-                    <span class="leq">=</span>
+                    <span class="text-muted-foreground">{entry[0]}</span>
+                    <span class="mx-0.5 text-muted-foreground">=</span>
                     {entry[1]}
                   </li>
                 )}

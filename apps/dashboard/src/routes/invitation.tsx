@@ -305,8 +305,8 @@ function AcceptInvitation(props: {
       <Switch>
         <Match when={refusedAccount() === accountId()}>
           <Notice role="alert">
-            An account with <span class="mono">{props.invitation.email}</span> already exists. Sign
-            in with it to join.
+            An account with <span class="font-mono">{props.invitation.email}</span> already exists.
+            Sign in with it to join.
           </Notice>
           <p>
             <Link
@@ -323,8 +323,8 @@ function AcceptInvitation(props: {
         </Match>
         <Match when={differentAccount()}>
           <p class="prose">
-            This invitation is for <span class="mono">{props.invitation.email}</span>. You are
-            signed in as <span class="mono">{session()?.user.email}</span>.
+            This invitation is for <span class="font-mono">{props.invitation.email}</span>. You are
+            signed in as <span class="font-mono">{session()?.user.email}</span>.
           </p>
           <Show when={session()?.membership.status === "member"}>
             <p class="prose">To invite them, send them this link.</p>
@@ -348,12 +348,12 @@ function AcceptInvitation(props: {
             <Show when={session()} keyed>
               {(signedIn) => (
                 <>
-                  You are signed in as <span class="mono">{signedIn.user.email}</span>.{" "}
+                  You are signed in as <span class="font-mono">{signedIn.user.email}</span>.{" "}
                 </>
               )}
             </Show>
             This invitation lets{" "}
-            {session() ? "you" : <span class="mono">{props.invitation.email}</span>} join{" "}
+            {session() ? "you" : <span class="font-mono">{props.invitation.email}</span>} join{" "}
             {props.invitation.organizationName} with {formatRoles(props.invitation.role)} access. It
             works once, until{" "}
             <Instant value={props.invitation.expiresAt} format={DATE_TIME_ZONED} />.
@@ -365,7 +365,7 @@ function AcceptInvitation(props: {
                   name="email"
                   type="email"
                   autocomplete="username"
-                  class="mono"
+                  class="font-mono"
                   readonly
                   defaultValue={props.invitation.email}
                 />
@@ -413,7 +413,7 @@ function AcceptInvitation(props: {
           </Show>
         </Match>
       </Switch>
-      <p role="status" class={pending() ? "note" : "vh"}>
+      <p role="status" class={pending() ? "note" : "sr-only"}>
         {pending() ? "Working…" : ""}
       </p>
     </InvitationPage>

@@ -20,8 +20,8 @@ export function HubStrip() {
   );
 
   return (
-    <section class="hubstrip" aria-label="The hub now">
-      <ul class="hubstate">
+    <section class="border-b bg-muted/50 px-4 text-xs lg:px-6" aria-label="The hub now">
+      <ul class="hubstate flex flex-wrap gap-x-4 sm:justify-end">
         <Show
           when={online()}
           fallback={<Failed>The hub cannot be read: this browser is offline.</Failed>}

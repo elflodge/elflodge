@@ -36,12 +36,12 @@ export function JobFacts(props: { job: Job; readAt: number }) {
       <h2 id="job-facts">The job</h2>
       <dl>
         <dt>ID</dt>
-        <dd class="mono selectable">{props.job.id}</dd>
+        <dd class="font-mono select-all">{props.job.id}</dd>
         <Show when={props.job.customId} keyed>
           {(name) => (
             <>
               <dt>Custom ID</dt>
-              <dd class="mono whole-id">{name}</dd>
+              <dd class="font-mono whitespace-break-spaces">{name}</dd>
             </>
           )}
         </Show>
@@ -50,7 +50,7 @@ export function JobFacts(props: { job: Job; readAt: number }) {
             <>
               <dt>Batch</dt>
               <dd>
-                <Link class="mono stands-alone" to="/batches/$id" params={{ id: batch }}>
+                <Link class="font-mono stands-alone" to="/batches/$id" params={{ id: batch }}>
                   {batch}
                 </Link>{" "}
                 <Link class="stands-alone" to="/jobs" search={{ batchId: batch }}>
@@ -77,8 +77,8 @@ export function JobFacts(props: { job: Job; readAt: number }) {
               <For each={Object.entries(props.job.labels ?? {})}>
                 {(entry) => (
                   <li>
-                    <span class="lk">{entry[0]}</span>
-                    <span class="leq">=</span>
+                    <span class="text-muted-foreground">{entry[0]}</span>
+                    <span class="mx-0.5 text-muted-foreground">=</span>
                     {entry[1]}
                   </li>
                 )}
@@ -105,7 +105,7 @@ export function JobFacts(props: { job: Job; readAt: number }) {
                 runner={props.job.runner}
                 shortId={runnerId() ?? props.job.runner?.id}
               />
-              <span class="sub">
+              <span class="block text-xs text-muted-foreground">
                 last seen <LastContact at={props.job.runner?.lastSeenAt} readAt={props.readAt} />
               </span>
             </Show>
@@ -178,15 +178,15 @@ export function JobLimits(props: { job: Job; resumeOffered: boolean; countFrom?:
       <h2 id="job-limits">
         {props.job.deletedAt ? "Usage" : props.job.startedAt ? "Limits and usage" : "Limits"}
       </h2>
-      <div class="limits">
-        <div class="limit">
+      <div class="grid gap-4 sm:grid-cols-2">
+        <div class="limit min-w-0">
           <Show when={props.job.modelBudgetUsd} keyed>
             {(budget) => (
               <>
                 <h3>
                   Model budget <span class="unit">over its life</span>
                 </h3>
-                <p class="limit-value">
+                <p class="font-mono text-lg wrap-anywhere">
                   {USD_BUDGET.format(budget)} <span class="unit">USD</span>
                 </p>
                 <Show when={props.job.startedAt}>
@@ -217,11 +217,11 @@ export function JobLimits(props: { job: Job; resumeOffered: boolean; countFrom?:
         </div>
         <Show when={props.job.runTimeoutSeconds} keyed>
           {(limit) => (
-            <div class="limit">
+            <div class="limit min-w-0">
               <h3>
                 Run timeout <span class="unit">each run</span>
               </h3>
-              <p class="limit-value">{duration(limit)}</p>
+              <p class="font-mono text-lg wrap-anywhere">{duration(limit)}</p>
               <Show when={measured()}>
                 <div class="scale">
                   <meter
@@ -278,7 +278,7 @@ export function JobOutputOrFailure(props: { text: string; failure?: boolean }) {
   const title = () => (props.failure ? "Failure message" : "Output");
   return (
     <section class="output-or-failure" aria-labelledby="output-or-failure">
-      <div class="output-or-failure-head">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="output-or-failure">{title()}</h2>
         <Show when={!props.failure}>
           <CopyButton label="Copy Output" text={props.text} />

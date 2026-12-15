@@ -395,7 +395,7 @@ export function JobEventRow(props: RowProps) {
                   <path d="m9 18 6-6-6-6" />
                 </svg>
                 <span class="truncate">{payload.summary}</span>
-                <span class="vh">(Event {props.row.id})</span>
+                <span class="sr-only">(Event {props.row.id})</span>
               </CollapsibleTrigger>
               <CollapsibleContent class="ev-folded">{payload.content()}</CollapsibleContent>
             </Collapsible>

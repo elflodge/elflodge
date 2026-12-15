@@ -38,7 +38,7 @@ export function RunHeading(props: { run: LoadedRun; running: boolean; shortRunId
         <span class="sid" title={opening().runId}>
           run {props.shortRunId}
         </span>
-        <span class="mono">{[...props.run.models].join(", ")}</span>
+        <span class="font-mono">{[...props.run.models].join(", ")}</span>
       </li>
     </>
   );
@@ -58,7 +58,7 @@ export function RunSentence(props: { run: LoadedRun | undefined; status: Job["st
         (props.status === "paused" && props.run?.end?.kind === JOB_PAUSED)
       }
     >
-      <p class="head-sentence">
+      <p class="mt-2 mb-1">
         <Show
           when={end()}
           fallback={

@@ -202,7 +202,7 @@ function Instructions(
             />
           }
         >
-          <p id={noteId} class="shown-once" role="note">
+          <p id={noteId} class="rounded-md bg-muted px-3 py-2" role="note">
             <b>Shown this once:</b> the registration key in the command. Until it expires, in a day,
             anyone with it can register a Runner for {props.organizationName ?? "the Organization"}.
             API keys lists it, where it can be revoked.
@@ -216,9 +216,9 @@ function Instructions(
             When you run the command, your shell may save the registration key in its history.
           </span>
         </p>
-        <div class="copyable">
+        <div class="grid min-w-0 gap-1">
           <pre
-            class="code wraps command"
+            class="code wraps select-all"
             tabindex="0"
             aria-label="The command to run on the machine"
           >
@@ -279,7 +279,11 @@ function Instructions(
           </SdkButton>
           .
         </p>
-        <div role="status" aria-atomic="true" class={props.readFailed ? "vh" : "waiting-line"}>
+        <div
+          role="status"
+          aria-atomic="true"
+          class={props.readFailed ? "sr-only" : "flex items-baseline gap-2 border-t pt-3"}
+        >
           <Show when={!props.readFailed}>
             <span
               class={newlyListed().length ? "mark mark-succeeded" : "mark mark-pending"}
@@ -299,7 +303,7 @@ function Instructions(
                   <For each={newlyListed()} keyed={(runner) => runner.id}>
                     {(runner) => (
                       <li>
-                        <span class="mono">{runner().name}</span>{" "}
+                        <span class="font-mono">{runner().name}</span>{" "}
                         <span class="sid">{props.shortId(runner())}</span>
                       </li>
                     )}

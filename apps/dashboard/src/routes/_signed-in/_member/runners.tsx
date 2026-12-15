@@ -178,7 +178,8 @@ function Runners() {
         controller={confirmRemove}
         heading={(runner) => (
           <>
-            Remove <span class="mono">{runner.name}</span> <span class="sid">{runner.sid}</span>?
+            Remove <span class="font-mono">{runner.name}</span>{" "}
+            <span class="sid">{runner.sid}</span>?
           </>
         )}
         confirm={(runner) => `Remove ${runner.name} ${runner.sid}`}
@@ -230,13 +231,13 @@ function RunnerList(props: {
             <Item role="listitem" variant="outline" id={runner().id}>
               <ItemContent class="min-w-0">
                 <h2 class="wrap-anywhere">
-                  <span class="mono">{runner().name}</span> <span class="sid">{sid()}</span>
+                  <span class="font-mono">{runner().name}</span> <span class="sid">{sid()}</span>
                 </h2>
                 <Show
                   when={runner().connected}
                   fallback={
                     <>
-                      <p class="conn is-off">
+                      <p class="flex items-center gap-1 font-medium text-unknown">
                         <span class="mark mark-disconnected" aria-hidden="true" />
                         Not connected
                       </p>
@@ -247,7 +248,7 @@ function RunnerList(props: {
                     </>
                   }
                 >
-                  <p class="conn">
+                  <p class="flex items-center gap-1 font-medium text-success">
                     <span class="mark mark-connected" aria-hidden="true" />
                     Connected
                   </p>
@@ -302,10 +303,10 @@ function Capabilities(props: { capabilities: RunnerCapabilities | null }) {
       {(capabilities) => (
         <dl>
           <dt>Version</dt>
-          <dd class="mono">{capabilities.runnerVersion}</dd>
+          <dd class="font-mono">{capabilities.runnerVersion}</dd>
           <dt>Model its jobs start on</dt>
           <dd>
-            <span class="mono">
+            <span class="font-mono">
               {capabilities.model.provider} / {capabilities.model.modelId}
             </span>{" "}
             <span class="unit">thinking {capabilities.model.thinkingLevel}</span>
@@ -313,10 +314,10 @@ function Capabilities(props: { capabilities: RunnerCapabilities | null }) {
           <dt>Extensions</dt>
           <dd>
             <Show when={capabilities.extensions.length > 0} fallback="None">
-              <ul class="plain">
+              <ul>
                 <For each={capabilities.extensions}>
                   {(extension) => (
-                    <li class="mono">
+                    <li class="font-mono">
                       {extension.name}
                       {extension.version === undefined ? "" : ` ${extension.version}`}
                     </li>

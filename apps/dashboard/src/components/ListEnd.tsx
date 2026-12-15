@@ -42,7 +42,11 @@ export function PagingLink(props: { to: keyof typeof listPages; after?: string }
 export function ListEnd(props: ListAddressState & { length: number; older?: string }) {
   const list = () => listPages[props.to];
   return (
-    <p class="list-end" id={list().end} tabindex="-1">
+    <p
+      class="flex flex-wrap items-center gap-x-4 gap-y-2 pt-4 text-xs text-muted-foreground"
+      id={list().end}
+      tabindex="-1"
+    >
       <span>
         {formatCount(props.length)} read;{" "}
         {props.older

@@ -231,7 +231,7 @@ function SubmitJob() {
         <Button variant="default" type="submit" disabled={pending()} focusableWhenDisabled>
           Submit job
         </Button>
-        <p role="status" class={pending() ? "note" : "vh"}>
+        <p role="status" class={pending() ? "note" : "sr-only"}>
           {pending() ? "Working…" : ""}
         </p>
       </form>

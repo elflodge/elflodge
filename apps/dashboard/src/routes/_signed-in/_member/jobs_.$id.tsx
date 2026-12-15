@@ -77,7 +77,7 @@ export const Route = createFileRoute("/_signed-in/_member/jobs_/$id")({
         <Skeleton class="h-3 w-[70%]" />
         <Skeleton class="h-3 w-24" />
       </div>
-      <p class="vh" role="status">
+      <p class="sr-only" role="status">
         Loading the job
       </p>
     </>
@@ -102,7 +102,7 @@ function MissingJob(props: { id: string; deleted?: boolean; replaced?: boolean }
     <FallbackPage heading={props.deleted ? "This job was deleted" : "Job not found"}>
       <Show when={!props.deleted}>
         <p class="prose">
-          No job with the ID <code class="job-address">{props.id}</code>.
+          No job with the ID <code class="wrap-anywhere">{props.id}</code>.
         </p>
       </Show>
       <p class="prose">
@@ -202,7 +202,7 @@ function JobPage() {
       <div class="head">
         <h1 class="subject">
           <span class="kind">Job</span>
-          <span class="whole-id">{jobName(job())}</span>
+          <span class="whitespace-break-spaces">{jobName(job())}</span>
         </h1>
       </div>
       <Show

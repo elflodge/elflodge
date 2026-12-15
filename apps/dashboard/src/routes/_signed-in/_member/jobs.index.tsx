@@ -84,7 +84,10 @@ function Jobs() {
           />
         }
       >
-        <a class="vh skip-list" href={`#${listPages["/jobs"].end}`}>
+        <a
+          class="sr-only focus:not-sr-only focus:inline-flex focus:min-h-11 focus:items-center"
+          href={`#${listPages["/jobs"].end}`}
+        >
           Skip to the end of the list
         </a>
         <JobsTable
@@ -106,7 +109,6 @@ function Jobs() {
 
 const COLUMNS = [
   { cell: "c-status", heading: "Status" },
-  { cell: "c-beside", heading: "Beside the status" },
   { cell: "c-job", heading: "Job" },
   { cell: "c-batch", heading: "Batch" },
   { cell: "c-submitter", heading: "Submitter" },
@@ -145,7 +147,9 @@ function LoadingList() {
               {() => (
                 <tr class="sk-row">
                   {COLUMNS.map(({ cell }) => (
-                    <td class={cell}>{cell !== "c-beside" && <Skeleton class="h-3" />}</td>
+                    <td class={cell}>
+                      <Skeleton class="h-3" />
+                    </td>
                   ))}
                 </tr>
               )}
@@ -153,7 +157,7 @@ function LoadingList() {
           </tbody>
         </table>
       </div>
-      <p class="vh" role="status">
+      <p class="sr-only" role="status">
         Loading jobs
       </p>
     </>
@@ -175,7 +179,7 @@ function JobsTable(props: { jobs: ListedJob[]; runners: Runner[]; readAt: number
   return (
     <div class="job-list-frame">
       <table class="job-list" role="table">
-        <caption class="vh">Jobs</caption>
+        <caption class="sr-only">Jobs</caption>
         <ListHead />
         <For each={days()} keyed={([day]) => day}>
           {(group) => {
@@ -212,14 +216,12 @@ function JobRow(props: { job: ListedJob; runnerIds: Map<string, string>; readAt:
     <tr role="row" class="job-row">
       <td role="cell" class="c-status">
         <JobStatus status={props.job.status} lastRecorded={!!props.job.statusUnknown} />
-      </td>
-      <td role="cell" class="c-beside">
         <BesideStatus job={props.job} />
       </td>
       <td role="cell" class="c-job">
         <span class="cell-line">
           <Link
-            class="cut mono job-name"
+            class="cut font-mono job-name"
             title={props.job.customId}
             to="/jobs/$id"
             params={{ id: props.job.id }}
@@ -235,7 +237,7 @@ function JobRow(props: { job: ListedJob; runnerIds: Map<string, string>; readAt:
         <Link
           to="/batches/$id"
           params={{ id: props.job.batchId }}
-          class="cut mono stands-alone"
+          class="cut font-mono stands-alone"
           title={props.job.batchId}
         >
           {props.job.batchId}
@@ -284,8 +286,8 @@ function Labels(props: { labels: ListedJob["labels"] }) {
         {([key, value]) => (
           <li>
             <span class="cut" title={`${key}=${value}`}>
-              <span class="lk">{key}</span>
-              <span class="leq">=</span>
+              <span class="text-muted-foreground">{key}</span>
+              <span class="mx-0.5 text-muted-foreground">=</span>
               {value}
             </span>
           </li>
@@ -293,13 +295,13 @@ function Labels(props: { labels: ListedJob["labels"] }) {
       </Show>
       <Show when={entries().length > 1}>
         <li
-          class="labels-more"
+          class="shrink-0 font-sans text-muted-foreground"
           title={entries()
             .map(([key, value]) => `${key}=${value}`)
             .join(", ")}
         >
           +{entries().length - 1}
-          <span class="vh"> more Labels</span>
+          <span class="sr-only"> more Labels</span>
         </li>
       </Show>
     </ul>

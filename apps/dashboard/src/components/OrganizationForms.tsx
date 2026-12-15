@@ -159,13 +159,13 @@ export function InviteMember(props: {
       answer={{
         heading: (created) => (
           <>
-            The invitation for <span class="mono">{created.email}</span>
+            The invitation for <span class="font-mono">{created.email}</span>
           </>
         ),
         children: (created, focus) => (
           <>
-            <div class="copyable">
-              <pre class="code wraps command" tabindex="0" aria-label="Invitation link">
+            <div class="grid min-w-0 gap-1">
+              <pre class="code wraps select-all" tabindex="0" aria-label="Invitation link">
                 <Show when={isLoopback(created.link.hostname)} fallback={created.link.origin}>
                   <mark class="placeholder">{created.link.origin}</mark>
                 </Show>
@@ -181,9 +181,9 @@ export function InviteMember(props: {
             </div>
             <InvitationAddressNote />
             <p id={instructionsId}>
-              Send this link to <span class="mono">{created.email}</span> yourself. It works once,
-              until <Instant value={created.expires} format={DATE_TIME_ZONED} />, and lets them join
-              as {asRole(created.role)}. It stays under Invitations until then.
+              Send this link to <span class="font-mono">{created.email}</span> yourself. It works
+              once, until <Instant value={created.expires} format={DATE_TIME_ZONED} />, and lets
+              them join as {asRole(created.role)}. It stays under Invitations until then.
             </p>
           </>
         ),

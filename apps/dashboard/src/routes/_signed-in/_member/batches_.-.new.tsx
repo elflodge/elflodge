@@ -884,7 +884,7 @@ function Sending(props: { progress: SendProgress | undefined }) {
   const words = () => (props.progress ? stepWords[props.progress.step] : "");
   return (
     <div class={words() ? "sending" : undefined}>
-      <p role="status" class={words() ? "note" : "vh"}>
+      <p role="status" class={words() ? "note" : "sr-only"}>
         {words()}
       </p>
       <Show when={reading()} keyed>

@@ -239,7 +239,7 @@ function KeyList() {
         controller={confirmRevoke}
         heading={(key) => (
           <>
-            Revoke <span class={key.name ? "mono" : "unnamed"}>{key.name || "Unnamed"}</span>{" "}
+            Revoke <span class={key.name ? "font-mono" : "unnamed"}>{key.name || "Unnamed"}</span>{" "}
             <span class="sid">{key.start ?? ""}</span>?
           </>
         )}
@@ -316,13 +316,13 @@ function CreateKey(props: { controller: DialogController }) {
         heading: (created) => (
           <>
             The new key,{" "}
-            <span class={created.name ? "mono" : "unnamed"}>{created.name || "Unnamed"}</span>
+            <span class={created.name ? "font-mono" : "unnamed"}>{created.name || "Unnamed"}</span>
           </>
         ),
         children: (created, focus) => (
           <>
-            <div class="copyable">
-              <pre class="code wraps command" tabindex="0" aria-label="The new API key">
+            <div class="grid min-w-0 gap-1">
+              <pre class="code wraps select-all" tabindex="0" aria-label="The new API key">
                 <mark class="key">{created.key}</mark>
               </pre>
               <CopyButton
@@ -332,7 +332,7 @@ function CreateKey(props: { controller: DialogController }) {
                 buttonRef={focus.buttonRef}
               />
             </div>
-            <p class="shown-once" role="note" id={shownOnceId}>
+            <p class="rounded-md bg-muted px-3 py-2" role="note" id={shownOnceId}>
               <b>Shown this once:</b> copy it now. The hub keeps only its hash, and this page will
               not show it again.
             </p>
@@ -376,7 +376,7 @@ function CreateKey(props: { controller: DialogController }) {
                     {(action) => (
                       <label class="check">
                         <input type="checkbox" name={`permissions[${resource}][]`} value={action} />
-                        <span class="mono">{action}</span>
+                        <span class="font-mono">{action}</span>
                       </label>
                     )}
                   </For>
@@ -400,7 +400,7 @@ function CreateKey(props: { controller: DialogController }) {
 function KeyTable(props: { keys: ApiKey[]; confirmRevoke: AlertDialogController<Revocation> }) {
   return (
     <table class="records is-narrow" role="table">
-      <caption class="vh">API keys</caption>
+      <caption class="sr-only">API keys</caption>
       <thead role="rowgroup">
         <tr role="row">
           <th scope="col" role="columnheader">
@@ -422,7 +422,7 @@ function KeyTable(props: { keys: ApiKey[]; confirmRevoke: AlertDialogController<
             Expires
           </th>
           <th scope="col" role="columnheader">
-            <span class="vh">Revoke</span>
+            <span class="sr-only">Revoke</span>
           </th>
         </tr>
       </thead>
@@ -433,12 +433,12 @@ function KeyTable(props: { keys: ApiKey[]; confirmRevoke: AlertDialogController<
             return (
               <tr role="row">
                 <td role="cell" class="is-id">
-                  <span class={!key().name ? "cut unnamed" : "cut mono"} title={name()}>
+                  <span class={!key().name ? "cut unnamed" : "cut font-mono"} title={name()}>
                     {name()}
                   </span>
                 </td>
                 <td role="cell" data-l="Starts with">
-                  <span class="mono">{key().start ?? ""}</span>
+                  <span class="font-mono">{key().start ?? ""}</span>
                 </td>
                 <td role="cell" data-l="Permissions">
                   <Permissions permissions={key().permissions} />
@@ -483,10 +483,10 @@ function Permissions(props: { permissions: ApiKey["permissions"] }) {
   const entries = () => Object.entries(props.permissions ?? {});
   return (
     <Show when={entries().length > 0} fallback="None">
-      <ul class="plain">
+      <ul>
         <For each={entries()}>
           {([resource, actions]) => (
-            <li class="mono">
+            <li class="font-mono">
               {resource}: {actions.join(", ")}
             </li>
           )}

@@ -39,7 +39,7 @@ function groupRows(report: UsageReport) {
         () => report.groups,
         ({ batchId }) => (
           <Link
-            class="mono cut stands-alone"
+            class="font-mono cut stands-alone"
             title={batchId}
             to="/batches/$id"
             params={{ id: batchId }}
@@ -98,7 +98,7 @@ function groupRows(report: UsageReport) {
               Jobs without the Label <code>{label}</code>
             </>
           ) : (
-            <code class="label-value">{JSON.stringify(labelValue)}</code>
+            <code class="whitespace-pre-wrap">{JSON.stringify(labelValue)}</code>
           ),
       );
     }
@@ -285,7 +285,7 @@ export function UsageLedgers(props: {
                     <tr class={{ "is-last-day-of-week": date().getUTCDay() === 0 }}>
                       <th scope="row">
                         <time datetime={day().date}>
-                          <span class="day-name">{UTC_WEEKDAY.format(date())}</span>{" "}
+                          <span class="text-muted-foreground">{UTC_WEEKDAY.format(date())}</span>{" "}
                           <span>{UTC_DAY.format(date())}</span>
                         </time>
                         <Show when={soFar()}>

@@ -1,416 +1,70 @@
-/* The named parts, one section each. A class says what a part is, never which page it is on.
-   Every value comes from tokens.css; plain elements are styled in elements.css. */
-
-/* ---------- Skip link: the first thing in the body, seen only when the keyboard reaches it ---------- */
-.skip {
-  position: absolute;
-  left: var(--space-2);
-  top: -4rem;
-  z-index: 10;
-  background: var(--c-paper);
-  padding: var(--space-2) var(--space-3);
-  border: var(--rule) solid var(--c-field-edge);
-}
-.skip:focus {
-  top: var(--space-2);
-}
-@media (max-width: 640px), (pointer: coarse) {
-  .skip {
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--control-touch);
-  }
-}
-
-/* ---------- The shell: a top bar, then the page full width ---------- */
-.topbar {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  min-height: var(--topbar);
-  padding: 0 var(--gutter);
-  border-bottom: var(--rule) solid var(--border);
-  background: var(--c-ground);
-}
-/* The bar is a known place: its links are not underlined. The menus' links are drawn as ghost buttons. */
-.topbar > a {
-  text-decoration: none;
-}
-.brand {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--c-ink);
-  font-weight: var(--weight-strong);
-  font-size: var(--text-md);
-}
-.brand-mark {
-  display: block;
-  width: 28px;
-  height: 28px;
-}
-/* The mark's ground is drawn into it, so there is one for each theme, and only the one for the theme in force is shown. */
-:root[data-theme="dark"] .only-light,
-:root[data-theme="light"] .only-dark {
-  display: none;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .only-light {
-    display: none;
-  }
-}
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) .only-dark {
-    display: none;
-  }
-}
-/* At the narrowest the brand is its mark alone; the mark's alt text names it. */
-@media (max-width: 26rem) {
-  .brand-name {
-    display: none;
-  }
-}
-/* The bar's destinations: words on the bar, the current one standing on the bar's rule as a tab in
-   the text colour, twice its weight. They do not shrink: the names beside them are cut first. */
-.nav-wide {
-  flex: none;
-}
-.nav {
-  display: flex;
-  gap: var(--space-1);
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.nav a,
-.nav-stack a {
-  display: flex;
-  align-items: center;
-  color: var(--c-ink);
-}
-.nav a {
-  min-height: var(--topbar);
-  padding: 0 var(--space-2);
-  margin-bottom: calc(-1 * var(--rule-heavy));
-  border-bottom: calc(2 * var(--rule-heavy)) solid transparent;
-  text-decoration: none;
-  white-space: nowrap;
-}
-@media (hover: hover) {
-  .nav a:hover {
-    color: var(--c-link);
-  }
-}
-.nav a[aria-current="page"] {
-  border-bottom-color: var(--foreground);
-  font-weight: var(--weight-strong);
-}
-/* When the links fold into Menu, their current destination stays in the bar, whole: the member's name beside it is cut first. */
-.here {
-  display: none;
-  flex: none;
-  white-space: nowrap;
-  font-weight: var(--weight-strong);
-}
-/* A long name is cut at its end; the account menu shows it whole. */
-.org {
-  min-width: 0;
-  max-width: 20rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--c-ink-2);
-  padding-left: var(--space-4);
-  border-left: var(--rule) solid var(--c-rule);
-  white-space: nowrap;
-}
-.topbar-end {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-}
-/* The member's name opens the account menu, which the chevron after it says. A long name is cut at its end. */
-.member-name {
-  min-width: 0;
-  max-width: 14rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* Where the account menu hangs, fixed in the window: under the bar, at the page's gutter. */
-.menu-anchor {
-  position: fixed;
-  top: calc(var(--topbar) + var(--space-1));
-  right: var(--gutter);
-}
-/* The account menu, opened by the member's name: who is signed in, then the account's links. */
-.menu-pop {
-  min-width: 15rem;
-  /* A name or an address longer than this wraps. */
-  max-width: min(20rem, calc(100vw - 2 * var(--gutter)));
-  max-height: calc(100dvh - var(--topbar) - var(--space-3));
-  overflow: auto;
-}
-.mobile-destinations {
-  display: none;
-}
-.nav-stack {
-  display: flex;
-  flex-direction: column;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.nav-stack a {
-  min-height: var(--control);
-  padding-left: var(--space-2);
-  border-left: var(--rule-heavy) solid transparent;
-}
-.nav-stack a[aria-current="page"] {
-  border-left-color: var(--foreground);
-  font-weight: var(--weight-strong);
-}
-.pop-who {
-  padding-bottom: var(--space-2);
-  border-bottom: var(--rule) solid var(--c-rule);
-  color: var(--c-ink-2);
-  overflow-wrap: anywhere;
-}
-.pop-who strong {
-  color: var(--c-ink);
-}
-.pop-list {
-  list-style: none;
-  margin: var(--space-2) 0 0;
-  padding: 0;
-}
-/* The bar folds in two stages. Below 60rem the Organization's name leaves it, as the menu names the
-   Organization. At 52rem and below the destinations fold into Menu, beside it: above that, six destinations
-   of ordinary length ("Batches", "API keys") still leave a member's name its full width. */
-@media (width < 60rem) {
-  .org {
-    display: none;
-  }
-}
-@media (width <= 52rem) {
-  .nav-wide {
-    display: none;
-  }
-  .here {
-    display: inline;
-  }
-  .mobile-destinations {
-    display: block;
-  }
-}
-@media (max-width: 640px) {
-  .topbar {
-    gap: var(--space-3);
-  }
-}
-@media (max-width: 640px), (pointer: coarse) {
-  .nav-stack a {
-    min-height: var(--control-touch);
-  }
-  /* The brand may be its mark alone, which is narrower than a target. */
-  .brand {
-    min-width: var(--control-touch);
-    min-height: var(--control-touch);
-  }
-}
-
-/* ---------- Hub strip: under the bar, what the hub says now of the Organization's Runners and jobs ---------- */
-.hubstrip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  min-height: var(--strip);
-  padding: var(--space-1) var(--gutter);
-  background: var(--c-ground-2);
-  border-bottom: var(--rule) solid var(--c-rule);
-  font-size: var(--text-xs);
-}
-.hubstate {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--space-4);
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-/* An item, or the link it holds to the list it counts. */
+/* Only a confirmed running job lights the lamp in the hub strip. */
 .hubstate > li,
 .hubstate a {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
+  @apply inline-flex items-center gap-1;
 }
 .hubstate a {
-  min-height: var(--target);
-  color: inherit;
+  @apply min-h-6 no-underline hover:underline touch:min-h-11;
 }
 .hubstate .mark-connected {
-  color: var(--c-succeeded);
+  color: var(--color-success);
 }
-.hubstate .mark-running {
-  color: var(--c-running);
+.hubstate .mark-running:not(.is-out) {
+  color: var(--color-live);
 }
-/* Without a job known to be running, the lamp stays out. */
-.hubstate :is(.mark-queued, .mark-paused, .mark-disconnected, .mark-running.is-out) {
-  color: var(--c-waiting);
-}
-/* What the hub cannot confirm, mark and words: jobs whose status is unknown, Runners none of which is connected. */
 .hubstate .hub-unknown,
-.hubstate .hub-unknown .mark {
-  color: var(--c-unknown);
+.note.is-unknown {
+  color: var(--color-unknown);
 }
 .hubstate .hub-failed {
-  color: var(--c-failed);
-}
-/* On a phone the items wrap from the start, so the strip's first item stays where it is whether it reads counts or a failure. */
-@media (max-width: 640px) {
-  .hubstrip {
-    justify-content: flex-start;
-  }
-}
-@media (max-width: 640px), (pointer: coarse) {
-  .hubstate a {
-    min-height: var(--control-touch);
-  }
+  color: var(--destructive);
 }
 
-/* ---------- Page: the main region ---------- */
-.page {
-  padding: var(--space-3) var(--gutter) var(--space-7);
-}
-/* A page without the shell: one narrow column under the mark. */
+/* Common page and form patterns shared across routes. */
 .page.is-alone {
-  display: grid;
-  gap: var(--space-3);
-  align-content: start;
-  max-width: 26rem;
-  margin-inline: auto;
-  padding-top: min(12vh, 6rem);
-  overflow-wrap: anywhere;
+  @apply mx-auto grid max-w-md gap-4 p-5 pt-16 wrap-anywhere;
 }
-.page.is-alone > h1 {
-  padding-bottom: var(--space-2);
-  border-bottom: var(--rule-heavy) solid var(--c-rule-strong);
-}
-
-/* ---------- Page head: the page's heading, with a heavy rule under it, and the page's controls at its end ---------- */
 .head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-4);
-  /* Its content keeps a control's height whether or not the head holds one, so a one-line heading
-     and its rule stand at the same place on every page. The content box is what min-height sets,
-     so the padding and the rule under it add to that as they do to a control in the head. */
-  box-sizing: content-box;
-  min-height: var(--control);
-  padding-bottom: var(--space-3);
-  border-bottom: var(--rule-heavy) solid var(--c-rule-strong);
-  margin-bottom: var(--space-4);
-}
-@media (max-width: 640px), (pointer: coarse) {
-  .head {
-    min-height: var(--control-touch);
-  }
+  @apply mb-5 flex flex-wrap items-center justify-between gap-3;
 }
 .controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
+  @apply flex flex-wrap gap-2;
 }
-
-/* ---------- Plain list: items one under another, without bullets, as in a ruled fact's value ---------- */
-.plain {
-  list-style: none;
-  padding: 0;
-}
-
-/* ---------- Prose: sentences that explain, at a readable measure ---------- */
 .prose {
-  max-width: var(--measure);
-  font-size: var(--text-md);
-  line-height: var(--leading-prose);
+  @apply max-w-prose text-base;
 }
 .prose + .prose {
-  margin-top: var(--space-2);
+  @apply mt-2;
 }
-/* A page without the shell already spaces what it holds. */
-.page.is-alone > .prose + .prose {
-  margin-top: 0;
+.is-alone > .prose + .prose {
+  margin: 0;
 }
-
-/* ---------- Notice: Solid UI's alert in the page's flow, with room under it and a readable width ---------- */
 [data-slot="alert"] {
-  margin-bottom: var(--space-4);
-  max-width: 60rem;
-}
-
-/* ---------- Notes and field errors: small lines explaining a part or a refused field ---------- */
-.note,
-.field-error {
-  font-size: var(--text-xs);
+  @apply mb-4 max-w-4xl;
 }
 .note {
-  display: block;
-  color: var(--c-ink-2);
+  @apply block text-xs text-muted-foreground;
 }
 .note:has(> .mark),
 .field-error {
-  display: flex;
-  gap: var(--space-1);
-  align-items: baseline;
+  @apply flex items-baseline gap-1;
 }
-/* Why the hub refused what a field holds, under the field, which names it with aria-describedby. */
 .field-error {
-  color: var(--c-failed);
-  white-space: pre-line;
-}
-.note.is-unknown {
-  color: var(--c-unknown);
+  @apply text-xs whitespace-pre-line text-destructive;
 }
 .note > .mark,
 .field-error > .mark {
   align-self: center;
 }
-
-/* ---------- A link standing alone, outside a sentence: a target of its own, full size at narrow widths or on touch ---------- */
 .stands-alone {
-  display: inline-flex;
-  align-items: center;
-  min-width: var(--target);
-  min-height: var(--target);
-}
-@media (max-width: 640px), (pointer: coarse) {
-  .stands-alone {
-    min-width: var(--control-touch);
-    min-height: var(--control-touch);
-  }
-}
-
-/* ---------- Mono: what a person might copy or compare, where no element says it is ---------- */
-.mono {
-  font-family: var(--font-mono);
-  font-size: var(--mono-size);
-  font-weight: var(--weight-mono);
-  font-variant-ligatures: none;
-  font-feature-settings: "calt" 0;
+  @apply inline-flex min-h-6 min-w-6 items-center touch:min-h-11 touch:min-w-11;
 }
 
 /* ---------- Marks: one drawn geometry each, coloured by currentColor, always beside its words ---------- */
 .mark {
   display: inline-block;
   flex: none;
-  width: var(--mark);
-  height: var(--mark);
+  @apply size-3;
   background: currentColor;
   -webkit-mask: var(--m) center / contain no-repeat;
   mask: var(--m) center / contain no-repeat;
@@ -434,7 +88,7 @@
   --m: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2012%2012%22%3E%3Cpath%20d%3D%22M1.75%206.4%204.7%209.3%2010.4%202.9%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.9%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E");
 }
 /* A job's status and a Runner's connection: queued, a ring; running, a lit bar; paused, two bars;
-   cancelled, a ring struck through; a status the hub cannot confirm, a broken ring round a dot;
+   a status the hub cannot confirm, a broken ring round a dot;
    connected, a filled dot; not connected, a hollow one. Beside a status: blocked, an arrow against a
    bar; a control waiting for its Runner, an hourglass. */
 .mark-queued {
@@ -446,9 +100,6 @@
 .mark-paused {
   --m: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2012%2012%22%3E%3Crect%20x%3D%222.25%22%20y%3D%222%22%20width%3D%222.75%22%20height%3D%228%22%2F%3E%3Crect%20x%3D%227%22%20y%3D%222%22%20width%3D%222.75%22%20height%3D%228%22%2F%3E%3C%2Fsvg%3E");
 }
-.mark-cancelled {
-  --m: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2012%2012%22%3E%3Ccircle%20cx%3D%226%22%20cy%3D%226%22%20r%3D%224.25%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.5%22%2F%3E%3Cpath%20d%3D%22M2.6%206h6.8%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.6%22%2F%3E%3C%2Fsvg%3E");
-}
 .mark-unknown {
   --m: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2012%2012%22%3E%3Ccircle%20cx%3D%226%22%20cy%3D%226%22%20r%3D%224.4%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.4%22%20stroke-dasharray%3D%222.1%201.35%22%2F%3E%3Ccircle%20cx%3D%226%22%20cy%3D%226%22%20r%3D%221.3%22%2F%3E%3C%2Fsvg%3E");
 }
@@ -458,7 +109,6 @@
 .mark-pending {
   --m: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2012%2012%22%3E%3Cpath%20d%3D%22M2.75%201.25h6.5M2.75%2010.75h6.5M3.6%201.6%208.4%2010.4M8.4%201.6%203.6%2010.4%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.4%22%2F%3E%3C%2Fsvg%3E");
 }
-.mark-active,
 .mark-connected {
   --m: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2012%2012%22%3E%3Ccircle%20cx%3D%226%22%20cy%3D%226%22%20r%3D%223.6%22%2F%3E%3C%2Fsvg%3E");
 }
@@ -473,79 +123,51 @@
   --m: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2012%2012%22%3E%3Cpath%20d%3D%22M2.4%202.4l7.2%207.2M9.6%202.4l-7.2%207.2%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.9%22%2F%3E%3C%2Fsvg%3E");
 }
 
-/* ---------- Fields: a label above its field; a plain form is fields one under another ---------- */
+/* Keep errors adjacent to the field UI SDK associates them with. */
 .fields {
-  display: grid;
-  gap: var(--space-3);
-  max-width: 24rem;
+  @apply grid max-w-sm gap-4;
 }
-/* A form for multiline editing, such as a JSON Schema, as wide as the Runner command dialog. */
 .fields.is-wide {
-  max-width: 44rem;
+  @apply max-w-2xl;
 }
-.fields.is-wide > .field > :is(input, [data-slot="native-select-wrapper"]) {
-  max-width: 24rem;
+.fields.is-wide .field > :is(input, [data-slot="native-select-wrapper"]) {
+  @apply max-w-sm;
 }
 .fields > button {
   justify-self: start;
 }
-.page.is-alone > [data-slot="alert"],
-.fields > [data-slot="alert"],
-.dialog-b > [data-slot="alert"] {
+:is(.page.is-alone, .fields, .dialog-b) > [data-slot="alert"] {
   margin: 0;
 }
 .field {
-  display: grid;
-  gap: var(--space-1);
-  min-width: 0;
+  @apply grid min-w-0 gap-1.5;
 }
 .field > label {
-  font-weight: var(--weight-medium);
+  @apply font-medium;
 }
-/* Checkboxes of one kind, such as a resource's permissions: their legend, then the boxes on a line that wraps. */
 .check-group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-4);
+  @apply flex flex-wrap gap-x-4;
 }
 .check-group > legend {
-  float: left;
-  width: 100%;
-  color: var(--c-ink-2);
-  font-weight: var(--weight-regular);
+  @apply float-left w-full font-normal text-muted-foreground;
 }
 .check {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-height: var(--control);
-  cursor: pointer;
-}
-@media (max-width: 640px), (pointer: coarse) {
-  .check {
-    min-height: var(--control-touch);
-  }
-}
-
-/* A field inside a group keeps the plain form's width, as a field of the form itself does. */
-.fields.is-wide fieldset.field > .field > :is(input, [data-slot="native-select-wrapper"]) {
-  max-width: 24rem;
+  @apply inline-flex min-h-8 cursor-pointer items-center gap-1.5 touch:min-h-11;
 }
 fieldset.field {
-  display: grid;
-  gap: var(--space-2);
+  @apply gap-2;
 }
 /* A group that takes dropped files, in UI SDK's drop zone, while files are held over it, when its
    note on what dropping does takes the place of the one after it. Drawn on the group, whose ground
    starts halfway down its legend, rather than on the zone. */
 [data-slot="file-input-dropzone"][data-dragging] > fieldset.field {
-  background: var(--c-ground-2);
-  outline: var(--rule-heavy) dashed var(--c-field-edge);
-  outline-offset: var(--space-2);
+  background: var(--muted);
+  outline: 1px dashed var(--input);
+  outline-offset: --spacing(2);
 }
 .drop-note {
-  font-weight: var(--weight-medium);
-  color: var(--c-ink);
+  font-weight: var(--font-weight-medium);
+  color: var(--foreground);
 }
 [data-slot="file-input-dropzone"]:not([data-dragging]) .drop-note,
 [data-slot="file-input-dropzone"][data-dragging] .drop-note + .note {
@@ -554,70 +176,65 @@ fieldset.field {
 /* Facts in a form: what it will send, ruled, a name and its value a line. A value past a limit
    takes the failed colour and the error mark. */
 .fields > dl {
-  border-top: var(--rule) solid var(--c-rule-strong);
+  border-top: 1px solid var(--border);
 }
 dd > .is-over {
-  color: var(--c-failed);
+  color: var(--destructive);
 }
 dd > .is-over > .mark {
-  margin-inline-end: var(--space-1);
+  margin-inline-end: --spacing(1);
 }
 /* What a form is doing while it sends: the step, how far, and the figures. */
 .sending {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1) var(--space-3);
+  gap: --spacing(1) --spacing(3);
 }
 .sending > p:first-child {
   flex-basis: 100%;
-  color: var(--c-ink);
+  color: var(--foreground);
 }
 
-/* ---------- Hidden text: words for assistive technology alone, such as a table's caption where the page heading already says it ---------- */
-.vh:not(:focus) {
-  @apply sr-only;
+/* These comparisons turn into labelled rows or editable grids on narrow screens.
+   Solid UI Table uses a horizontal scroller, which would separate names from their values. */
+:is(.records, .job-list, .ledger) {
+  @apply w-full text-sm;
 }
-
-/* ---------- Figures: right-aligned in the mono, a unit small in the sans after them or under a column head ---------- */
+:is(.records, .job-list, .ledger) :is(th, td) {
+  @apply border-b py-2 pr-3 text-start align-middle last:pr-0;
+}
+:is(.records, .job-list, .ledger) tbody th {
+  @apply font-normal;
+}
+:is(.records, .job-list, .ledger) thead th {
+  @apply font-medium text-muted-foreground;
+}
+:is(.records, .job-list, .ledger) tfoot :is(th, td) {
+  @apply border-t border-b-0 bg-muted/50 font-medium;
+}
+:is(.records, .job-list, .ledger) .num,
 .num {
-  text-align: end;
-  font-family: var(--font-mono);
-  font-size: var(--mono-size);
-  font-weight: var(--weight-mono);
-  white-space: nowrap;
+  @apply text-end whitespace-nowrap;
 }
-.unit {
-  color: var(--c-ink-2);
-  font-family: var(--font-sans);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-regular);
+td.num,
+.sid {
+  @apply font-mono text-xs;
 }
-/* A figure column's head stays in the sans, its unit on its own line under its name. */
-thead th.num {
-  font-family: var(--font-sans);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
+.unit,
+.sid {
+  @apply text-xs font-normal text-muted-foreground;
 }
 thead .unit {
   display: block;
 }
 
-/* ---------- Cut identifier: one text node cut at its end, the whole value in its title and on its own page ---------- */
 .cut {
-  display: inline-block;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  vertical-align: top;
+  @apply inline-block max-w-full truncate align-top;
 }
-
-/* .cut follows .stands-alone so the ellipsis keeps its inline-block box. Center its text here. */
 .cut.stands-alone {
   align-content: center;
 }
-
 /* ---------- Records table: records that each have a page, one ruled line each; a block each on a phone ----------
    The identifier column takes what the others leave and cuts its value; the others keep their values whole.
    At 640px and below a record is a block: the identifier on its own line, then each other value after its name
@@ -625,7 +242,7 @@ thead .unit {
    drops a table's implicit ones. */
 .records + .prose,
 p:has(> button) + .prose {
-  margin-top: var(--space-4);
+  margin-top: --spacing(4);
 }
 .records.is-narrow {
   max-width: 64rem;
@@ -635,29 +252,12 @@ p:has(> button) + .prose {
   width: 100%;
   max-width: 0;
 }
-.records td.is-id,
-.ledger th.is-name:has(a.stands-alone) {
-  padding-block: calc((var(--row) - var(--target) - var(--rule)) / 2);
-}
-/* The record's link is a target of its own: 24px tall, and 44px on a phone or with a coarse pointer.
-   It stays a block, so its value can be cut at its end, and is padded to the height. */
 .records td.is-id :is(a, span).cut {
-  display: block;
-  padding-block: max(0px, (var(--target) - 1lh) / 2);
+  @apply block content-center;
 }
-@media (max-width: 640px), (pointer: coarse) {
-  .records td.is-id,
-  .ledger th.is-name:has(a.stands-alone) {
-    padding-block: 0;
-  }
-  .records td.is-id :is(a, span).cut {
-    padding-block: calc((var(--control-touch) - 1lh) / 2);
-  }
-}
-/* A missing name is a description, while the name itself is data. */
 .unnamed {
   font-family: var(--font-sans);
-  color: var(--c-ink-2);
+  color: var(--muted-foreground);
 }
 /* The record's one action, such as Revoke, at the line's end. */
 .records tr:has(> td.is-act:last-child) > td {
@@ -665,7 +265,7 @@ p:has(> button) + .prose {
 }
 .records td.is-act {
   text-align: end;
-  padding-block: var(--space-1);
+  padding-block: --spacing(1);
 }
 .records :is(th, td):not(.is-id) {
   white-space: nowrap;
@@ -676,13 +276,13 @@ p:has(> button) + .prose {
     width: 20%;
   }
 }
-.records td > ul.plain {
+.records td > ul {
   white-space: normal;
 }
 /* On a phone every Records table folds. The seven-column Batch list also folds
    when its own frame leaves less than about 12rem for the identifier. */
 @media (max-width: 640px) {
-  .page:has(.records) {
+  main:has(.records) {
     container: records / inline-size;
   }
 }
@@ -704,8 +304,8 @@ p:has(> button) + .prose {
   }
   .records tr {
     display: block;
-    padding: var(--space-2) 0;
-    border-bottom: var(--rule) solid var(--c-rule);
+    padding: --spacing(2) 0;
+    border-bottom: 1px solid var(--border);
   }
   .records tr > td {
     display: block;
@@ -724,7 +324,7 @@ p:has(> button) + .prose {
     white-space: normal;
     overflow-wrap: anywhere;
   }
-  .records td[data-l] > ul.plain {
+  .records td[data-l] > ul {
     display: inline-block;
     vertical-align: top;
   }
@@ -733,15 +333,14 @@ p:has(> button) + .prose {
     text-align: start;
   }
   .records td[data-l]::before {
-    /* Firefox before 128 needs the first declaration. The real header already names the cell. */
-    content: attr(data-l);
+    /* The real header already names the cell. */
     content: attr(data-l) / "";
     display: inline-block;
     margin-inline-start: calc(-1 * var(--label-width));
     width: var(--label-width);
     vertical-align: top;
     font-family: var(--font-sans);
-    color: var(--c-ink-2);
+    color: var(--muted-foreground);
   }
 }
 
@@ -752,8 +351,8 @@ p:has(> button) + .prose {
 }
 @container records (width > 48rem) {
   .batch-list .records td.batch-submitter {
-    width: var(--submitter);
-    max-width: var(--submitter);
+    width: 11rem;
+    max-width: 11rem;
     white-space: normal;
     overflow-wrap: anywhere;
   }
@@ -769,11 +368,8 @@ p:has(> button) + .prose {
   .batch-list .batch-id {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    max-inline-size: var(--batch-id-max);
+    max-inline-size: 30rem;
   }
-}
-.s-active .mark {
-  color: var(--c-succeeded);
 }
 
 .batch-list .batch-status .beside {
@@ -804,7 +400,7 @@ p:has(> button) + .prose {
   vertical-align: top;
 }
 .records.is-draft td:is(.num, .is-file) {
-  padding-top: calc(var(--space-1) + (var(--control) - 1lh) / 2);
+  padding-top: calc(--spacing(1) + (--spacing(8) - 1lh) / 2);
 }
 .records.is-draft td.is-act {
   white-space: nowrap;
@@ -812,24 +408,24 @@ p:has(> button) + .prose {
 .records.is-draft td.is-id {
   width: auto;
   max-width: none;
-  padding-block: var(--space-1);
+  padding-block: --spacing(1);
 }
 .records.is-draft td:has(> :is(input, textarea)) {
-  padding-block: var(--space-1);
+  padding-block: --spacing(1);
 }
 .records.is-draft td > :is(input, textarea) {
   width: 100%;
 }
 .records.is-draft td.num {
-  color: var(--c-ink-2);
+  color: var(--muted-foreground);
 }
 .records.is-draft .field-error {
-  margin-top: var(--space-1);
+  margin-top: --spacing(1);
 }
 /* A file a row holds: its name, cut at its end with the whole name in its title, then its size. */
 .records.is-draft .file {
   display: flex;
-  gap: var(--space-3);
+  gap: --spacing(3);
   justify-content: space-between;
   min-width: 0;
 }
@@ -837,7 +433,7 @@ p:has(> button) + .prose {
   min-width: 0;
 }
 .records.is-draft td.is-file[aria-invalid="true"] > .file > .cut {
-  color: var(--c-failed);
+  color: var(--destructive);
 }
 /* Two fields a row: each takes half of what Remove leaves. */
 .records.is-draft.is-pairs th.is-id {
@@ -865,8 +461,8 @@ p:has(> button) + .prose {
   .records.is-draft tr {
     display: grid;
     grid-template-columns: 2.25rem minmax(0, 1fr) auto;
-    column-gap: var(--space-2);
-    padding: var(--space-1) 0;
+    column-gap: --spacing(2);
+    padding: --spacing(1) 0;
   }
   .records.is-draft.is-pairs tr {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
@@ -878,7 +474,7 @@ p:has(> button) + .prose {
     display: block;
     width: auto;
     max-width: 100%;
-    padding: var(--space-1) 0;
+    padding: --spacing(1) 0;
     border: 0;
   }
   .records.is-draft td[data-l] {
@@ -899,214 +495,61 @@ p:has(> button) + .prose {
     grid-row: 1;
   }
   .records.is-draft td.num {
-    padding-top: calc(var(--space-1) + (var(--control-touch) - 1lh) / 2);
+    padding-top: calc(--spacing(1) + (--spacing(11) - 1lh) / 2);
   }
   .records.is-draft td.is-file {
-    padding-block: var(--space-1) var(--space-2);
+    padding-block: --spacing(1) --spacing(2);
     font-size: var(--text-xs);
   }
 }
 
-/* ---------- Short ID: an ID's first characters beside a name that can repeat, such as a Runner's host name ---------- */
-.sid {
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-mono);
-  color: var(--c-ink-2);
-  white-space: nowrap;
-}
-
-/* FormDialog keeps descriptions next to the fields they explain. */
+/* A dialog can hold a whole command or a refusal containing an unbroken identifier. */
 .dialog-b {
-  display: grid;
-  gap: var(--space-3);
-  padding-block: var(--space-3);
-  overflow-wrap: anywhere;
+  @apply grid gap-3 py-3 wrap-anywhere;
 }
-.dialog-b > [data-slot="alert-dialog-description"],
-.dialog-b > .withdrawal {
+.dialog-b > :is([data-slot="alert-dialog-description"], .withdrawal) {
   display: contents;
 }
-/* ---------- Code: typed text set apart on a band; it scrolls in its own block and never widens the page ---------- */
 .code {
-  display: block;
-  max-width: 100%;
-  overflow-x: auto;
-  padding: var(--space-2) var(--space-3);
-  background: var(--c-sunk);
-  border-radius: var(--radius);
-  font-size: var(--text-xs);
-  line-height: var(--leading);
-  white-space: pre;
+  @apply block max-w-full overflow-x-auto rounded-md bg-muted px-3 py-2 text-xs leading-normal whitespace-pre;
 }
-/* Wrapped instead, at any character: a command whose lines are long, with a key that has no space to break at. */
 .code.wraps {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-/* ---------- Command to copy, and a secret shown once: the secret marked, what the reader fills in outlined ---------- */
-.copyable {
-  display: grid;
-  gap: var(--space-1);
-  min-width: 0;
-}
-/* Selected whole with one press, where copying is not allowed. */
-.command {
-  user-select: all;
-  -webkit-user-select: all;
-}
-mark.key {
-  background: var(--muted);
+  @apply whitespace-pre-wrap wrap-anywhere;
 }
 mark.placeholder {
-  background: transparent;
-  outline: var(--rule) dashed var(--c-ink-3);
-  outline-offset: 1px;
+  @apply bg-transparent outline-1 outline-offset-1 outline-dashed outline-muted-foreground;
 }
 p mark.placeholder {
-  white-space: nowrap;
-  margin-inline: var(--space-1);
+  @apply mx-1 whitespace-nowrap;
 }
 .copy {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-3);
-}
-.copy > .copy-result {
-  color: var(--c-ink-2);
-  font-size: var(--text-xs);
-}
-.shown-once {
-  padding: var(--space-2) var(--space-3);
-  background: var(--muted);
-  border-left: var(--rule-heavy) solid var(--c-rule-strong);
-}
-.waiting-line {
-  display: flex;
-  gap: var(--space-2);
-  align-items: baseline;
-  padding-top: var(--space-3);
-  border-top: var(--rule) solid var(--c-rule);
-}
-
-.conn {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  font-weight: var(--weight-strong);
-}
-.conn .mark-connected {
-  color: var(--c-succeeded);
-}
-.conn.is-off,
-.conn.is-off .mark {
-  color: var(--c-unknown);
-}
-/* ---------- A job’s last recorded status and the conditions reported beside it ---------- */
-.status-word {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  font-weight: var(--weight-strong);
-  white-space: nowrap;
-}
-.s-running {
-  color: var(--c-lamp-ink);
-}
-.s-running .mark {
-  color: var(--c-running);
-}
-.s-succeeded .mark {
-  color: var(--c-succeeded);
-}
-.s-failed,
-.s-failed .mark {
-  color: var(--c-failed);
-}
-.s-queued .mark,
-.s-paused .mark,
-.s-cancelled .mark {
-  color: var(--c-waiting);
-}
-/* A status the hub cannot confirm: the word is only the last one the hub recorded, so it is quiet, the lamp included. */
-.status-word.is-unknown,
-.status-word.is-unknown .mark {
-  color: var(--c-ink-2);
+  @apply flex flex-wrap items-center gap-x-3 gap-y-1;
 }
 .beside {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  font-size: var(--text-xs);
-  color: var(--c-ink-2);
-  white-space: normal;
-  overflow-wrap: anywhere;
+  @apply flex items-center gap-1 text-xs whitespace-normal text-muted-foreground wrap-anywhere;
 }
-.beside.is-unknown,
-.beside.is-unknown .mark {
-  color: var(--c-unknown);
-}
-.condition-detail {
-  display: block;
-  color: var(--c-ink-2);
-}
-/* Why a job failed, as the hub names it. */
-.failure-reason {
-  overflow-wrap: anywhere;
-  color: var(--c-failed);
+.beside.is-unknown {
+  @apply text-unknown;
 }
 
-/* ---------- Labels: key = value, in the mono, no chips; in one line, the first and how many more ---------- */
 .labels {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px var(--space-3);
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  font-family: var(--font-mono);
-  font-size: var(--mono-size);
-  font-weight: var(--weight-mono);
+  @apply flex flex-wrap gap-x-3 gap-y-1 font-mono text-xs;
 }
 .labels li {
-  min-width: 0;
-  overflow-wrap: anywhere;
+  @apply min-w-0 wrap-anywhere;
 }
-.lk {
-  color: var(--c-ink-2);
-}
-.leq {
-  color: var(--c-ink-2);
-  margin: 0 0.15em;
-}
-/* In one line: the first Label, then how many more as plain text, every Label in its title. */
 .labels.is-line {
-  flex-wrap: nowrap;
-  gap: var(--space-2);
+  @apply flex-nowrap gap-2;
 }
 .labels.is-line > li {
-  flex: 0 1 auto;
   display: flex;
 }
-.labels.is-line > .labels-more {
-  flex: none;
-  color: var(--c-ink-2);
-  font-family: var(--font-sans);
-}
 
-/* ---------- Runner reference: its host name, not unique, so its short ID beside it, and whether it is connected ---------- */
+/* The short ID and connection indicator distinguish Runners with the same name. */
 .runner-ref {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--space-1);
-  max-width: 100%;
-  min-width: 0;
-  white-space: nowrap;
+  @apply inline-flex max-w-full min-w-0 items-baseline gap-1 whitespace-nowrap;
 }
 .runner-ref > .cut {
-  flex: 0 1 auto;
   min-width: 2ch;
 }
 .runner-ref > :not(.cut) {
@@ -1116,469 +559,182 @@ p mark.placeholder {
   align-self: center;
 }
 .runner-ref .mark-connected {
-  color: var(--c-succeeded);
+  color: var(--color-success);
 }
 .runner-ref .mark-disconnected {
-  color: var(--c-unknown);
+  color: var(--color-unknown);
 }
 
-/* ---------- Jobs list: one 30px line a job while its columns fit, columns giving way in a set order, then two lines a job ---------- */
+/* Keep the Job and its Batch together. Drop secondary columns as room runs out.
+   On a phone, grouping the cells by job keeps both links in reach without panning. */
 .job-list-frame {
-  container: job-list / inline-size;
+  container: jobs / inline-size;
 }
 .job-list {
   table-layout: fixed;
 }
-.job-list th.c-status {
-  width: var(--jobs-status);
+.job-list .c-status {
+  width: 10rem;
 }
-.job-list th.c-beside {
-  width: var(--jobs-beside);
+.job-list .c-batch,
+.job-list .c-runner,
+.job-list .c-time {
+  width: 11rem;
 }
-.job-list th.c-batch {
-  width: var(--jobs-batch);
+.job-list .c-cost,
+.job-list .c-labels {
+  width: 8rem;
 }
-.job-list th.c-submitter {
-  width: var(--submitter);
+.job-list .c-submitter {
+  width: 10rem;
 }
-.job-list th.c-labels {
-  width: var(--jobs-labels);
-}
-.job-list th.c-runner {
-  width: var(--jobs-runner);
-}
-.job-list th.c-time {
-  width: var(--jobs-time);
-}
-.job-list th.c-tokens {
-  width: var(--jobs-tokens);
-}
-.job-list th.c-cost {
-  width: var(--jobs-cost);
-}
-.job-list thead th {
-  white-space: nowrap;
-  vertical-align: bottom;
+.job-list .c-tokens {
+  width: 6rem;
 }
 .job-list td {
-  white-space: nowrap;
-  vertical-align: top;
-  min-width: 0;
-}
-.job-list td :is(.cut, .labels, .sid, .runner-ref, .cell-line, .beside, .status-word) {
-  line-height: var(--line-sm);
-}
-.job-list td :is(.status-word, .runner-ref) {
-  display: flex;
-}
-.cell-line {
-  display: flex;
-  align-items: baseline;
-  gap: 0.375rem;
-  min-width: 0;
-}
-.cell-line > .cut {
-  flex: 0 1 auto;
-}
-.cell-line > .sid {
-  flex: none;
-}
-.c-submitter .cell-line {
-  display: block;
-}
-.job-list td.c-submitter {
-  white-space: normal;
   overflow-wrap: anywhere;
 }
-.job-list td:is(.c-job, .c-batch) {
-  padding-block: calc((var(--row) - var(--target) - var(--rule)) / 2);
+.job-list .day-line th,
+.ledger .day-line th {
+  @apply bg-muted/50 px-2 text-xs font-medium;
 }
-.job-name {
-  min-height: var(--target);
-  align-content: center;
-  min-width: var(--target);
-  font-family: var(--font-mono);
-  font-size: var(--mono-size);
-  font-weight: var(--weight-mono-strong);
+.job-list .c-job .cell-line {
+  @apply flex min-w-0 items-baseline gap-2;
 }
-.c-labels .labels {
-  font-size: var(--text-xs);
+.job-name,
+.job-list .c-batch a {
+  @apply min-h-6 min-w-0 content-center touch:min-h-11;
 }
-.job-list td.c-tokens,
-.job-list td.c-cost {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.c-time .age {
-  white-space: nowrap;
-}
-.c-time .age,
-.c-cost .of {
-  color: var(--c-ink-2);
-}
-/* The Cost head carries the unit; a row says it only where the head is not shown. */
+.job-list .sid,
 .unit-inline {
   display: none;
 }
-[data-slot="skeleton"] + [data-slot="skeleton"] {
-  margin-block-start: var(--space-2);
+.c-time .age,
+.c-cost .of {
+  color: var(--muted-foreground);
+}
+.job-list td.c-cost {
+  white-space: normal;
 }
 .sk-row [data-slot="skeleton"] {
-  width: 9rem;
+  @apply max-w-32;
 }
-.sk-row :is(.c-status, .c-cost) [data-slot="skeleton"] {
-  width: 6rem;
+[data-slot="skeleton"] + [data-slot="skeleton"] {
+  @apply mt-2;
 }
-.sk-row .c-job [data-slot="skeleton"] {
-  width: 12rem;
-}
-.sk-row .c-tokens [data-slot="skeleton"] {
-  width: 3rem;
-}
-.sk-row .num [data-slot="skeleton"] {
-  margin-left: auto;
-}
-/* A day line between a list's days. */
-.day-line th {
-  height: var(--row-day);
-  padding: var(--space-2) 0 var(--space-1);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-strong);
-  color: var(--c-ink);
-  border-bottom-color: var(--c-ink-3);
-  vertical-align: bottom;
-}
-
-/* The Batch beside a custom ID identifies the job on a single line. */
-.job-list .job-name + .sid {
-  display: none;
-}
-/* Each tier adds the visible --jobs-* widths and 15.375rem for the Job name. Container
-   conditions cannot use var(). A column at zero width still counts in the day heading’s span. */
-@container job-list (width < 97.375rem) {
-  .job-list .c-submitter > .cell-line {
-    display: none;
-  }
-  .job-list :is(th, td).c-submitter {
-    width: 0;
-    padding: 0;
-    overflow: hidden;
-    visibility: hidden;
+/* The date heading spans all columns. Keep zero-width cells in the fixed layout
+   or the browser divides the space for the job name among the missing columns. */
+@container jobs (width < 100rem) {
+  .job-list :is(td, th).c-submitter {
+    @apply invisible w-0 overflow-hidden px-0;
+    > * {
+      display: none;
+    }
   }
 }
-@container job-list (width < 86.875rem) {
-  .job-list :is(th, td).c-tokens {
-    /* Wrapping inside a hidden cell would still increase the row height. */
-    white-space: nowrap;
-    width: 0;
-    padding: 0;
-    overflow: hidden;
-    visibility: hidden;
+@container jobs (width < 90rem) {
+  .job-list :is(td, th):is(.c-labels, .c-tokens) {
+    @apply invisible w-0 overflow-hidden px-0;
+    > * {
+      display: none;
+    }
   }
 }
-@container job-list (width < 81.875rem) {
-  .job-list :is(th, td).c-labels {
-    width: 0;
-    padding: 0;
-    overflow: hidden;
-    visibility: hidden;
+@container jobs (width < 76rem) {
+  .job-list :is(td, th).c-runner {
+    @apply invisible w-0 overflow-hidden px-0;
+    > * {
+      display: none;
+    }
   }
 }
-
-/* Two lines a job. Line 1: its status and name. Line 2: what stands beside its status, its Batch, its time, its cost.
-   The row is a wrapping flex line; its ::before, a full-width item between the two, breaks it.
- */
-@container job-list (width < 73.625rem) {
+@container jobs (width < 64rem) {
   .job-list,
-  .job-list tbody {
+  .job-list tbody,
+  .job-list .day-line,
+  .job-list .day-line th {
     display: block;
   }
-  /* Keep the visible cells’ headings and row-specific empty positions in the reading order. */
-  .job-list thead,
-  .job-list tr.job-row > td.c-beside:not(:has(.beside)) {
+  .job-list thead {
     @apply sr-only;
   }
-  .job-list thead :is(.c-submitter, .c-labels, .c-runner, .c-tokens) {
-    display: none;
+  .job-list :is(.job-row, .sk-row) {
+    @apply grid items-center gap-x-3 gap-y-1 border-b py-2;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 45%);
+    grid-template-areas:
+      "job status"
+      "batch time"
+      "batch cost";
   }
-  .job-list tr.job-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    column-gap: var(--space-2);
-    padding: var(--space-1) 0;
-    border-bottom: var(--rule) solid var(--c-rule);
+  .job-list tr > td {
+    @apply w-auto min-w-0 border-0 p-0 text-xs;
   }
-  .job-list tr.job-row::before {
-    content: "";
-    flex: 0 0 100%;
-    order: 2;
+  .job-list .c-job {
+    grid-area: job;
   }
-  .job-list tr.job-row > td {
-    display: block;
-    padding: 0;
-    border: 0;
-    min-width: 0;
-    order: 3;
-    margin-top: 2px;
-    font-size: var(--text-xs);
+  .job-list .c-status {
+    grid-area: status;
+    max-width: 15rem;
+    justify-self: end;
   }
-  .job-list tr.job-row > td.c-status {
-    order: 1;
-    flex: none;
-    margin-top: 0;
-    font-size: inherit;
+
+  .job-list .c-batch {
+    grid-area: batch;
   }
-  .job-list tr.job-row > td.c-job {
-    order: 1;
-    flex: 1 1 0;
-    margin-top: 0;
-    font-size: inherit;
+  .job-list .c-time {
+    grid-area: time;
+    justify-self: end;
   }
-  /* Line 2 stays one line of items: what stands beside the status and the time are never cut; each takes its width,
-     wrapping its words if it must, and the Batch takes what is left. A wrapping flex line decides its breaks from each
-     item's smallest size, so these two start from their longest word and the far larger grow gives them first claim. */
-  .job-list tr.job-row > td.c-beside {
-    flex: 1000 1 0;
-    min-width: min-content;
-    max-width: max-content;
-    display: flex;
-    flex-direction: column;
-    white-space: normal;
+  .job-list .c-cost {
+    grid-area: cost;
+    overflow-wrap: anywhere;
   }
-  .condition-detail time {
-    white-space: normal;
-  }
-  .job-list tr.job-row > td.c-batch {
-    flex: 1 1 0;
-  }
-  .job-list tr.job-row > td.c-time {
-    flex: 1000 1 0;
-    min-width: min-content;
-    max-width: max-content;
-    margin-left: auto;
-    text-align: end;
-    white-space: normal;
-  }
-  /* Cost keeps one width, empty or not, so the times line up at its left. */
-  .job-list tr.job-row > td.c-cost {
-    flex: none;
-    width: var(--jobs-cost-narrow);
-  }
-  .job-list tr.job-row > :is(.c-submitter, .c-labels, .c-runner, .c-tokens),
-  .job-list .c-cost .of {
-    display: none;
-  }
-  .job-list .job-name + .sid {
-    display: inline;
+  .job-list .sid {
+    @apply inline shrink-0;
   }
   .job-list .unit-inline {
     display: inline;
-    font-family: var(--font-sans);
-    font-size: var(--text-xs);
-    color: var(--c-ink-2);
   }
-  .job-list tr.day-line,
-  .job-list tr.day-line th {
-    display: block;
-  }
-  .job-list tr.sk-row {
-    display: flex;
-    gap: var(--space-3);
-    padding: var(--space-3) 0;
-    border-bottom: var(--rule) solid var(--c-rule);
-  }
-  .job-list tr.sk-row > td {
-    display: block;
-    border: 0;
-    padding: 0;
-  }
-  .job-list tr.sk-row > td:nth-child(n + 5) {
+  .job-list :is(.c-runner, .c-labels, .c-tokens, .c-submitter, .age, .of) {
     display: none;
   }
 }
-/* Narrower than 30rem, a row with something beside its status gives up its Batch: the two would not both fit. */
-@container job-list (width < 30rem) {
-  .job-list tr.job-row:has(.c-beside .beside) > .c-batch {
-    position: absolute;
-    width: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
+@container jobs (width < 30rem) {
+  .job-list :is(.job-row, .sk-row) {
+    grid-template-areas:
+      "job job"
+      "status status"
+      "batch batch"
+      "time cost";
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
-}
-/* Each line is at least 44px on touch. */
-@media (max-width: 640px), (pointer: coarse) {
-  @container job-list (width < 73.625rem) {
-    .job-list tr.job-row {
-      position: relative;
-      padding: 0;
-      align-items: center;
-    }
-    /* With a fine pointer in a wider window, keep the job name and ID selectable for copying. */
-    .job-list .job-name::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-    }
-    .job-list .c-batch a {
-      position: relative;
-      z-index: 1;
-    }
-    .job-list tr.job-row > td {
-      min-height: var(--control-touch);
-      align-content: center;
-      margin-top: 0;
-    }
-    .job-list tr.job-row > td.c-beside {
-      justify-content: center;
-    }
+  .job-list .c-status {
+    @apply flex flex-wrap items-center gap-2;
   }
-}
-@media (max-width: 640px), (pointer: coarse) {
-  .job-list .c-job .cell-line {
-    align-items: center;
+  .job-list :is(.c-status, .c-time) {
+    justify-self: start;
   }
-  .job-list .c-job .job-name {
-    min-width: min(100%, var(--control-touch));
-    line-height: var(--control-touch);
-  }
-}
-@container job-list (width < 30rem) {
-  .job-list tr.job-row:has(.c-beside .beside) > .c-batch:focus-within {
-    position: static;
-    width: auto;
-    clip-path: none;
-    flex-basis: 100%;
+  .job-list .c-time time {
+    white-space: normal;
   }
 }
 
-/* Coarse pointers keep the same line height on wide screens. */
-@media (pointer: coarse) {
-  @container job-list (width >= 73.625rem) {
-    .job-list tr.job-row > td {
-      height: var(--control-touch);
-      vertical-align: middle;
-      padding-block: 0;
-    }
-  }
-}
-/* Before the list, seen on focus: a way past it. */
-.skip-list:focus {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--control);
-  margin: var(--space-1) 0;
-}
-@media (max-width: 640px), (pointer: coarse) {
-  .skip-list:focus {
-    min-height: var(--control-touch);
-  }
-}
-
-/* ---------- List filters: the button that opens them, then those applied, in words, and Clear ---------- */
-.list-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-3);
-  margin-bottom: var(--space-3);
-  font-size: var(--text-sm);
-  overflow-wrap: anywhere;
-}
-/* Its items wrap among the button and Clear, so a few words take no line of their own. */
-.list-filters > ul {
-  display: contents;
-  white-space: pre-wrap;
-  list-style: none;
-}
-/* A sheet's fields, which scroll between its title and its footer. */
-.sheet-b {
-  display: grid;
-  gap: var(--space-3);
-  padding: var(--space-1) var(--space-4);
-  overflow-y: auto;
-}
-
-/* ---------- Filters in a row: Usage's form, stacked at narrow widths ---------- */
-.filters {
-  margin-bottom: var(--space-3);
-  border-bottom: var(--rule) solid var(--c-rule);
-}
-.filters-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-4);
-  padding: var(--space-1) 0;
-}
-/* A filter's label beside its control, its refusal under the control. A text field's track sets its
-   width, which the field fills; a select takes its options' width. */
+/* Usage keeps validation messages under their controls when the form wraps. */
 .filter-field {
-  display: inline-grid;
-  grid-template-columns: auto auto;
-  align-items: center;
-  gap: var(--space-1) var(--space-2);
-}
-.filter-field:has(> input) {
-  grid-template-columns: auto 11rem;
+  @apply grid min-w-0 items-center gap-1 md:inline-grid md:grid-cols-[auto_auto] md:gap-x-2;
 }
 .filter-field > .field-error {
-  grid-column: 2;
+  @apply md:col-start-2;
 }
 .filter-field > label {
-  font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
-  color: var(--c-ink-2);
-}
-.filter-act {
-  display: inline-flex;
-  gap: var(--space-2);
-}
-@media (width > 760px) {
-  .filters-row:has(.field-error) {
-    align-items: start;
-  }
-}
-@media (max-width: 760px) {
-  .filters-row {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .filter-field,
-  .filter-field:has(> input) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .filter-field > .field-error {
-    grid-column: auto;
-  }
+  @apply text-sm font-medium;
 }
 
-/* ---------- The end of a list: how many were read, that the hub gives no total, and how to read on ---------- */
-.list-end {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
-  align-items: center;
-  padding-top: var(--space-3);
-  color: var(--c-ink-2);
-  font-size: var(--text-xs);
-}
-
-/* The Organization name and its control wrap together above the member records. */
-.org-name {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
-  overflow-wrap: anywhere;
-  margin-bottom: var(--space-4);
-}
 .record-section {
-  margin-block: var(--space-4) var(--space-7);
+  margin-block: --spacing(4) --spacing(12);
 }
 .record-section > :is(h2, p, table) {
-  margin-bottom: var(--space-2);
+  margin-bottom: --spacing(2);
 }
 .records.is-fit {
   width: auto;
@@ -1614,8 +770,8 @@ p mark.placeholder {
   position: relative;
   display: flex;
   align-items: baseline;
-  gap: var(--space-2);
-  min-height: var(--control);
+  gap: --spacing(2);
+  min-height: --spacing(8);
   cursor: pointer;
 }
 /* The radio stands above the label's cover, so a press on it reaches it. */
@@ -1631,62 +787,35 @@ p mark.placeholder {
 }
 .role-choice [data-slot="field-description"] {
   display: block;
-  font-weight: var(--weight-regular);
+  font-weight: normal;
 }
 @media (max-width: 640px), (pointer: coarse) {
   .role-choice {
-    min-height: var(--control-touch);
+    min-height: --spacing(11);
   }
 }
 
-/* ---------- Job subject and record: facts beside the working part on a wide page ---------- */
-.job-address {
-  overflow-wrap: anywhere;
-}
+/* Keep the facts in a rail only where the main record can still show both limits. */
 .subject {
-  font-family: var(--font-mono);
-  font-weight: var(--weight-mono-strong);
-  overflow-wrap: anywhere;
-}
-.whole-id {
-  white-space: break-spaces;
+  @apply font-mono font-medium wrap-anywhere;
 }
 .subject .kind {
-  display: block;
-  margin-bottom: var(--space-1);
-  color: var(--c-ink-2);
-  font: var(--weight-medium) var(--text-sm) / var(--leading) var(--font-sans);
-}
-.record-with-aside,
-.record-sections {
-  display: grid;
-  gap: var(--space-4);
-  min-width: 0;
+  @apply mb-1 block font-sans text-sm text-muted-foreground;
 }
 .record-with-aside {
-  margin-top: var(--space-4);
-  align-items: start;
+  @apply mt-4 grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(20rem,1fr)] lg:gap-x-8;
 }
 .record-sections {
-  grid-template-columns: minmax(0, 1fr);
-}
-/* Above 1000px the record has 36.5rem for its limits, 20rem for facts, a 3rem gap
-   and two page gutters of 1.5rem. Below that budget the facts follow the record. */
-@media (width > 62.5rem) {
-  .record-with-aside {
-    grid-template-columns: minmax(0, 2fr) minmax(20rem, 1fr);
-    column-gap: var(--space-7);
-  }
+  @apply grid min-w-0 grid-cols-1 gap-4;
 }
 .record-sections section,
 .facts-aside {
-  border-top: var(--rule-heavy) solid var(--c-rule-strong);
-  padding-top: var(--space-2);
-  min-width: 0;
+  @apply min-w-0 border-t pt-3;
 }
 .record-with-aside h2 {
-  margin-bottom: var(--space-2);
+  @apply mb-2;
 }
+
 /* Tall job labels beside the timeline, or a sliver of the jump row below the earlier
    button, can take the browser's scroll anchor from the Event the reader scrolled to. */
 .facts-aside,
@@ -1715,100 +844,64 @@ p mark.placeholder {
   inset-inline: 0;
   top: 50%;
   transform: translateY(-50%);
-  min-height: max(100%, var(--target));
+  min-height: max(100%, --spacing(6));
 }
 @media (max-width: 640px), (pointer: coarse) {
   .facts-aside .stands-alone::after,
   .ev-id.stands-alone::after {
-    min-height: max(100%, var(--control-touch));
+    min-height: max(100%, --spacing(11));
   }
-}
-.selectable {
-  user-select: all;
-  -webkit-user-select: all;
-}
-.sub {
-  display: block;
-  font-size: var(--text-xs);
-  color: var(--c-ink-2);
 }
 
 /* ---------- Job status, control requests and their consequences ---------- */
 .job-status .beside {
   display: block;
-  margin-top: var(--space-1);
+  margin-top: --spacing(1);
 }
 .job-status .beside .mark {
-  margin-right: var(--space-1);
+  margin-right: --spacing(1);
 }
 .job-status .note {
-  max-width: var(--measure);
+  max-width: 65ch;
 }
-.status-lg {
-  font-size: var(--text-lg);
-}
+
 .job-controls:has(> button) {
-  margin-top: var(--space-3);
+  margin-top: --spacing(3);
   align-items: flex-start;
 }
 .job-controls ~ .note {
-  margin-top: var(--space-1);
-  max-width: var(--measure);
+  margin-top: --spacing(1);
+  max-width: 65ch;
   overflow-wrap: anywhere;
 }
 
-/* ---------- Current activity is live only at the Runner’s report ---------- */
+/* The activity belongs to the last Runner report. It can include long tool names. */
 .record-sections .activity {
-  background: var(--muted);
-  border-color: var(--c-lamp-ink);
-  padding: var(--space-3);
-  overflow-wrap: anywhere;
+  @apply rounded-lg border-0 bg-muted/50 p-4 wrap-anywhere;
 }
 .activity div > h3,
 .activity li {
-  margin-top: var(--space-2);
+  @apply mt-2;
 }
-.activity h3,
-.activity .sid {
-  color: var(--c-ink-2);
+.activity h3 {
+  @apply text-muted-foreground;
 }
-.activity .sid {
-  white-space: normal;
-}
-.activity ul {
-  margin: 0;
+.limit dd {
+  @apply font-mono;
 }
 
-/* ---------- Job limits and the scale of measured cost against the budget ---------- */
-.limits {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-4);
-}
-.limit {
-  min-width: 0;
-}
-.limit h3 .unit {
-  font-weight: var(--weight-regular);
-}
-.limit-value,
-.limit dd {
-  font-family: var(--font-mono);
-  overflow-wrap: anywhere;
-}
-.limit-value {
-  font-size: var(--text-lg);
-}
+/* These figures measure use against a limit, so they keep native meter semantics.
+   A slanted end mark distinguishes reaching the limit from rounding to a full bar. */
 .scale {
   position: relative;
-  border-right: var(--rule-heavy) solid var(--c-ink-2);
-  margin-block: var(--space-2);
+  border-right: 1px solid var(--muted-foreground);
+  margin-block: --spacing(2);
 }
 .scale meter,
 .ledger meter {
   display: block;
   width: 100%;
-  height: var(--space-2);
+  height: --spacing(2);
   appearance: none;
   background: transparent;
   border: none;
@@ -1817,22 +910,22 @@ p mark.placeholder {
   height: 100%;
   background: transparent;
   border: 0;
-  border-bottom: var(--rule) dashed var(--c-ink-3);
+  border-bottom: 1px dashed var(--muted-foreground);
   border-radius: 0;
 }
 .scale meter::-webkit-meter-optimum-value,
 .ledger meter::-webkit-meter-optimum-value {
-  background: var(--c-link);
+  background: var(--foreground);
 }
 .scale meter::-moz-meter-bar,
 .ledger meter::-moz-meter-bar {
-  background: var(--c-link);
+  background: var(--foreground);
 }
 .scale.is-over::after {
   content: "";
   position: absolute;
   inset: -2px 0;
-  border-right: 2px solid var(--c-failed);
+  border-right: 2px solid var(--destructive);
   transform: skewX(-25deg);
 }
 @media (max-width: 640px) {
@@ -1841,15 +934,8 @@ p mark.placeholder {
   }
 }
 
-/* ---------- Output or failure: the complete text once, with an eight-line preview ---------- */
-.output-or-failure-head {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  justify-content: space-between;
-}
 .output-or-failure .text-preview {
-  margin-top: var(--space-2);
+  margin-top: --spacing(2);
 }
 .text-preview > *,
 .text-preview > * > span {
@@ -1857,22 +943,18 @@ p mark.placeholder {
   font: inherit;
 }
 .preview:not(:has(> button[aria-expanded="true"])) > .text-preview > * {
-  max-block-size: calc(var(--job-preview-lines) * 1lh);
+  max-block-size: 8lh;
   overflow-y: clip;
 }
 .preview > button {
-  margin-top: var(--space-1);
+  margin-top: --spacing(1);
 }
 
-/* ---------- The Events heading, Expand all and which Events to show ---------- */
-.head-sentence {
-  margin-block: var(--space-2) var(--space-1);
-}
 .tl {
   min-width: 0;
-  border-top: var(--rule-heavy) solid var(--c-rule-strong);
+  border-top: 1px solid var(--border);
 }
-@media (width > 62.5rem) {
+@media (width >= 64rem) {
   .record-with-aside > .tl {
     grid-column: 1;
   }
@@ -1888,10 +970,10 @@ p mark.placeholder {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2) var(--space-3);
+  gap: --spacing(2) --spacing(3);
 }
 .tl-head {
-  padding-block: var(--space-3);
+  padding-block: --spacing(3);
 }
 .tl-head h2 {
   margin: 0;
@@ -1899,7 +981,7 @@ p mark.placeholder {
 .read,
 .run-gap,
 .ev-time {
-  color: var(--c-ink-2);
+  color: var(--muted-foreground);
 }
 /* Keep room for the added-page sentence before it is announced. */
 .tl-head .read {
@@ -1908,52 +990,21 @@ p mark.placeholder {
 .tl-choices {
   margin-inline-start: auto;
 }
-.seg {
-  display: inline-flex;
-  margin: 0;
-  padding: 0;
-  min-inline-size: 0;
-  border: var(--rule) solid var(--c-field-edge);
-  border-radius: var(--radius);
-}
-.seg label {
-  display: inline-flex;
-  align-items: center;
-  padding-inline: var(--space-2);
-  min-height: var(--control);
-  cursor: pointer;
-}
-.seg label + label {
-  border-inline-start: var(--rule) solid var(--c-field-edge);
-}
-.seg label:has(:checked) {
-  background: var(--primary);
-  color: var(--primary-foreground);
-  font-weight: var(--weight-strong);
-}
-.seg label:has(:focus-visible) {
-  outline: 2px solid var(--c-focus);
-  outline-offset: 2px;
-  z-index: 1;
-}
-.seg label:hover {
-  text-decoration: underline;
-}
 .jump-row,
 .events-edge-note {
-  border-top: var(--rule) solid var(--c-rule);
-  padding-block: var(--space-2);
+  border-top: 1px solid var(--border);
+  padding-block: --spacing(2);
 }
 .jump-row > span:first-child,
 .read {
   font-size: var(--text-xs);
 }
 .jump-row a {
-  gap: var(--space-1);
+  gap: --spacing(1);
   justify-content: center;
 }
 .events-edge-note {
-  --edge-control: var(--control);
+  --edge-control: --spacing(8);
   display: grid;
 }
 .events-edge-note > * {
@@ -1962,7 +1013,7 @@ p mark.placeholder {
 .events-edge-note > div {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: var(--space-3);
+  column-gap: --spacing(3);
   align-items: start;
 }
 .events-edge-note > p,
@@ -1984,31 +1035,31 @@ p mark.placeholder {
 }
 .run-h,
 .timeline .day-line {
-  background: var(--c-ground-2);
-  border-block-start: var(--rule-heavy) solid var(--c-rule-strong);
-  padding: var(--space-2);
+  background: var(--muted);
+  border-block-start: 1px solid var(--border);
+  padding: --spacing(2);
 }
 .run-h h3 {
-  font-size: var(--text-md);
+  font-size: var(--text-base);
 }
-.run-h .mono {
+.run-h .font-mono {
   overflow-wrap: anywhere;
 }
 .run-gap {
-  padding: var(--space-3) var(--space-2);
-  border-top: var(--rule) dashed var(--c-ink-3);
+  padding: --spacing(3) --spacing(2);
+  border-top: 1px dashed var(--muted-foreground);
 }
 .timeline .day-line {
-  font-weight: var(--weight-strong);
+  font-weight: var(--font-weight-semibold);
 }
 .ev {
   display: grid;
   grid-template-columns: minmax(3ch, max-content) 8ch minmax(0, 1fr) minmax(0, 10rem);
   grid-template-areas: "number time body rail";
   align-items: start;
-  column-gap: var(--space-3);
-  padding: var(--space-2) var(--space-1);
-  border-block-start: var(--rule) solid var(--c-rule);
+  column-gap: --spacing(3);
+  padding: --spacing(2) --spacing(1);
+  border-block-start: 1px solid var(--border);
   overflow-wrap: anywhere;
 }
 .ev-id {
@@ -2019,7 +1070,7 @@ p mark.placeholder {
 .ev-time {
   grid-area: time;
   font-size: var(--text-xs);
-  padding-block-start: var(--space-1);
+  padding-block-start: --spacing(1);
 }
 /* A trigger shares its label's line where there is room. Text and what opens take the whole width. */
 .ev-body {
@@ -2028,7 +1079,7 @@ p mark.placeholder {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1) var(--space-2);
+  gap: --spacing(1) --spacing(2);
 }
 .ev-body :is(p, .rec, .call, .code),
 .ev-folded {
@@ -2037,52 +1088,52 @@ p mark.placeholder {
 }
 .ev-body .say {
   white-space: pre-wrap;
-  max-inline-size: var(--measure);
+  max-inline-size: 65ch;
 }
 .ev-body .call .code,
 .ev-body .rec .code {
-  margin-block-start: var(--space-1);
+  margin-block-start: --spacing(1);
 }
 .ev-body .rec .code {
-  color: var(--c-ink);
+  color: var(--foreground);
 }
 .ev-folded {
-  margin-block-start: var(--space-1);
+  margin-block-start: --spacing(1);
 }
 .ev-folded > * + * {
-  margin-block-start: var(--space-2);
+  margin-block-start: --spacing(2);
 }
 .ev-folded .thinking {
-  color: var(--c-ink-2);
+  color: var(--muted-foreground);
 }
 .ev-body .rec {
-  color: var(--c-ink-2);
+  color: var(--muted-foreground);
 }
 .ev.is-error .ev-body > strong {
-  color: var(--c-failed);
+  color: var(--destructive);
 }
 .conv-sub .ev-body {
-  border-inline-start: var(--rule) solid var(--c-ink-3);
-  padding-inline-start: var(--space-3);
+  border-inline-start: 1px solid var(--muted-foreground);
+  padding-inline-start: --spacing(3);
 }
 .ev-rail {
   grid-area: rail;
   display: grid;
   text-align: end;
   font-size: var(--text-xs);
-  color: var(--c-ink-2);
+  color: var(--muted-foreground);
 }
 .tl:has(.view-records:checked) :is(.ev:not(.is-runner, .is-error, .is-live), .jump-content) {
   display: none;
 }
 .ev.is-live {
   display: block;
-  padding: var(--space-3);
-  border-color: var(--c-lamp-ink);
+  padding: --spacing(3);
+  border-color: var(--color-live);
   background: var(--muted);
 }
 .is-live .mark-running {
-  color: var(--c-running);
+  color: var(--color-live);
 }
 
 /* ---------- The polite notice stays within reach while the reader is above arriving Events ---------- */
@@ -2092,19 +1143,16 @@ p mark.placeholder {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
+  gap: --spacing(2);
+  padding: --spacing(2) --spacing(3);
   justify-content: space-between;
-  border-block-start: var(--rule) solid var(--c-field-edge);
-  background: var(--c-ground);
+  border-block-start: 1px solid var(--input);
+  background: var(--background);
   z-index: 2;
 }
 @media (max-width: 640px), (pointer: coarse) {
   .events-edge-note {
-    --edge-control: var(--control-touch);
-  }
-  .seg label {
-    min-height: var(--control-touch);
+    --edge-control: --spacing(11);
   }
   .jump-row {
     row-gap: 0;
@@ -2117,7 +1165,7 @@ p mark.placeholder {
   .ev {
     grid-template-columns: auto minmax(0, 1fr);
     grid-template-areas: "number time" ". body" ". rail";
-    gap: var(--space-1) var(--space-2);
+    gap: --spacing(1) --spacing(2);
   }
   .ev-time {
     align-self: center;
@@ -2127,22 +1175,9 @@ p mark.placeholder {
     text-align: start;
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-1) var(--space-2);
+    gap: --spacing(1) --spacing(2);
   }
 }
-@media (forced-colors: active) {
-  .seg label:has(:checked) {
-    outline: 2px solid SelectedItem;
-    outline-offset: -3px;
-  }
-}
-
-/* A current count of zero has no running lamp. */
-.ledger .is-zero .s-running,
-.ledger .is-zero .mark-running {
-  color: var(--c-ink-2);
-}
-
 /* A ledger's last cell, a count or what measures or opens a row, stands at the end on one line. */
 .ledger td:last-child {
   text-align: end;
@@ -2151,28 +1186,21 @@ p mark.placeholder {
 
 /* A count crossing zero must not move the next row when its link appears or disappears. */
 .ledger.by-share tbody tr {
-  height: var(--row);
+  height: 2.25rem;
 }
 .ledger.by-share tbody :is(th, td) {
   padding-block: 0;
 }
 @media (max-width: 640px), (pointer: coarse) {
   .ledger.by-share tbody tr {
-    /* A 44px link plus the collapsed borders beside the total. */
-    height: calc(var(--control-touch) + var(--rule-heavy));
+    height: calc(--spacing(11) + 1px);
   }
 }
-.ledger + .note {
-  display: block;
-}
 .ledger.by-share {
-  --ledger-track: var(--c-ground-2);
+  --ledger-track: var(--muted);
 }
 .ledger.by-share thead th:nth-child(3) {
-  width: calc(var(--ledger-bar) + var(--space-3));
-}
-.ledger :is(th, td) {
-  vertical-align: middle;
+  width: calc(8rem + --spacing(3));
 }
 .ledger meter {
   background: var(--ledger-track, transparent);
@@ -2189,23 +1217,22 @@ p mark.placeholder {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr));
   align-items: start;
-  gap: var(--space-7);
-  margin-top: var(--space-4);
+  gap: --spacing(12);
+  margin-top: --spacing(4);
 }
 .ledger-layout > section {
   container-type: inline-size;
-  border-top: var(--rule-heavy) solid var(--c-rule-strong);
-  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+  padding-top: --spacing(2);
   min-width: 0;
 }
 .ledger-layout h2,
-.ledger-layout .ledger th,
-details > .ledger th {
+.ledger-layout .ledger th {
   overflow-wrap: anywhere;
 }
 .ledger-layout .bar-cell {
-  width: var(--ledger-bar);
-  min-width: var(--ledger-bar);
+  width: 8rem;
+  min-width: 8rem;
 }
 .ledger.by-cost time {
   white-space: normal;
@@ -2223,29 +1250,19 @@ details > .ledger th {
 .ledger .runner-ref > a {
   max-width: 100%;
 }
-.report-range {
-  color: var(--c-ink);
-}
-.report-range + .note {
-  max-width: var(--measure);
-}
-.ledger.by-cost .label-value {
-  white-space: pre-wrap;
-}
+
 .bar-cell meter::-webkit-meter-optimum-value {
   min-width: 1px;
 }
 .bar-cell meter::-moz-meter-bar {
   min-width: 1px;
 }
-.day-name {
-  color: var(--c-ink-2);
-}
+
 .ledger tr.is-last-day-of-week > * {
-  border-bottom: var(--rule) solid var(--c-ink-3);
+  border-bottom: 1px solid var(--muted-foreground);
 }
 .ledger tfoot .num {
-  font-weight: var(--weight-mono-strong);
+  font-weight: var(--font-weight-medium);
 }
 @container (max-width: 30rem) {
   .ledger .bar-cell {
@@ -2258,6 +1275,6 @@ details > .ledger th {
 
 @container (max-width: 20rem) {
   .ledger.by-cost :is(th, td):nth-child(-n + 3) {
-    padding-inline-end: var(--space-1);
+    padding-inline-end: --spacing(1);
   }
 }

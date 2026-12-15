@@ -103,9 +103,7 @@ export function BatchControls(props: { batch: Batch }) {
           status = element;
         }}
       >
-        <div class="status-lg">
-          <BatchStatus batch={props.batch} />
-        </div>
+        <BatchStatus batch={props.batch} />
         <BatchConditions batch={props.batch} detailed />
         <Show when={cancellationStarted()}>
           <p class="note">{finality}</p>
@@ -223,7 +221,7 @@ export function BatchControls(props: { batch: Batch }) {
         controller={confirmCancel}
         heading={() => (
           <>
-            Cancel the Batch <code class="job-address">{props.batch.id}</code>?
+            Cancel the Batch <code class="wrap-anywhere">{props.batch.id}</code>?
           </>
         )}
         confirm={() => "Cancel the Batch"}

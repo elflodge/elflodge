@@ -892,7 +892,7 @@ test("a member can read a failure reason added by a newer hub on the job and its
   const full = event.getByCSS(".ev-body");
   await expect.element(full).toBeVisible();
   await expect.element(full).toMatchTextContent(words);
-  const fullReason = full.getByCSS("code.failure-reason");
+  const fullReason = full.getByCSS("code").filter({ hasText: quoted });
   (await full.findElement()).scrollIntoView({ block: "center" });
   await expect.element(fullReason).toHaveTextContent(quoted);
   await expect.element(fullReason).toBeInViewport({ ratio: 1 });

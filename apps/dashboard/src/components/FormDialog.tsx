@@ -215,7 +215,7 @@ function OpenForm<A, T>(
                 payload,
               )}
               {/* In the dialog from the start, so that a screen reader says what is written into it. */}
-              <p role="status" class={props.pending() ? "note" : "vh"}>
+              <p role="status" class={props.pending() ? "note" : "sr-only"}>
                 {props.pending() ? "Working…" : ""}
               </p>
               <Show when={refusal()?.alert} keyed>

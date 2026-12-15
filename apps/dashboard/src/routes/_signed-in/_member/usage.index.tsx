@@ -27,7 +27,7 @@ export const Route = createFileRoute("/_signed-in/_member/usage/")({
     return (
       <>
         <UsageLedgers pendingGroupBy={search().groupBy} />
-        <p class="vh" role="status">
+        <p class="sr-only" role="status">
           Loading Usage
         </p>
       </>

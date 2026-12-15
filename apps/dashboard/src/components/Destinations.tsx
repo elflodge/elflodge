@@ -1,6 +1,8 @@
 import { Link, linkOptions, useLinkProps } from "@tanstack/solid-router";
 import { Show } from "solid-js";
 
+import { buttonVariants } from "~/components/ui/button";
+
 /**
  * The pages the bar leads to, in its order. A page the bar leads to adds its line here, checked by
  * the router as a link's options are. `activeOptions` says when the entry is the current
@@ -24,20 +26,28 @@ export function Destinations(props: { class: string }) {
     <ul class={props.class}>
       {DESTINATIONS.map(({ label, ...options }) => (
         <li>
-          <Link {...options}>{label}</Link>
+          <Link
+            {...options}
+            class={buttonVariants({
+              variant: "ghost",
+              class: "w-full justify-start aria-[current=page]:bg-muted",
+            })}
+          >
+            {label}
+          </Link>
         </li>
       ))}
     </ul>
   );
 }
 
-/** The active link's label when the destinations have folded into the account menu. */
+/** The active link's label when the destinations have folded into Menu. */
 export function CurrentDestination() {
   return DESTINATIONS.map(({ label, ...options }) => {
     const link = useLinkProps(options);
     return (
       <Show when={link["aria-current"] === "page"}>
-        <span class="here">{label}</span>
+        <span class="shrink-0 font-medium lg:hidden">{label}</span>
       </Show>
     );
   });

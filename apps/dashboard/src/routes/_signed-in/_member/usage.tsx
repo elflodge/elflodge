@@ -270,7 +270,7 @@ function ReportForm(props: { report?: UsageReport; error?: unknown }) {
       ref={(el) => {
         form = el;
       }}
-      class="filters"
+      class="mb-4 border-b pb-3"
       aria-label="Usage report"
       onInput={({ currentTarget }) => checkWindow(currentTarget)}
       onSubmit={async (event) => {
@@ -283,7 +283,7 @@ function ReportForm(props: { report?: UsageReport; error?: unknown }) {
         setGroup(undefined);
       }}
     >
-      <div class="filters-row">
+      <div class="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:has-[.field-error]:items-start">
         {/* Desktop Firefox 125 and Safari 17.5 have no month picker. */}
         <Field class="filter-field" label="Range" error={field("range")}>
           <FieldControl
@@ -343,7 +343,7 @@ function ReportForm(props: { report?: UsageReport; error?: unknown }) {
             />
           </Field>
         </Show>
-        <span class="filter-act">
+        <span class="inline-flex gap-2">
           <Button type="submit" variant="default" disabled={pending()} focusableWhenDisabled>
             Show
           </Button>

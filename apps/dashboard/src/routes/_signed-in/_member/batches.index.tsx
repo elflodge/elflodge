@@ -31,7 +31,7 @@ export const Route = createFileRoute("/_signed-in/_member/batches/")({
   pendingComponent: () => (
     <>
       <BatchTable />
-      <p role="status" class="vh">
+      <p role="status" class="sr-only">
         Loading Batches
       </p>
     </>
@@ -90,7 +90,10 @@ function BatchList() {
           />
         }
       >
-        <a class="vh skip-list" href={`#${listPages["/batches"].end}`}>
+        <a
+          class="sr-only focus:not-sr-only focus:inline-flex focus:min-h-11 focus:items-center"
+          href={`#${listPages["/batches"].end}`}
+        >
           Skip to the end of the list
         </a>
         <BatchTable batches={list.data.batches} />
@@ -123,7 +126,7 @@ function BatchTable(props: { batches?: ListedBatch[] }) {
         role="table"
         aria-hidden={props.batches ? undefined : "true"}
       >
-        <caption class="vh">Batches</caption>
+        <caption class="sr-only">Batches</caption>
         <thead role="rowgroup">
           <tr role="row">
             {COLUMNS.map(({ cell, heading }) => (
@@ -160,7 +163,7 @@ function BatchTable(props: { batches?: ListedBatch[] }) {
                         to="/batches/$id"
                         params={{ id: batch().id }}
                         title={batch().id}
-                        class="cut mono stands-alone"
+                        class="cut font-mono stands-alone"
                       >
                         {batch().id}
                       </Link>

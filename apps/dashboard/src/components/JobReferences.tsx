@@ -36,12 +36,12 @@ export function RunnerReference(props: {
         <Show
           when={props.linked}
           fallback={
-            <span class="cut mono" title={props.runner?.name}>
+            <span class="cut font-mono" title={props.runner?.name}>
               {props.runner?.name}
             </span>
           }
         >
-          <Link class="mono stands-alone" to="/runners" hash={props.runner?.id}>
+          <Link class="font-mono stands-alone" to="/runners" hash={props.runner?.id}>
             {props.runner?.name}
           </Link>
         </Show>
@@ -54,7 +54,7 @@ export function RunnerReference(props: {
           class={["mark", props.runner?.connected ? "mark-connected" : "mark-disconnected"]}
           aria-hidden="true"
         />
-        <span class="vh">{props.runner?.connected ? "connected" : "not connected"}</span>
+        <span class="sr-only">{props.runner?.connected ? "connected" : "not connected"}</span>
       </Show>
     </span>
   );
