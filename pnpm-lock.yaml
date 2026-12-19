@@ -222,32 +222,32 @@ catalogs:
       specifier: ^2.5.0
       version: 2.5.0
     '@orpc/client':
-      specifier: 2.0.0-beta.54
-      version: 2.0.0-beta.54
+      specifier: 2.0.0-beta.55
+      version: 2.0.0-beta.55
     '@orpc/contract':
-      specifier: 2.0.0-beta.54
-      version: 2.0.0-beta.54
+      specifier: 2.0.0-beta.55
+      version: 2.0.0-beta.55
     '@orpc/effect':
-      specifier: 2.0.0-beta.54
-      version: 2.0.0-beta.54
+      specifier: 2.0.0-beta.55
+      version: 2.0.0-beta.55
     '@orpc/json-schema':
-      specifier: 2.0.0-beta.54
-      version: 2.0.0-beta.54
+      specifier: 2.0.0-beta.55
+      version: 2.0.0-beta.55
     '@orpc/openapi':
-      specifier: 2.0.0-beta.54
-      version: 2.0.0-beta.54
+      specifier: 2.0.0-beta.55
+      version: 2.0.0-beta.55
     '@orpc/server':
-      specifier: 2.0.0-beta.54
-      version: 2.0.0-beta.54
+      specifier: 2.0.0-beta.55
+      version: 2.0.0-beta.55
     '@orpc/shared':
-      specifier: 2.0.0-beta.54
-      version: 2.0.0-beta.54
+      specifier: 2.0.0-beta.55
+      version: 2.0.0-beta.55
     '@orpc/tanstack-query':
-      specifier: 2.0.0-beta.54
-      version: 2.0.0-beta.54
+      specifier: 2.0.0-beta.55
+      version: 2.0.0-beta.55
     '@orpc/zod':
-      specifier: 2.0.0-beta.54
-      version: 2.0.0-beta.54
+      specifier: 2.0.0-beta.55
+      version: 2.0.0-beta.55
     '@solidjs/vite-plugin':
       specifier: ^3.0.1
       version: 3.0.1
@@ -529,16 +529,16 @@ importers:
         version: 2.5.0
       '@orpc/client':
         specifier: 'catalog:'
-        version: 2.0.0-beta.54
+        version: 2.0.0-beta.55
       '@orpc/contract':
         specifier: 'catalog:'
-        version: 2.0.0-beta.54
+        version: 2.0.0-beta.55
       '@orpc/openapi':
         specifier: 'catalog:'
-        version: 2.0.0-beta.54(crossws@0.4.17(srvx@1.0.8))
+        version: 2.0.0-beta.55(crossws@0.4.17(srvx@1.0.8))
       '@orpc/tanstack-query':
         specifier: 'catalog:'
-        version: 2.0.0-beta.54(@tanstack/query-core@5.107.1)(crossws@0.4.17(srvx@1.0.8))
+        version: 2.0.0-beta.55(@tanstack/query-core@5.107.1)(crossws@0.4.17(srvx@1.0.8))
       '@solidjs/web':
         specifier: 'catalog:'
         version: 2.0.5(solid-js@2.0.5)
@@ -596,10 +596,10 @@ importers:
         version: 1.7.29(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-call@1.4.6(zod@4.6.7))(jose@6.2.12)(kysely@0.29.9)(nanostores@1.5.5)
       '@orpc/server':
         specifier: 'catalog:'
-        version: 2.0.0-beta.54(crossws@0.4.17(srvx@1.0.8))
+        version: 2.0.0-beta.55(crossws@0.4.17(srvx@1.0.8))
       '@orpc/shared':
         specifier: 'catalog:'
-        version: 2.0.0-beta.54
+        version: 2.0.0-beta.55
       '@solidjs/vite-plugin':
         specifier: 'catalog:'
         version: 3.0.1(@babel/core@7.29.7(supports-color@10.2.2))(@solidjs/web@2.0.5(solid-js@2.0.5))(@types/node@22.20.7)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1))(esbuild@0.28.2)(jiti@2.7.0)(solid-js@2.0.5)(typescript@7.0.2)(yaml@2.9.1)
@@ -638,22 +638,22 @@ importers:
         version: 2.1.11(hono@5.0.0-rc.1)
       '@orpc/effect':
         specifier: 'catalog:'
-        version: 2.0.0-beta.54(crossws@0.4.17(srvx@1.0.8))(effect@4.2.0)
+        version: 2.0.0-beta.55(crossws@0.4.17(srvx@1.0.8))(effect@4.2.0)
       '@orpc/json-schema':
         specifier: 'catalog:'
-        version: 2.0.0-beta.54(crossws@0.4.17(srvx@1.0.8))
+        version: 2.0.0-beta.55(crossws@0.4.17(srvx@1.0.8))
       '@orpc/openapi':
         specifier: 'catalog:'
-        version: 2.0.0-beta.54(crossws@0.4.17(srvx@1.0.8))
+        version: 2.0.0-beta.55(crossws@0.4.17(srvx@1.0.8))
       '@orpc/server':
         specifier: 'catalog:'
-        version: 2.0.0-beta.54(crossws@0.4.17(srvx@1.0.8))
+        version: 2.0.0-beta.55(crossws@0.4.17(srvx@1.0.8))
       '@orpc/shared':
         specifier: 'catalog:'
-        version: 2.0.0-beta.54
+        version: 2.0.0-beta.55
       '@orpc/zod':
         specifier: 'catalog:'
-        version: 2.0.0-beta.54(crossws@0.4.17(srvx@1.0.8))(zod@4.6.7)
+        version: 2.0.0-beta.55(crossws@0.4.17(srvx@1.0.8))(zod@4.6.7)
       '@standard-schema/utils':
         specifier: 'catalog:'
         version: 0.3.0
@@ -708,10 +708,10 @@ importers:
         version: 1.8.0(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(undici@8.12.4)(ws@8.21.0)(zod@4.6.7)
       '@orpc/client':
         specifier: 'catalog:'
-        version: 2.0.0-beta.54
+        version: 2.0.0-beta.55
       '@orpc/contract':
         specifier: 'catalog:'
-        version: 2.0.0-beta.54
+        version: 2.0.0-beta.55
       '@testcontainers/postgresql':
         specifier: 'catalog:'
         version: 12.2.2(supports-color@10.2.2)
@@ -795,16 +795,16 @@ importers:
         version: link:../../packages/pi-durable-extension-adapter
       '@orpc/client':
         specifier: 'catalog:'
-        version: 2.0.0-beta.54
+        version: 2.0.0-beta.55
       '@orpc/contract':
         specifier: 'catalog:'
-        version: 2.0.0-beta.54
+        version: 2.0.0-beta.55
       '@orpc/effect':
         specifier: 'catalog:'
-        version: 2.0.0-beta.54(crossws@0.4.17(srvx@1.0.8))(effect@4.2.0)
+        version: 2.0.0-beta.55(crossws@0.4.17(srvx@1.0.8))(effect@4.2.0)
       '@orpc/openapi':
         specifier: 'catalog:'
-        version: 2.0.0-beta.54(crossws@0.4.17(srvx@1.0.8))
+        version: 2.0.0-beta.55(crossws@0.4.17(srvx@1.0.8))
       '@standard-schema/utils':
         specifier: 'catalog:'
         version: 0.3.0
@@ -880,19 +880,19 @@ importers:
         version: 4.2.0(effect@4.2.0)
       '@orpc/client':
         specifier: 'catalog:'
-        version: 2.0.0-beta.54
+        version: 2.0.0-beta.55
       '@orpc/contract':
         specifier: 'catalog:'
-        version: 2.0.0-beta.54
+        version: 2.0.0-beta.55
       '@orpc/openapi':
         specifier: 'catalog:'
-        version: 2.0.0-beta.54(crossws@0.4.17(srvx@1.0.8))
+        version: 2.0.0-beta.55(crossws@0.4.17(srvx@1.0.8))
       '@orpc/server':
         specifier: 'catalog:'
-        version: 2.0.0-beta.54(crossws@0.4.17(srvx@1.0.8))
+        version: 2.0.0-beta.55(crossws@0.4.17(srvx@1.0.8))
       '@orpc/shared':
         specifier: 'catalog:'
-        version: 2.0.0-beta.54
+        version: 2.0.0-beta.55
       '@standard-schema/utils':
         specifier: 'catalog:'
         version: 0.3.0
@@ -940,7 +940,7 @@ importers:
         version: 3.7.2(picomatch@4.0.7)(rollup@4.65.0)
       trpc-cli:
         specifier: 'catalog:'
-        version: 0.17.1(@orpc/server@2.0.0-beta.54(crossws@0.4.17(srvx@1.0.8)))(effect@4.2.0)(zod@4.6.7)
+        version: 0.17.1(@orpc/server@2.0.0-beta.55(crossws@0.4.17(srvx@1.0.8)))(effect@4.2.0)(zod@4.6.7)
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -958,19 +958,19 @@ importers:
         version: 1.8.0(esbuild@0.28.2)(ws@8.21.0)
       '@orpc/client':
         specifier: 'catalog:'
-        version: 2.0.0-beta.54
+        version: 2.0.0-beta.55
       '@orpc/contract':
         specifier: 'catalog:'
-        version: 2.0.0-beta.54
+        version: 2.0.0-beta.55
       '@orpc/json-schema':
         specifier: 'catalog:'
-        version: 2.0.0-beta.54(crossws@0.4.17(srvx@1.0.8))
+        version: 2.0.0-beta.55(crossws@0.4.17(srvx@1.0.8))
       '@orpc/openapi':
         specifier: 'catalog:'
-        version: 2.0.0-beta.54(crossws@0.4.17(srvx@1.0.8))
+        version: 2.0.0-beta.55(crossws@0.4.17(srvx@1.0.8))
       '@orpc/zod':
         specifier: 'catalog:'
-        version: 2.0.0-beta.54(crossws@0.4.17(srvx@1.0.8))(zod@4.6.7)
+        version: 2.0.0-beta.55(crossws@0.4.17(srvx@1.0.8))(zod@4.6.7)
       content-type:
         specifier: 'catalog:'
         version: 3.1.1
@@ -2185,22 +2185,22 @@ packages:
   '@openapi-spec/types@0.11.0':
     resolution: {integrity: sha512-/NoOU7DqPO/SlzCdBQCgEKTEWdzsQ7X+5jpmLokfemTtB2qhg8GeiWj7iHSsrYGgtgc0HjkIzzLJkvM7MKqHtA==}
 
-  '@orpc/client@2.0.0-beta.54':
-    resolution: {integrity: sha512-SRf5jLlKWhMZZynNk8W4EDHu5g3vyjI3FcOl5ffRHHV39cpbuF63xHHQwssnS6Wcw5n297EcaFKHHIcC4EbpNQ==}
+  '@orpc/client@2.0.0-beta.55':
+    resolution: {integrity: sha512-N7cCqfA7B6JntDiu35H/Z948gPXAw/dTENgCE28qDHnbtQM8qicIf0lDLKD/CeP/+tIulhKKj1Xym3foP55xQQ==}
 
-  '@orpc/contract@2.0.0-beta.54':
-    resolution: {integrity: sha512-PKYQZk14AcSNhBJ9jD5yHKxDdMptdKrmJV8vap1k3QywzQK+gZKdk159hDLz58IKdklUikM0H+IvprTRHb5p7A==}
+  '@orpc/contract@2.0.0-beta.55':
+    resolution: {integrity: sha512-94P7NoggJnyGeSlVoBdhleUikdvRKc0EqHmAJJY+mjVtgxOnVhARoYY6iyBJ80N+4S3dZUfwsT5xg+ef4Dejtg==}
 
-  '@orpc/effect@2.0.0-beta.54':
-    resolution: {integrity: sha512-kJAioRND6kTS1oS4v86rFhi0aoc67oHAV92qY5UXAl9tCbHavj/VNrP05rBzfr9v4ZhZA/ahs7H/D+xf7VXEtA==}
+  '@orpc/effect@2.0.0-beta.55':
+    resolution: {integrity: sha512-uk2HrlqPoxD29qXZduaFCjUNnykC5eQVs9b1t0mQifkiGopytfKLeewYyR0nhaoNbwYZEDFMMCULLvM2KIi2Kg==}
     peerDependencies:
       effect: '>=4.0.0'
 
-  '@orpc/json-schema@2.0.0-beta.54':
-    resolution: {integrity: sha512-3gmTblOz48gvPS+d2AXDUEENaWwWNY4asQybHHpV4Lshqo+5yFe7DsyVytJRsB+RPGkcQKnNYiXLsM3OzlLk2A==}
+  '@orpc/json-schema@2.0.0-beta.55':
+    resolution: {integrity: sha512-TtYRfrPOdtm5mLdVpFkCcGo2TEqPIxNYfHPZBg2lC60/SU9gFLmjIOTdXsWIYXW2t8/B6DDSBkR3NvnNBCEKEg==}
 
-  '@orpc/openapi@2.0.0-beta.54':
-    resolution: {integrity: sha512-lkiVqvJh6ljy8HjB72r1u9Zo4qFIyU7h1tDwXiIJUxRGp+kn4dkkhzoU9aIqvu3xub90JtthmQ0kgHyBmisYkQ==}
+  '@orpc/openapi@2.0.0-beta.55':
+    resolution: {integrity: sha512-ElHkkAFa+iSiukpVqxqElafR2q6YnfaQ3/qgVDCzoHw5OMwlTjKrkeJfn4GI7+6ZDKVKQGEDSpzUrt6rrJAowA==}
     peerDependencies:
       '@scalar/api-reference': '>=1.57.2'
       '@types/swagger-ui': '>=5.32.0'
@@ -2213,8 +2213,8 @@ packages:
       swagger-ui:
         optional: true
 
-  '@orpc/server@2.0.0-beta.54':
-    resolution: {integrity: sha512-7tk+0TT4J0zgw4/BWp+9dl/eoegmDnEG77zWziaDsQriM3YeQAwMfXHhKmyZ+8dZaTTDzXPn0gmLE+dcMG/Tow==}
+  '@orpc/server@2.0.0-beta.55':
+    resolution: {integrity: sha512-9bkUW7czuO8r9mNvEUBM8hNE7a875n0xYGuPejUX5r4u5OKAUf8f08skZ2pGJknr/rMy1NIembTHu2o6qgjeoQ==}
     peerDependencies:
       crossws: '>=0.3.4'
       fastify: '>=5.6.1'
@@ -2224,16 +2224,16 @@ packages:
       fastify:
         optional: true
 
-  '@orpc/shared@2.0.0-beta.54':
-    resolution: {integrity: sha512-L8mfbWRFbWEMID8e3XfFcUkK3612VTFWmt0tCuYRsAfMRSxIaTIFiLQZW2gVAodRxnzTgflw6qysiHWM/Rk/VA==}
+  '@orpc/shared@2.0.0-beta.55':
+    resolution: {integrity: sha512-lVLkr2lWjTT6McS0Wkip5Kj8PXyDpeJrOnIVBpkFFxKrOQYWj0qazz6jQRY0+WLEN1kDSO6RpwZPcV/w583uhw==}
 
-  '@orpc/tanstack-query@2.0.0-beta.54':
-    resolution: {integrity: sha512-bAOGOKT947i5m3TXVc2L5I6rJPrpDaP/hXY07jMAtOtST+DI2K8mWy3puK+eERJNDbXfexel2N40itJ8GCV4+g==}
+  '@orpc/tanstack-query@2.0.0-beta.55':
+    resolution: {integrity: sha512-SVtmshmbfgkbEu6icytnFxiajJf9oSVypOAuj+35FBnH6rGIakc+uGi88PlTboFA28oWwL9yX8VY02sguUxiww==}
     peerDependencies:
       '@tanstack/query-core': '>=5.105.0'
 
-  '@orpc/zod@2.0.0-beta.54':
-    resolution: {integrity: sha512-gsIqA1/OdGtRJcNkcK5e/C6Olrvc1X7H/ecBjrbo402rVN6ir24Z11BuGUqDnmjuytoIiz9O8znVHpBSou0G0g==}
+  '@orpc/zod@2.0.0-beta.55':
+    resolution: {integrity: sha512-lNrIQiZ2T2XLOcdvRA1wCEAPgfU7bTPl/Vhhdku/7tuJpUofUaHx7uLV7+AOjpT0dwUQJgk7fSKiXbP8sKkbnA==}
     peerDependencies:
       zod: '>=4.5.0'
 
@@ -6127,6 +6127,7 @@ packages:
 
   tw-animate-css@1.4.0:
     resolution: {integrity: sha512-7bziOlRqH0hJx80h/3mbicLW7o8qLsH5+RaLR2t+OHM3D0JlWGODQKQ4cxbK7WlvmUxpcj6Kgu6EKqjrGFe3QQ==}
+    deprecated: Versions prior to 1.5.0 are no longer maintained. Please update to version 1.5.0+
 
   tweetnacl@0.14.5:
     resolution: {integrity: sha512-KXXFFdAbFXY4geFIwoyNK+f5Z1b7swfXABfL7HXCmoIWMKU3dmS26672A4EeQtDzLKy7SXmfBu51JolvEKwtGA==}
@@ -7816,64 +7817,64 @@ snapshots:
 
   '@openapi-spec/types@0.11.0': {}
 
-  '@orpc/client@2.0.0-beta.54':
+  '@orpc/client@2.0.0-beta.55':
     dependencies:
-      '@orpc/shared': 2.0.0-beta.54
+      '@orpc/shared': 2.0.0-beta.55
       '@standard-server/core': 0.16.0
       '@standard-server/fetch': 0.16.0
       '@standard-server/peer': 0.16.0
 
-  '@orpc/contract@2.0.0-beta.54':
+  '@orpc/contract@2.0.0-beta.55':
     dependencies:
-      '@orpc/client': 2.0.0-beta.54
-      '@orpc/shared': 2.0.0-beta.54
+      '@orpc/client': 2.0.0-beta.55
+      '@orpc/shared': 2.0.0-beta.55
       '@standard-schema/spec': 1.1.0
 
-  '@orpc/effect@2.0.0-beta.54(crossws@0.4.17(srvx@1.0.8))(effect@4.2.0)':
+  '@orpc/effect@2.0.0-beta.55(crossws@0.4.17(srvx@1.0.8))(effect@4.2.0)':
     dependencies:
-      '@orpc/client': 2.0.0-beta.54
-      '@orpc/contract': 2.0.0-beta.54
-      '@orpc/json-schema': 2.0.0-beta.54(crossws@0.4.17(srvx@1.0.8))
-      '@orpc/server': 2.0.0-beta.54(crossws@0.4.17(srvx@1.0.8))
-      '@orpc/shared': 2.0.0-beta.54
+      '@orpc/client': 2.0.0-beta.55
+      '@orpc/contract': 2.0.0-beta.55
+      '@orpc/json-schema': 2.0.0-beta.55(crossws@0.4.17(srvx@1.0.8))
+      '@orpc/server': 2.0.0-beta.55(crossws@0.4.17(srvx@1.0.8))
+      '@orpc/shared': 2.0.0-beta.55
       effect: 4.2.0
     transitivePeerDependencies:
       - crossws
       - fastify
 
-  '@orpc/json-schema@2.0.0-beta.54(crossws@0.4.17(srvx@1.0.8))':
+  '@orpc/json-schema@2.0.0-beta.55(crossws@0.4.17(srvx@1.0.8))':
     dependencies:
       '@openapi-spec/types': 0.11.0
-      '@orpc/client': 2.0.0-beta.54
-      '@orpc/contract': 2.0.0-beta.54
-      '@orpc/server': 2.0.0-beta.54(crossws@0.4.17(srvx@1.0.8))
-      '@orpc/shared': 2.0.0-beta.54
+      '@orpc/client': 2.0.0-beta.55
+      '@orpc/contract': 2.0.0-beta.55
+      '@orpc/server': 2.0.0-beta.55(crossws@0.4.17(srvx@1.0.8))
+      '@orpc/shared': 2.0.0-beta.55
       '@standard-schema/spec': 1.1.0
     transitivePeerDependencies:
       - crossws
       - fastify
 
-  '@orpc/openapi@2.0.0-beta.54(crossws@0.4.17(srvx@1.0.8))':
+  '@orpc/openapi@2.0.0-beta.55(crossws@0.4.17(srvx@1.0.8))':
     dependencies:
       '@openapi-spec/downgrader': 0.11.0
       '@openapi-spec/router': 0.11.0
       '@openapi-spec/types': 0.11.0
-      '@orpc/client': 2.0.0-beta.54
-      '@orpc/contract': 2.0.0-beta.54
-      '@orpc/json-schema': 2.0.0-beta.54(crossws@0.4.17(srvx@1.0.8))
-      '@orpc/server': 2.0.0-beta.54(crossws@0.4.17(srvx@1.0.8))
-      '@orpc/shared': 2.0.0-beta.54
+      '@orpc/client': 2.0.0-beta.55
+      '@orpc/contract': 2.0.0-beta.55
+      '@orpc/json-schema': 2.0.0-beta.55(crossws@0.4.17(srvx@1.0.8))
+      '@orpc/server': 2.0.0-beta.55(crossws@0.4.17(srvx@1.0.8))
+      '@orpc/shared': 2.0.0-beta.55
       '@standard-server/core': 0.16.0
       '@standard-server/fetch': 0.16.0
     transitivePeerDependencies:
       - crossws
       - fastify
 
-  '@orpc/server@2.0.0-beta.54(crossws@0.4.17(srvx@1.0.8))':
+  '@orpc/server@2.0.0-beta.55(crossws@0.4.17(srvx@1.0.8))':
     dependencies:
-      '@orpc/client': 2.0.0-beta.54
-      '@orpc/contract': 2.0.0-beta.54
-      '@orpc/shared': 2.0.0-beta.54
+      '@orpc/client': 2.0.0-beta.55
+      '@orpc/contract': 2.0.0-beta.55
+      '@orpc/shared': 2.0.0-beta.55
       '@standard-server/aws-lambda': 0.16.0
       '@standard-server/core': 0.16.0
       '@standard-server/fastify': 0.16.0
@@ -7884,17 +7885,17 @@ snapshots:
     optionalDependencies:
       crossws: 0.4.17(srvx@1.0.8)
 
-  '@orpc/shared@2.0.0-beta.54':
+  '@orpc/shared@2.0.0-beta.55':
     dependencies:
       '@standard-server/shared': 0.16.0
       type-fest: 5.10.0
 
-  '@orpc/tanstack-query@2.0.0-beta.54(@tanstack/query-core@5.107.1)(crossws@0.4.17(srvx@1.0.8))':
+  '@orpc/tanstack-query@2.0.0-beta.55(@tanstack/query-core@5.107.1)(crossws@0.4.17(srvx@1.0.8))':
     dependencies:
-      '@orpc/client': 2.0.0-beta.54
-      '@orpc/contract': 2.0.0-beta.54
-      '@orpc/openapi': 2.0.0-beta.54(crossws@0.4.17(srvx@1.0.8))
-      '@orpc/shared': 2.0.0-beta.54
+      '@orpc/client': 2.0.0-beta.55
+      '@orpc/contract': 2.0.0-beta.55
+      '@orpc/openapi': 2.0.0-beta.55(crossws@0.4.17(srvx@1.0.8))
+      '@orpc/shared': 2.0.0-beta.55
       '@tanstack/query-core': 5.107.1
     transitivePeerDependencies:
       - '@scalar/api-reference'
@@ -7903,9 +7904,9 @@ snapshots:
       - fastify
       - swagger-ui
 
-  '@orpc/zod@2.0.0-beta.54(crossws@0.4.17(srvx@1.0.8))(zod@4.6.7)':
+  '@orpc/zod@2.0.0-beta.55(crossws@0.4.17(srvx@1.0.8))(zod@4.6.7)':
     dependencies:
-      '@orpc/json-schema': 2.0.0-beta.54(crossws@0.4.17(srvx@1.0.8))
+      '@orpc/json-schema': 2.0.0-beta.55(crossws@0.4.17(srvx@1.0.8))
       zod: 4.6.7
     transitivePeerDependencies:
       - crossws
@@ -11490,11 +11491,11 @@ snapshots:
 
   treeverse@3.0.0: {}
 
-  trpc-cli@0.17.1(@orpc/server@2.0.0-beta.54(crossws@0.4.17(srvx@1.0.8)))(effect@4.2.0)(zod@4.6.7):
+  trpc-cli@0.17.1(@orpc/server@2.0.0-beta.55(crossws@0.4.17(srvx@1.0.8)))(effect@4.2.0)(zod@4.6.7):
     dependencies:
       commander: 14.0.3
     optionalDependencies:
-      '@orpc/server': 2.0.0-beta.54(crossws@0.4.17(srvx@1.0.8))
+      '@orpc/server': 2.0.0-beta.55(crossws@0.4.17(srvx@1.0.8))
       effect: 4.2.0
       zod: 4.6.7
 
