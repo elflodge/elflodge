@@ -47,7 +47,7 @@ A Runner that stops, or is killed outright (by the out-of-memory killer, `kill -
 
 ## Extensions
 
-Jobs' agents run with Pi coding-agent extensions, which add tools and react to the agent's work as they do in Pi: those in the folder `RUNNER_EXTENSIONS_DIR` names, and none without it. The image's folder, `/app/extensions`, which Compose and `elflodge stack` name, has [pi-web-access](https://www.npmjs.com/package/pi-web-access), whose `fetch_content` reads web pages and PDFs.
+Jobs' agents run with Pi coding-agent extensions, which add tools and react to the agent's work as they do in Pi: those in the folder `RUNNER_EXTENSIONS_DIR` names, and none without it. The image's folder, `/app/extensions`, which Compose and `elflodge stack` name, has [pi-web-access](https://www.npmjs.com/package/pi-web-access), whose `fetch_content` reads web pages.
 
 The folder is an ordinary npm project. Its `package.json` lists the extensions as dependencies, its `package-lock.json` pins every package npm installs, and its `.npmrc` sets `legacy-peer-deps=true`, so that npm leaves out the Pi packages extensions declare as peers, which Pi provides, as Pi's own installs do. Its `pi-agent` folder holds the extensions' default settings. To change the extensions, copy the image's folder, from the image of the release you run (`docker compose cp runner:/app/extensions ./extensions`, or `apps/runner/extensions` in the repository at its tag), add an extension there with `npm install <package> --package-lock-only`, then mount the copy and name it, such as `./extensions:/extensions:ro` in the runner's `volumes` and `RUNNER_EXTENSIONS_DIR: /extensions`. A local extension goes inside the folder, as a dependency such as `"my-extension": "file:./my-extension"`.
 
@@ -77,7 +77,7 @@ pi-web-access reads its settings from `web-search.json`. The image's defaults sp
 
 - Web search is off (`tools.webSearch.enabled` and `tools.sourceCheck.enabled` are `false`), which leaves out `web_search` and `source_check`, until `RUNNER_WEB_SEARCH` or the ChatGPT default turns it on. In your own file, name the providers in `webSearch.allowedProviders`: without that list, pi-web-access uses any provider it finds a key for, the Runner's own model provider among them, such as OpenAI, at that account's cost, and keyless ones the model can name, such as Exa's free endpoint and DuckDuckGo, which send a job's queries to services nobody chose.
 - Pages are fetched by pi-web-access itself (`fetchRouting.providers: ["http"]`), not by a fetching service. pi-web-access's own defaults already skip its hosted fetchers and use Firecrawl or Crawl4AI only where a server is configured, but the list keeps it so whatever a later version or a configured service would add.
-- PDFs are converted locally (`pdf.provider: "unpdf"`), not by Datalab or the Gemini API, which it otherwise tries first when it finds their keys.
+- Where jobs run without a sandbox, PDFs are converted locally (`pdf.provider: "unpdf"`), not by Datalab or the Gemini API, which it otherwise tries first when it finds their keys. For sandboxed jobs, pi-web-access reads no PDFs (see below).
 - `fetch_content` does not answer questions about a page with a model (`fetch.allowedModes` without `answer`), which would be charged outside the job's budget.
 - YouTube analysis and video are off (`youtube.enabled` and `video.enabled`): YouTube analysis uses Gemini, and video reads local files anywhere on the host. A YouTube video's frames and timestamps (`frames`, `timestamp`) follow `image.enabled` instead, and need `yt-dlp` and `ffmpeg` on the host, which the image does not have.
 
@@ -87,9 +87,9 @@ The Runner refuses a `web_search` call that asks for a summary (`workflow` other
 
 The Runner holds pi-web-access to jobs' network, your own `web-search.json` included (see [Web access](#web-access)). The model cannot choose a proxy for pi-web-access's requests: a call that names one, even `""` for a direct request, is refused, so a job cannot route them around jobs' proxy.
 
-pi-web-access can also read PDFs and videos from the Runner's own disk, outside the job's sandbox, so the Runner refuses a `fetch_content` call that names anything but `http` and `https` URLs, whatever your settings; an agent reads its own files with commands. It refuses searches that fetch their results' pages themselves (`includeContent`, and `fetchContent` of `source_check`) for the same reason: an agent fetches the results it needs with `fetch_content`.
+pi-web-access opens PDFs and videos anywhere on the Runner's host, outside the job's sandbox, so for sandboxed jobs the Runner turns both off (`pdf.enabled` and `video.enabled`), your own `web-search.json` included. That covers PDFs from the web too: an agent downloads one and reads it in its sandbox, with `pdftotext` or, for scans and tables, `pdftoppm`. A `fetch_content` call that names anything but `http` and `https` URLs is refused, as its error would say whether a file exists.
 
-The Runner knows these tools by their names, so `toolNames` in your own `web-search.json` stops it from starting.
+Tools renamed with `toolNames` lose the checks on their calls: the proxy, the summary and model of a search, and `fetch_content`'s URLs.
 
 ## Network
 

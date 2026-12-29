@@ -7,7 +7,7 @@ import {
   describeWebSearch,
   planWebSearch,
   type WebSearchInput,
-  withNetwork,
+  heldToSandbox,
 } from "../src/web-search.ts";
 
 // Web search may spend money and send jobs' queries elsewhere, so it goes only where the operator
@@ -76,11 +76,6 @@ test("named providers and the operator's own settings together are refused", () 
   expect(Result.isFailure(plan({ chosen: true, providers: ["brave"] }))).toBe(true);
 });
 
-test("settings that rename the tools the Runner guards by name are refused", () => {
-  const settings = { ...defaults, toolNames: { fetchContent: "read_page" } };
-  expect(Result.isFailure(plan({ settings, chosen: true }))).toBe(true);
-});
-
 // What the Runner reports about search tells members whether jobs can search, where queries may
 // go and whether a search may be billed to an API key. It says no key pays only where the Runner
 // confined searches to a ChatGPT subscription itself; anywhere else it says a key may pay.
@@ -127,11 +122,13 @@ test("pi-web-access's own defaults are reported as open to any provider and to a
 // through a job, in the hub's `web-access.test.ts`.
 const PROXY = "http://runner:token@127.0.0.1:4100";
 const held = (settings: Record<string, unknown>, network: NetworkSettings) =>
-  Result.getOrThrow(withNetwork(settings, { settings: network, proxy: PROXY }));
+  Result.getOrThrow(heldToSandbox(settings, { settings: network, proxy: PROXY }));
 
 test("pi-web-access fetches no page when jobs have no network, and reaches the operator's exception ranges otherwise", () => {
   expect(held(defaults, { mode: "none", exceptions: [] })).toEqual({
     ...defaults,
+    pdf: { provider: "unpdf", enabled: false },
+    video: { enabled: false },
     tools: { ...defaults.tools, fetchContent: { enabled: false } },
     fetchContent: { domainPolicy: { allow: ["invalid"], deny: ["invalid"] } },
     githubClone: { enabled: false },
@@ -156,13 +153,20 @@ test("pi-web-access fetches no page when jobs have no network, and reaches the o
   expect(ssrf.allowRanges.some((range) => containsCidr(range, "169.254.169.254"))).toBe(false);
 });
 
+test("pi-web-access reads no local PDFs or videos for sandboxed jobs, whatever the operator's settings", () => {
+  const own = { pdf: { enabled: true }, video: { enabled: true } };
+  const off = { pdf: { enabled: false }, video: { enabled: false } };
+  expect(held(own, DEFAULT_NETWORK_SETTINGS)).toMatchObject(off);
+  expect(held(own, { mode: "none", exceptions: [] })).toMatchObject(off);
+});
+
 test("an operator's own proxy or allowed ranges for pi-web-access are refused while jobs' network is open", () => {
   for (const own of [
     { proxy: "http://proxy.example:3128" },
     { ssrf: { allowRanges: ["127.0.0.1/32"] } },
   ]) {
     expect(
-      Result.isFailure(withNetwork(own, { settings: DEFAULT_NETWORK_SETTINGS, proxy: PROXY })),
+      Result.isFailure(heldToSandbox(own, { settings: DEFAULT_NETWORK_SETTINGS, proxy: PROXY })),
       JSON.stringify(own),
     ).toBe(true);
   }

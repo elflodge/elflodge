@@ -86,6 +86,6 @@ These are set per Runner by its operator and apply to every job on it.
 
 - **Model**: one per Runner, not per job. Images among a job's inputs, and PDF pages the agent renders, reach the model as images, so those jobs need a model that accepts images.
 - **Commands**: by default they reach the public internet. The Runner's host and local or private addresses are refused unless the operator opened specific ranges. Consult the [Runner network documentation](https://github.com/elflodge/elflodge/blob/main/apps/runner/README.md#network) for restrictions, exceptions and proxy limitations.
-- **Web pages**: the Runner image includes pi-web-access, whose `fetch_content` reads web pages and PDFs.
+- **Web pages**: the Runner image includes pi-web-access, whose `fetch_content` reads web pages. Agents download PDFs and read them with `pdftotext` and `pdftoppm`.
 - **Search**: configured separately from the image and from the network. By default it is on only when the Runner's model runs on a ChatGPT subscription, and searches go through that subscription. An operator can name search providers instead, which may incur charges outside the job's model budget, or supply custom settings, in which case the subscription default does not apply.
 - **`RUNNER_NETWORK=none`**: commands get no network and `fetch_content` is off. If search is enabled, it still works, with the page text a provider returns beside its results, but no page is fetched. Describe such a Runner by these three facts.

@@ -19,13 +19,9 @@ const system = startSystem();
 beforeAll(async () => {
   // pi-web-access sends a host `NO_PROXY` names past any proxy, so the Runner's must not reach it.
   vi.stubEnv("NO_PROXY", REFUSED);
-  vi.stubEnv("BRAVE_API_KEY", undefined);
   await system.start();
   await system.startRunner({
     extensions: { extensions: path.join(import.meta.dirname, "../../runner/extensions") },
-    // Turns the search tools on. No test's search should reach the provider, nor could it, without
-    // a key.
-    webSearch: ["brave"],
   });
 }, 300_000);
 afterAll(async () => {
@@ -33,10 +29,10 @@ afterAll(async () => {
   vi.unstubAllEnvs();
 });
 
-/** Runs a job whose agent calls `tool` with `args`, and expects its result to say `refusal`. */
-async function expectRefusal(tool: string, args: JsonObject, refusal: string) {
+/** Runs a job whose agent calls `fetch_content` with `args`, and expects its result to say `refusal`. */
+async function expectRefusal(args: JsonObject, refusal: string) {
   system.model.setResponses([
-    callTool(tool, args),
+    callTool("fetch_content", args),
     (context) =>
       callTool("submit_output", { value: { fetched: lastToolResult(context.messages).text } }),
   ]);
@@ -64,21 +60,19 @@ async function expectRefusal(tool: string, args: JsonObject, refusal: string) {
 // blank is filler, as some models send, which pi-web-access skips.
 test("fetch_content is refused what jobs' commands are refused", async () => {
   await expectRefusal(
-    "fetch_content",
     { url: " ", urls: [`http://${REFUSED}/`], mode: "raw" },
     "Documentation addresses are blocked for jobs",
   );
 }, 90_000);
 
-// Each would read a local PDF as the Runner's user, so a job could read another job's files: named
-// by the model, or by a search result.
-test.each<[tool: string, args: JsonObject, refusal: string]>([
-  ["fetch_content", { url: "/etc/hostname.pdf" }, "only http and https URLs"],
-  [
-    "fetch_content",
-    { urls: [`http://${REFUSED}/`, "file:///etc/hostname.pdf"] },
-    "only http and https URLs",
-  ],
-  ["web_search", { query: "a", includeContent: true }, "Searches do not fetch pages"],
-  ["source_check", { claim: "a", fetchContent: true }, "Searches do not fetch pages"],
-])("%s is refused files outside the job's sandbox: %j", expectRefusal, 90_000);
+// Its errors would tell a job which files exist outside its sandbox.
+test.each<JsonObject>([
+  { url: "/etc/hostname.pdf" },
+  { urls: [`http://${REFUSED}/`, "file:///etc/hostname.pdf"] },
+])(
+  "fetch_content is refused paths outside the job's sandbox: %j",
+  async (args) => {
+    await expectRefusal(args, "only http and https URLs");
+  },
+  90_000,
+);

@@ -58,16 +58,10 @@ export interface WebSearchPlan {
  * start. `RUNNER_WEB_SEARCH` and the operator's own file each choose where jobs search, so both
  * together are refused rather than one silently ignored. Without either, search is off, except on a
  * ChatGPT subscription, which searches through itself: no money per search, and queries go to the
- * company that already answers the jobs, as pi-web-access itself does by default. Refuses settings
- * that rename the tools, which `webAccessGuard` would then not recognise.
+ * company that already answers the jobs, as pi-web-access itself does by default.
  */
 export function planWebSearch(input: WebSearchInput): Result.Result<WebSearchPlan, string> {
   const { settings, chosen, providers, subscription } = input;
-  if (settings["toolNames"] !== undefined) {
-    return Result.fail(
-      `${WEB_SEARCH_SETTINGS} sets toolNames: the Runner knows pi-web-access's tools by their own names, to keep jobs from reading files outside their sandbox or spending outside their budget through them; remove it`,
-    );
-  }
   if (providers !== undefined) {
     if (chosen) {
       return Result.fail(
@@ -241,8 +235,13 @@ const PI_WEB_ACCESS_USER_AGENT = "OpenAI File Downloader, XaiImageApiFetch/1.0";
 const PROXY_BYPASSED = ["127.0.0.1/32", "::1/128", "169.254.169.254/32"];
 
 /**
- * `settings` held to jobs' network (ADR 0041), or `undefined` when that changes nothing, or why
+ * `settings` held to what jobs' sandboxes allow, or `undefined` when that changes nothing, or why
  * they cannot be. pi-web-access runs in the Runner's process, outside every sandbox.
+ *
+ * It reads no files for jobs (ADR 0039): it opens local PDFs and videos anywhere on the host, and
+ * `pdf.enabled` and `video.enabled` are its only settings that stop it, whichever tool is given the
+ * path, by the model or by a search result. The first turns off PDFs from the web too, which jobs
+ * download and read in their sandbox. The rest is jobs' network (ADR 0041).
  *
  * In either mode, GitHub cloning and the `gh` lookups of issues and pull requests are off: `git`
  * and `gh` reach GitHub themselves, past any proxy and past the checks below, even for a URL whose
@@ -278,19 +277,24 @@ const PROXY_BYPASSED = ["127.0.0.1/32", "::1/128", "169.254.169.254/32"];
  * operator's own `allowRanges` is refused, as pi-web-access would reach some of them, such as
  * `127.0.0.1`, without jobs' proxy.
  */
-export function withNetwork(
+export function heldToSandbox(
   settings: Settings,
   network: JobsNetwork,
 ): Result.Result<Settings | undefined, string> {
   const { mode, exceptions } = network.settings;
-  // Without a sandbox, jobs' commands reach every address, and the Runner refuses to start with
-  // either network setting, so there is nothing to hold pi-web-access to.
+  // Without a sandbox, jobs' commands reach every file and address, and the Runner refuses to start
+  // with either network setting, so there is nothing to hold pi-web-access to.
   if (network.proxy === undefined) return Result.succeed(undefined);
-  const withoutGitHub = { githubClone: { enabled: false }, githubPrIssue: { enabled: false } };
+  const always = {
+    pdf: { enabled: false },
+    video: { enabled: false },
+    githubClone: { enabled: false },
+    githubPrIssue: { enabled: false },
+  };
   if (mode === "none") {
     return Result.succeed(
       patched(settings, {
-        ...withoutGitHub,
+        ...always,
         tools: { fetchContent: { enabled: false } },
         fetchContent: { domainPolicy: { allow: ["invalid"], deny: ["invalid"] } },
       }),
@@ -316,7 +320,7 @@ export function withNetwork(
     : {};
   return Result.succeed(
     patched(settings, {
-      ...withoutGitHub,
+      ...always,
       proxy: network.proxy,
       lockProxy: true,
       ssrf: { ...allowRanges, trustEnvProxy: true },
