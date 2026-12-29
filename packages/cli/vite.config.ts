@@ -42,7 +42,7 @@ export default defineConfig({
     // TODO: remove the aliases of module mode, zod-to-json-schema and Effect once trpc-cli keeps
     // them out of a router's bundle, as mmkal/trpc-cli#232 proposes: module mode on an entry of its
     // own, converters passed in, only `effect/Schema` imported. If it declines the last, patch the
-    // import, which puts about 2.9 MB of Effect in the bundle that this CLI never runs.
+    // import, which puts megabytes of Effect in the bundle that this CLI never runs.
     // TODO: remove the alias of cli-table before a command returns its result for trpc-cli to
     // print, as the fix of mmkal/trpc-cli#228 would let these commands do.
     // All of Zod's locales, about 270 KB, still enter through trpc-cli's import of Zod's core.
