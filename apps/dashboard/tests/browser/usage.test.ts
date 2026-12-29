@@ -196,9 +196,13 @@ test("an owner sets the monthly spend limit, sees what counts against it, and re
   await page.getByRole("button", { name: "Set a limit" }).click();
   await page.getByRole("spinbutton", { name: "Limit for each month USD" }).fill("50");
   await page.getByRole("button", { name: "Save the limit" }).click();
-  const limit = page.getByText(/Monthly spend limit 50\.00 USD: 48\.00 spent and 1\.50 set aside/);
+  const limit = page.getByText(
+    /Monthly spend limit 50\.00 USD: 48\.0000 spent and 1\.5000 set aside/,
+  );
   await expect.element(limit).toHaveFocus();
-  await expect.element(page.getByText(/2 jobs wait for the limit/)).toBeVisible();
+  await expect
+    .element(page.getByText(/2 jobs wait because their model budgets do not fit/))
+    .toBeVisible();
   expect(hub.usage.setSpendLimit.calls).toEqual([{ monthlyUsd: 50 }]);
 
   hub.usage.setSpendLimit.answers(NO_SPEND_LIMIT);

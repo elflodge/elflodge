@@ -57,7 +57,7 @@ import {
   SEEN_WRITE_INTERVAL_MS,
   SYNC_INTERVAL_MS,
 } from "./runners.ts";
-import { budgetLeft, exceedsLimitLeft, exceedsWholeLimit } from "./spend-limit.ts";
+import { budgetLeft, exceedsLimitLeft, limitLeft } from "./spend-limit.ts";
 
 // The hub's side of the Runner protocol's socket (ADR 0026), shared by both hubs: each answers a
 // Runner's message by calling `handleRunnerMessage` with the Runner's identity and a database. A sync or a
@@ -723,7 +723,8 @@ const RUN_COLUMNS = [
  * Places and reads as `placeAndReadIn` does. With a monthly spend limit, it first locks the
  * settings' row, in a statement of its own: two Runners' placements at once would each count what
  * the limit leaves without the other's jobs, and one that waited for the lock in the placing
- * statement would still read the snapshot from before its wait.
+ * statement would still read the snapshot from before its wait. A placement under way as a limit is
+ * first set takes no lock, and one beside it may not count its jobs: they started before the limit.
  */
 function placeAndRead(runnerId: RunnerId, load: Load) {
   return Db.use((database) =>
@@ -773,6 +774,7 @@ async function placeAndReadIn(
           eb.cast<string>(eb.ref("row.value", "->>").key("runId"), "uuid").as("runId"),
         ]),
     )
+    .with("limit", (qb) => qb.selectNoFrom(limitLeft().as("left")))
     .with("next", (qb) =>
       qb
         .selectFrom("job")
@@ -803,9 +805,24 @@ async function placeAndReadIn(
             canaryEb.not(hasUnfinishedCanary(canaryEb.ref("job.batchUid"))),
           ]),
         )
+        // blockedByOf's rule for the monthly spend limit: a job that may still cost more than is left
+        // waits, and holds back none after it. The cost is looked up last, only for a job a Runner
+        // has held, as any other has cost nothing.
         .where((limitEb) =>
           limitEb.not(
-            exceedsWholeLimit(limitEb.ref("job.modelBudgetUsd"), costOf(limitEb.ref("job.id"))),
+            limitEb.and([
+              exceedsLimitLeft(
+                limitEb.ref("job.modelBudgetUsd"),
+                limitEb.selectFrom("limit").select("limit.left").$asScalar(),
+              ),
+              limitEb.or([
+                limitEb("job.runnerId", "is", null),
+                exceedsLimitLeft(
+                  budgetLeft(limitEb.ref("job.modelBudgetUsd"), costOf(limitEb.ref("job.id"))),
+                  limitEb.selectFrom("limit").select("limit.left").$asScalar(),
+                ),
+              ]),
+            ]),
           ),
         )
         // A removed Runner takes no job, though its socket is still open while it closes. Its
@@ -846,8 +863,8 @@ async function placeAndReadIn(
         .forUpdate("job")
         .skipLocked(),
     )
-    // The oldest of them whose budgets together fit under the monthly spend limit: a job that
-    // does not fit yet waits at the head of the queue, so later, cheaper ones cannot starve it.
+    // Each of them fits alone. These are the oldest that also fit together; the next sync takes up
+    // the rest.
     .with("fitting", (qb) =>
       qb
         .selectFrom(
@@ -864,7 +881,14 @@ async function placeAndReadIn(
             .as("next"),
         )
         .select("id")
-        .where((eb) => eb.not(exceedsLimitLeft(eb.ref("budgetsLeft")))),
+        .where((eb) =>
+          eb.not(
+            exceedsLimitLeft(
+              eb.ref("budgetsLeft"),
+              eb.selectFrom("limit").select("limit.left").$asScalar(),
+            ),
+          ),
+        ),
     )
     .with("placed", (qb) =>
       qb

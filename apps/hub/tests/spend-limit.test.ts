@@ -1,5 +1,7 @@
-import { afterAll, beforeAll, expect, test } from "vite-plus/test";
+import { afterAll, beforeAll, expect, inject, test } from "vite-plus/test";
 
+import { DB_SCHEMA, openDatabase } from "../src/db/database.ts";
+import { JobId } from "../src/db/types.ts";
 import { type ApiClient, problemResponse, startSystem, submitJob, untilStatus } from "./harness.ts";
 import { callTool, untilAborted } from "./scripted-model.ts";
 
@@ -8,7 +10,10 @@ import { callTool, untilAborted } from "./scripted-model.ts";
 
 const system = startSystem();
 
-beforeAll(() => system.start());
+beforeAll(async () => {
+  await system.start();
+  await system.startRunner();
+});
 afterAll(() => system.stop());
 
 /** Submits a job of its own Batch that may cost `modelBudgetUsd`. */
@@ -22,20 +27,19 @@ function submit(client: ApiClient, modelBudgetUsd: number) {
   });
 }
 
-test("jobs start only while their budgets fit under the limit, and waiting ones start once there is room", async () => {
+test("the oldest jobs that fit in what the limit leaves start, and the others wait and say so", async () => {
   const owner = system.owner();
   expect(await owner.usage.getSpendLimit({})).toMatchObject({ monthlyUsd: null, jobsWaiting: 0 });
   await owner.usage.setSpendLimit({ monthlyUsd: 2.5 });
   system.model.setResponses([untilAborted, untilAborted, untilAborted, untilAborted]);
   const first = await submit(owner, 1);
+  const large = await submit(owner, 2);
+  // It fits, so the older job that does not holds it back no more than any other.
   const second = await submit(owner, 1);
-  // It may cost more than the whole limit, so it waits without holding up the jobs after it.
-  const tooLarge = await submit(owner, 3);
   const third = await submit(owner, 1);
-  await system.startRunner();
   await untilStatus(owner, first.id, "running");
   await untilStatus(owner, second.id, "running");
-  for (const { id } of [tooLarge, third])
+  for (const { id } of [large, third])
     expect(await owner.jobs.get({ id })).toMatchObject({
       status: "queued",
       blockedBy: "spendLimit",
@@ -47,13 +51,13 @@ test("jobs start only while their budgets fit under the limit, and waiting ones 
   // A job that ends gives back what it did not spend.
   await owner.jobs.cancel({ id: first.id });
   await untilStatus(owner, third.id, "running");
-  expect(await owner.jobs.get({ id: tooLarge.id })).toMatchObject({ blockedBy: "spendLimit" });
+  expect(await owner.jobs.get({ id: large.id })).toMatchObject({ blockedBy: "spendLimit" });
 
   // Without a limit, nothing waits.
   await owner.usage.setSpendLimit({ monthlyUsd: null });
-  await untilStatus(owner, tooLarge.id, "running");
-  for (const { id } of [second, third, tooLarge]) await owner.jobs.cancel({ id });
-  for (const { id } of [second, third, tooLarge]) await untilStatus(owner, id, "cancelled");
+  await untilStatus(owner, large.id, "running");
+  for (const { id } of [second, third, large]) await owner.jobs.cancel({ id });
+  for (const { id } of [second, third, large]) await untilStatus(owner, id, "cancelled");
 });
 
 test("what ended and paused jobs have cost this month counts against the limit", async () => {
@@ -85,6 +89,17 @@ test("what ended and paused jobs have cost this month counts against the limit",
   // Its budget is the whole limit, part of which is spent.
   const waiting = await submit(owner, 1);
   expect(await owner.jobs.get({ id: waiting.id })).toMatchObject({ blockedBy: "spendLimit" });
+
+  // Paused since an earlier month, a job has spent nothing in this one. No API moves the clock.
+  await using db = openDatabase(inject("databaseUrl"));
+  await db
+    .withSchema(DB_SCHEMA)
+    .updateTable("jobProgress")
+    .set({ lastReportedAt: new Date(Date.now() - 32 * 24 * 60 * 60 * 1000) })
+    .where("jobId", "=", JobId(paused.id))
+    .execute();
+  const later = await owner.usage.getSpendLimit({});
+  expect(later.spentUsd).toBeCloseTo(limit.spentUsd - (costs[1] ?? 0), 10);
 });
 
 test("only an owner or admin reads or sets the limit", async () => {

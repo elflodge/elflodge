@@ -8,11 +8,26 @@ import type { Database, JobProgressRow, JobRow } from "./db/types.ts";
 // serves one Organization, so its settings are the table's only row.
 
 /** The first instant of the UTC month, by the database's clock, which dates Usage records too. */
-export const startOfMonth = sql<Date>`date_trunc('month', now(), 'UTC')`;
+function startOfMonth() {
+  const eb = expressionBuilder<Database>();
+  return eb.fn<Date>("date_trunc", [eb.val("month"), eb.fn("now"), eb.val("UTC")]);
+}
+
+/** The first instant of the next UTC month. */
+export function startOfNextMonth() {
+  const eb = expressionBuilder<Database>();
+  return eb.fn<Date>("date_add", [
+    startOfMonth(),
+    eb.cast(eb.val("1 month"), sql`interval`),
+    eb.val("UTC"),
+  ]);
+}
 
 /**
  * What the Organization has spent this month: its Usage records', and what unfinished jobs have cost
- * since their last record, whichever month that was in.
+ * since their last record. A job last heard of in an earlier month, such as one paused since, spent
+ * nothing in this one; its cost counts again once it carries on, and in the month its end is
+ * recorded.
  */
 export function spentThisMonth() {
   const eb = expressionBuilder<Database>();
@@ -22,7 +37,7 @@ export function spentThisMonth() {
       eb
         .selectFrom("usageRecord")
         .select((agg) => agg.fn.sum<number>("costUsd").as("costUsd"))
-        .where("recordedAt", ">=", startOfMonth),
+        .where("recordedAt", ">=", startOfMonth()),
       eb.lit(0),
     ),
     "+",
@@ -37,7 +52,14 @@ export function spentThisMonth() {
         )
         .where("unfinished.status", "in", ["queued", "running", "paused"])
         // A job no Runner has held has cost nothing.
-        .where("unfinished.runnerId", "is not", null),
+        .where("unfinished.runnerId", "is not", null)
+        // Null from a resume until the new run's first report.
+        .where((job) =>
+          job.or([
+            job("jobProgress.lastReportedAt", "is", null),
+            job("jobProgress.lastReportedAt", ">=", startOfMonth()),
+          ]),
+        ),
       eb.lit(0),
     ),
   );
@@ -87,23 +109,14 @@ export function limitLeft() {
     .$asScalar();
 }
 
-/** Whether what a job may still cost is more than the limit leaves; false without a limit. */
-export function exceedsLimitLeft(jobBudgetLeft: Expression<number>): Expression<SqlBool> {
-  const eb = expressionBuilder<Database>();
-  return eb.fn.coalesce(eb(jobBudgetLeft, ">", limitLeft()), eb.lit(false));
-}
-
 /**
- * Whether a job may still cost more than the whole limit, so it never fits and must not hold up the
- * queue; false without a limit. Placement asks this of every queued job it walks past, so the limit
- * is read once for all, and `costUsd` only for a job whose budget is above it.
+ * Whether `usd` is more than `left`, what the limit leaves; false without a limit. Placement gives
+ * `left` from a query of its own, to work it out once for the statement.
  */
-export function exceedsWholeLimit(
-  modelBudgetUsd: Expression<JobRow["modelBudgetUsd"]>,
-  costUsd: Expression<JobProgressRow["costUsd"]>,
+export function exceedsLimitLeft(
+  usd: Expression<number>,
+  left: Expression<number | null> = limitLeft(),
 ): Expression<SqlBool> {
   const eb = expressionBuilder<Database>();
-  const limit = eb.selectFrom("organizationSettings").select("monthlySpendLimitUsd").$asScalar();
-  const above = (usd: Expression<number>) => eb.fn.coalesce(eb(usd, ">", limit), eb.lit(false));
-  return eb.and([above(modelBudgetUsd), above(budgetLeft(modelBudgetUsd, costUsd))]);
+  return eb.fn.coalesce(eb(usd, ">", left), eb.lit(false));
 }

@@ -92,7 +92,7 @@ function RoleChoices(props: {
                   {role === "member"
                     ? "Submits, reads and controls jobs and Batches. Each job spends money on models. Sees Runners and members."
                     : role === "admin"
-                      ? "Also manages API keys, reads Usage, removes Runners, invites and removes members and changes their roles, owners excepted."
+                      ? "Also manages API keys, reads Usage, sets the spend limit, removes Runners, invites and removes members and changes their roles, owners excepted."
                       : `Also invites, changes and removes owners${props.own ? "." : ", you included."}`}
                 </FieldDescription>
               </UI.FieldContent>

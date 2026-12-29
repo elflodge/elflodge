@@ -47,7 +47,7 @@ The small, lasting record of a job end and its usage (labels, Batch, status, Run
 _Avoid_: billing record, receipt
 
 **Spend limit**:
-The most the Organization's jobs may cost in a calendar month, in UTC, set by an owner or admin; there is none by default. A job is sent to a Runner only while what it may still cost under its model budget fits, beside what the month has cost and what jobs already sent may still cost. It stops no job already sent.
+The most the Organization's jobs may cost in a calendar month, in UTC, set by an owner or admin; there is none by default. A job is sent to a Runner only while what it may still cost under its model budget fits, beside what the month has cost and what jobs already sent may still cost; one that does not fit holds back no other. It stops no job already sent.
 _Avoid_: Organization budget (a budget is a job's)
 
 **Tool call**:

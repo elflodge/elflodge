@@ -28,7 +28,13 @@ import { Db } from "./db/database.ts";
 import type { Database, JobStatus, OrganizationId, RunnerId, SubmitterKind } from "./db/types.ts";
 import { InvalidInput } from "./invalid-input.ts";
 import { batchIdOf, blockedByOf } from "./jobs.ts";
-import { reservedForPlaced, spentThisMonth, startOfMonth } from "./spend-limit.ts";
+import {
+  budgetLeft,
+  exceedsLimitLeft,
+  reservedForPlaced,
+  spentThisMonth,
+  startOfNextMonth,
+} from "./spend-limit.ts";
 
 // The Organization's usage, added up from its Usage records: each records what one job used up to
 // one of its ends, since its previous end, and stays when the job is deleted. A record counts on
@@ -123,6 +129,11 @@ function selectSpendLimit(db: Kysely<Database>): Promise<SpendLimit> {
         .innerJoin("jobProgress as p", "p.jobId", "j.id")
         .select((agg) => agg.fn.countAll<number>().as("jobsWaiting"))
         .where("j.status", "=", "queued")
+        // Implied by the next condition, and checked first, so its Batch lookups are only for jobs
+        // the limit keeps waiting: none without a limit.
+        .where((job) =>
+          exceedsLimitLeft(budgetLeft(job.ref("j.modelBudgetUsd"), job.ref("p.costUsd"))),
+        )
         .where((job) =>
           job(
             blockedByOf({
@@ -140,7 +151,7 @@ function selectSpendLimit(db: Kysely<Database>): Promise<SpendLimit> {
         .$asScalar()
         .$notNull()
         .as("jobsWaiting"),
-      sql<Date>`date_add(${startOfMonth}, interval '1 month', 'UTC')`.as("resetsAt"),
+      startOfNextMonth().as("resetsAt"),
     ])
     .executeTakeFirstOrThrow();
 }

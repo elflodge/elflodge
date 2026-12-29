@@ -831,7 +831,7 @@ export const spendLimitSchema = z
     reservedUsd: z.number(),
     /** How many jobs show `blockedBy: "spendLimit"`. */
     jobsWaiting: z.int(),
-    /** When the next UTC month begins, and what is spent starts again from zero. */
+    /** When the next UTC month begins, and what is spent is counted anew. */
     resetsAt: z.date(),
   })
   .register(z.globalRegistry, {
