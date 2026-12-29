@@ -11,15 +11,19 @@
 #   bubblewrap starts, and sandbox-runtime's seccomp helper needs them
 #   (https://github.com/anthropics/sandbox-runtime/issues/429).
 #
-# AppArmor denies what a profile leaves out, so each rule allows the whole of its kind. The list is
-# what was left of the rules in Ubuntu's own `bwrap` profile after removing each in turn, on 24.04.5
-# (AppArmor 4.0.1) and 26.04.1 (AppArmor 5.0.2), with the same results on both:
+# The rules are those of the `bwrap` profile AppArmor publishes for the same purpose, kept in its
+# order so the two can be compared:
+# https://gitlab.com/apparmor/apparmor/-/blob/master/profiles/apparmor/profiles/extras/bwrap-userns-restrict
+# What differs:
 #
-# - Without `ptrace` or `mqueue`, jobs' debuggers or message queues fail. Without any other rule no
-#   sandbox starts. `file` also keeps bubblewrap and what it starts in this profile.
-# - Without `attach_disconnected` no sandbox starts. Without `mediate_deleted` a program whose file
-#   was deleted cannot start.
-# - Left out: `unix` and `io_uring`, which changed nothing, and `dbus`, which jobs cannot reach.
+# - The last rule keeps what bubblewrap starts in this profile. The original moves it to a second
+#   profile that takes its capabilities, which is what stops the seccomp helper.
+# - It has a name of its own and no path, as below, and no include for local changes.
+# - `abi/4.0`, as in the original's 4.0 release: 24.04 has no later one.
+#
+# Removing each rule in turn, on 24.04.5 and 26.04.1, showed which ones this app needs: all but
+# `unix`, `io_uring` and `dbus`. `ptrace` and `mqueue` are for jobs' debuggers and message queues;
+# without any other, no sandbox starts.
 #
 # The shorter forms fail on one or the other:
 #
@@ -36,15 +40,22 @@
 
 abi <abi/4.0>,
 
+include <tunables/global>
+
 profile elflodge-runner flags=(attach_disconnected,mediate_deleted) {
-  capability,
-  file,
-  mount,
-  mqueue,
-  network,
-  pivot_root,
-  ptrace,
-  signal,
-  umount,
-  userns,
+  allow capability,
+  allow file rwlkm /{**,},
+  allow network,
+  allow unix,
+  allow ptrace,
+  allow signal,
+  allow mqueue,
+  allow io_uring,
+  allow userns,
+  allow mount,
+  allow umount,
+  allow pivot_root,
+  allow dbus,
+
+  allow ix /**,
 }
