@@ -904,7 +904,7 @@ class Installation {
         },
       }),
       ...(has(...RUN_END_EVENTS, "session_compact_failed") && {
-        onRunEnd: (end, api, context) => this.#for(owner, api)?.runEnd(end, context),
+        onRunEnd: (end, api) => this.#for(owner, api)?.runEnd(end),
       }),
     };
     if (Object.keys(generation).length > 0) hooks.push(hook(GenerationTask, generation));
@@ -1328,7 +1328,6 @@ class AttachedConversation {
   ): Promise<RunStart | undefined> {
     const memo = "pi-durable-extension-adapter.agentStart";
     const done = await api.memo<JsonValue>(memo, context);
-    if (done === null) return undefined;
     if (done !== undefined) {
       Value.Assert(RunStart, done);
       return done;
@@ -1342,7 +1341,6 @@ class AttachedConversation {
       if (this.#continued === submission) return undefined;
       this.#continued = submission;
       await this.#rpc.emit(this.#route, { type: "agent_start" });
-      await api.memo<JsonValue>(memo, null, context);
       return undefined;
     }
     const { conversation, cwd } = this.#options;
@@ -1496,7 +1494,7 @@ class AttachedConversation {
    * `submission.wait()` of a run no `afterRun` hook holds, goes on, so the events are queued here
    * and now: the next request and `close` wait for their handlers.
    */
-  runEnd(end: RunEnd, context: Context) {
+  runEnd(end: RunEnd) {
     // Told already by a `close` that did not wait for the app's `afterRun` tasks.
     if (this.#runEnded?.taskId === end.taskId) return;
     const given = this.#runEnded?.last ?? 0;
@@ -1508,35 +1506,23 @@ class AttachedConversation {
       end.kind === "answered"
         ? end.cut === "aborted"
         : end.reason === "aborted" || end.reason === "reset";
-    const { conversation, models } = this.#options;
+    // Read from now on, and not with the hook's context, which ends as soon as the Harness closes.
+    const reading = this.#listens("agent_end")
+      ? this.#runMessages(end, given, aborted).catch((error: unknown) => {
+          this.#reportFailure("agent_end", error);
+        })
+      : undefined;
     this.#queueEvents(async (emit) => {
       this.#ending = true;
       try {
-        if (this.#listens("agent_end")) {
-          const range =
-            end.first === undefined || end.last === undefined
-              ? []
-              : await records(
-                  conversation,
-                  { minEntryId: end.first, maxEntryId: end.last },
-                  context,
-                );
-          // A `continue` has the failed run's first entry, whose messages its own end gave.
-          const messages = range.flatMap((record) => (record.id > given && record.model) || []);
-          if (end.kind === "unanswered" && !endsWith(messages, end.reason)) {
-            const { model } = await conversation.agent(context);
-            messages.push(
-              failureMessage(
-                model && models.getModel(model.provider, model.modelId),
-                aborted ? "aborted" : "error",
-                end.detail ?? end.reason,
-              ),
-            );
-          }
-          await emit({ type: "agent_end", messages });
-        }
+        const messages = await reading;
+        if (messages) await emit({ type: "agent_end", messages });
         if (recovered && this.#listens("session_compact_failed")) {
-          const error = await this.#recoveryApplies(recovered.message, recovered.since, context);
+          const error = await this.#recoveryApplies(
+            recovered.message,
+            recovered.since,
+            BACKGROUND_CONTEXT,
+          );
           if (error !== undefined) await emit(recoveryFailed(error));
         }
       } finally {
@@ -1544,6 +1530,32 @@ class AttachedConversation {
       }
       if (this.#listens("agent_settled")) await emit({ type: "agent_settled", aborted });
     });
+  }
+
+  /** The messages of a run that ended, from after the entry `given`, as Pi's `agent_end` has them. */
+  async #runMessages(end: RunEnd, given: number, aborted: boolean): Promise<Message[]> {
+    const { conversation, models } = this.#options;
+    const range =
+      end.first === undefined || end.last === undefined
+        ? []
+        : await records(
+            conversation,
+            { minEntryId: end.first, maxEntryId: end.last },
+            BACKGROUND_CONTEXT,
+          );
+    // A `continue` has the failed run's first entry, whose messages its own end gave.
+    const messages = range.flatMap((record) => (record.id > given && record.model) || []);
+    if (end.kind === "unanswered" && !endsInItsFailure(messages, end.reason)) {
+      const { model } = await conversation.agent(BACKGROUND_CONTEXT);
+      messages.push(
+        failureMessage(
+          model && models.getModel(model.provider, model.modelId),
+          aborted ? "aborted" : "error",
+          end.detail === undefined ? end.reason : `${end.reason}: ${end.detail}`,
+        ),
+      );
+    }
+    return messages;
   }
 
   /**
@@ -2396,7 +2408,7 @@ class AttachedConversation {
     const live = await harness.snapshot(LiveDoc, conversation.id, limited).catch(() => undefined);
     const answered = live?.run?.afterRun?.summary;
     if (live?.run && answered) {
-      this.runEnd({ kind: "answered", taskId: live.run.taskId, ...answered }, BACKGROUND_CONTEXT);
+      this.runEnd({ kind: "answered", taskId: live.run.taskId, ...answered });
     }
     await awaitWithContext(this.#queued, limited).catch(() => {});
     this.#drained = true;
@@ -2553,7 +2565,7 @@ const ENDED_ABORTED = new Set<RunFailureReason>(["aborted", "reset", "model_erro
  * Whether a run's messages already end in the response that ended it without an answer, rather than
  * in an attempt that failed before, such as one whose retry was then aborted.
  */
-function endsWith(messages: readonly Message[], reason: RunFailureReason) {
+function endsInItsFailure(messages: readonly Message[], reason: RunFailureReason) {
   const last = messages.at(-1);
   if (last?.role !== "assistant") return false;
   if (reason === "model_error" && last.stopReason === "error") return true;
