@@ -7,9 +7,9 @@ import { Effect, type Scope } from "effect";
 
 /**
  * Makes Pi's coding-agent models on `credentials`, so a key or sign-in `login` saves, and a sign-in
- * Pi renews, reach every holder at its next model call. Kept until the scope closes, which waits
- * for the credential writes they started, such as a renewed sign-in's, so a process that ends keeps
- * the new tokens.
+ * Pi renews, reach every holder at its next model call. Kept until the scope closes, which retires
+ * them, so they start no new sign-in renewal, and waits for the credential writes they started,
+ * such as a renewed sign-in's, so a process that ends keeps the new tokens.
  */
 export function acquireModelRuntime(
   credentials: CredentialStore,
@@ -32,7 +32,7 @@ export function acquireModelRuntime(
         refreshOnCreate: false,
       }),
     ),
-    (models) => Effect.promise(() => models.settleCredentialWrites()),
+    (models) => Effect.promise(() => models.dispose()),
   );
 }
 

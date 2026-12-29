@@ -587,7 +587,8 @@ function openJobEnvironment(options: {
     env: endingOnAbort<ExecutionEnv>(env),
     async close() {
       closing.abort();
-      connection.close();
+      // Resolves once the daemon has stopped, so the sandbox is cleaned up after its last command.
+      await connection.close();
       for (; wraps > 0; wraps -= 1) SandboxManager.cleanupAfterCommand();
     },
   };
