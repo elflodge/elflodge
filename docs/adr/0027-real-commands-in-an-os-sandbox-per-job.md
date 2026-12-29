@@ -32,7 +32,7 @@ Ubuntu 24.04 takes the capabilities from user namespaces that unconfined program
 
 Verified on 2026-12-29 with sandbox-runtime 0.0.83 and the first image to carry the profile, built after Runner 0.12.2: on stock Ubuntu 24.04.5 and 26.04.1 the image starts sandboxes with the profile and not without it. 25.04 and 25.10 were not tried. On 26.10 the profile let a program that bubblewrap started create a namespace and mount, which was denied without it; the image was not tried there. CI covers 26.04 only, where `allow all`, which breaks 24.04, would pass.
 
-`elflodge stack start` tries a sandbox in a temporary container, unconfined first and then with the profile, so that a new Runner no longer uses the profile once it is not needed. A stopped Runner keeps its profile while that works, as a change would create it again, which needs its forwarded variables. The option must differ between machines, because Docker refuses a profile that is not loaded, and neither the distribution's name nor local files tell for a derivative, a changed setting or a Docker on another machine.
+`elflodge stack start` tries a sandbox in a temporary container, unconfined first and then with the profile, so that the profile is no longer used once it is not needed. The option must differ between machines, because Docker refuses a profile that is not loaded, and neither the distribution's name nor local files tell for a derivative, a changed setting or a Docker on another machine.
 
 Ruled out:
 
@@ -45,5 +45,5 @@ Ruled out:
 
 Reconsider:
 
-- When sandbox-runtime's helper no longer needs the capability (anthropics/sandbox-runtime#429; anthropics/sandbox-runtime#879 proposes it), or bubblewrap or Ubuntu changes its rules. On stock Ubuntu 24.04 and 26.04, run `docker run --rm --security-opt seccomp=unconfined --security-opt systempaths=unconfined --security-opt apparmor=unconfined <image> node dist/main.mjs sandbox-check`: where it passes, a new Runner from `stack start` already goes without the profile, and once it passes on both, the profile, the check's second try and the README's steps for Docker can go. For a Runner outside Docker, run `sandbox-check` on the host itself.
+- When sandbox-runtime's helper no longer needs the capability (anthropics/sandbox-runtime#429; anthropics/sandbox-runtime#879 proposes it), or bubblewrap or Ubuntu changes its rules. On stock Ubuntu 24.04 and 26.04, run `docker run --rm --security-opt seccomp=unconfined --security-opt systempaths=unconfined --security-opt apparmor=unconfined <image> node dist/main.mjs sandbox-check`: where it passes, `stack start` already goes without the profile, and once it passes on both, the profile, the check's second try and the README's steps for Docker can go. For a Runner outside Docker, run `sandbox-check` on the host itself.
 - When a Runner outside Docker must run on 26.04, such as for a system service. A service started as root that takes the profile before it drops to its user kept the profile whole in a test; a sandbox under it was not tried.

@@ -396,45 +396,34 @@ function checkSandbox(version: string, apparmor: State["apparmor"]) {
 }
 
 /**
- * Finds the AppArmor profile under which jobs' sandboxes start on Docker's machine, trying `first`
- * first, or fails saying what to do. Trying is the only check that holds for every distribution and
- * for a Docker on another machine.
+ * Finds the AppArmor profile under which jobs' sandboxes start on Docker's machine, or fails saying
+ * what to do. Trying is the only check that holds for every distribution and for a Docker on
+ * another machine (ADR 0027).
  */
-function findApparmorProfile(state: State, version: string, first: State["apparmor"]) {
+function findApparmorProfile(state: State, version: string) {
   return Effect.gen(function* () {
-    if (first === RUNNER_PROFILE) {
-      const { exitCode } = yield* checkSandbox(version, RUNNER_PROFILE);
-      if (exitCode === 0) return RUNNER_PROFILE;
-    }
     const unconfined = yield* checkSandbox(version, "unconfined");
     if (unconfined.exitCode === 0) return "unconfined";
-    // Without an answer, as from an image older than the check, the Runner starts with the profile it
-    // had, and Docker's own failures come up there.
+    // No answer, as from an image older than the check: starting the Runner shows what is wrong.
     if (unconfined.exitCode !== NO_SANDBOX) return state.apparmor;
     const profiled = yield* checkSandbox(version, RUNNER_PROFILE);
     if (profiled.exitCode === 0) return RUNNER_PROFILE;
-    // Docker does not start a container whose profile is not loaded.
-    const missing = profiled.exitCode !== NO_SANDBOX;
-    const problem = missing
-      ? `${unconfined.printed}
+    const problem =
+      profiled.exitCode === NO_SANDBOX
+        ? profiled.printed
+        : // Docker does not start a container whose profile is not loaded.
+          `${unconfined.printed}
 
 On Ubuntu 24.04 or later, install the Runner's AppArmor profile once, on the machine Docker runs on, then run elflodge stack start again:
 
   docker run --rm ${runnerImage(version)} cat ${RUNNER_PROFILE_FILE} | sudo tee /etc/apparmor.d/${RUNNER_PROFILE} >/dev/null
-  sudo apparmor_parser -r /etc/apparmor.d/${RUNNER_PROFILE}`
-      : profiled.printed;
-    // The setting may let jobs run without a sandbox where none starts. The Runner reads its value
-    // and decides, so the start goes on.
-    if (state.env.includes("RUNNER_RUN_WITHOUT_SANDBOX")) {
-      yield* say(problem);
-      if (missing) {
-        yield* say(
-          "If the Runner starts without a sandbox now, run elflodge stack stop before starting it again.",
-        );
-      }
-      return "unconfined";
+  sudo apparmor_parser -r /etc/apparmor.d/${RUNNER_PROFILE}`;
+    if (!state.env.includes("RUNNER_RUN_WITHOUT_SANDBOX")) {
+      return yield* Effect.fail(new Error(problem));
     }
-    return yield* Effect.fail(new Error(problem));
+    // The Runner reads the setting's value and decides whether jobs run without a sandbox.
+    yield* say(problem);
+    return "unconfined";
   });
 }
 
@@ -821,15 +810,11 @@ function start(version: string, flags: StartFlags) {
       runner === undefined ||
       flags.env !== undefined ||
       runner.configuration !== runnerConfiguration(proposed, images);
-    if (needsReplacing(state)) yield* requireForwardedEnvironment(state.env);
     // Before any sign-in, which would be for nothing where no sandbox starts. A stopped Runner is
-    // checked again, as the machine may have changed since it last ran, and keeps its profile while
-    // that works: a change would create it again, which needs its forwarded variables. A new Runner
-    // tries without the profile first, so it is no longer used once it is not needed.
+    // checked again, as the machine may have changed since it last ran.
     if (needsReplacing(state) || !runner?.running) {
       yield* pullRunnerImage(images);
-      const first = needsReplacing(state) ? "unconfined" : state.apparmor;
-      state = { ...state, apparmor: yield* findApparmorProfile(state, images, first) };
+      state = { ...state, apparmor: yield* findApparmorProfile(state, images) };
     }
     const replaceRunner = needsReplacing(state);
     const interactive = process.stdin.isTTY && process.stdout.isTTY;

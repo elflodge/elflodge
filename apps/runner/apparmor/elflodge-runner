@@ -2,7 +2,7 @@
 # rules otherwise stop them. Docker applies it by name, with `--security-opt apparmor=elflodge-runner`.
 # How to install it: https://github.com/elflodge/elflodge/blob/main/apps/runner/README.md#ubuntu
 #
-# It restricts nothing: like `apparmor=unconfined`, which it replaces, it leaves the Runner to
+# It is not there to restrict: like `apparmor=unconfined`, which it replaces, it leaves the Runner to
 # Docker and each job to its sandbox. What it changes is what Ubuntu does to a sandbox as it starts:
 #
 # - 24.04 takes the capabilities from user namespaces that unconfined programs create
@@ -11,9 +11,12 @@
 #   bubblewrap starts, and sandbox-runtime's seccomp helper needs them
 #   (https://github.com/anthropics/sandbox-runtime/issues/429).
 #
-# The rules are those of Ubuntu's own `bwrap` profile, except the last: `ix` keeps bubblewrap and
-# what it starts in this profile. The shorter forms fail, tested on 24.04.5 (AppArmor 4.0.1) and
-# 26.04.1 (AppArmor 5.0.2):
+# AppArmor denies what a profile leaves out, so each rule allows the whole of its kind. Without any
+# one of them no sandbox starts, except `ptrace` and `mqueue`, which jobs' debuggers and message
+# queues need. `file` also keeps bubblewrap and what it starts in this profile. bubblewrap needs
+# `attach_disconnected`; without `mediate_deleted` a program whose file was deleted cannot start.
+#
+# The shorter forms fail, tested on 24.04.5 (AppArmor 4.0.1) and 26.04.1 (AppArmor 5.0.2):
 #
 # - `flags=(unconfined)`, the usual form, and `flags=(default_allow)`: on 26.04 bubblewrap still
 #   moves to Ubuntu's profile, whatever the rule for it says.
@@ -27,21 +30,16 @@
 # CI runs it on 26.04 only: try a change to it on 24.04 too. ADR 0027 says when this file can go.
 
 abi <abi/4.0>,
-include <tunables/global>
 
 profile elflodge-runner flags=(attach_disconnected,mediate_deleted) {
-  allow capability,
-  allow file rwlkm /{**,},
-  allow network,
-  allow unix,
-  allow ptrace,
-  allow signal,
-  allow mqueue,
-  allow io_uring,
-  allow userns,
-  allow mount,
-  allow umount,
-  allow pivot_root,
-  allow dbus,
-  allow ix /**,
+  capability,
+  file,
+  mount,
+  mqueue,
+  network,
+  pivot_root,
+  ptrace,
+  signal,
+  umount,
+  userns,
 }

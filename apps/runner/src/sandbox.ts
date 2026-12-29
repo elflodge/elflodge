@@ -274,13 +274,10 @@ export function prepareJobEnvironments(
   }).pipe(Effect.provide(NodeServices));
 }
 
-/**
- * Finds whether jobs can run in a sandbox here, as a Runner does when it starts, failing the same
- * way when they cannot. It shuts sandbox-runtime down afterwards, so the process can end and no
- * Runner can start in it.
- */
+/** Fails as a starting Runner does when jobs cannot run in a sandbox here. */
 export function checkSandbox(settings: SandboxSettings): Effect.Effect<void, SandboxUnavailable> {
   return prepareJobEnvironments(settings, DEFAULT_NETWORK_SETTINGS).pipe(
+    // sandbox-runtime otherwise keeps the process from ending.
     Effect.ensuring(Effect.promise(() => SandboxManager.reset())),
     Effect.asVoid,
   );
