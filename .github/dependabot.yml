@@ -41,7 +41,7 @@ updates:
       pi:
         patterns:
           - "@earendil-works/*"
-      # Effect's packages are released together and ask for each other's exact versions.
+      # Effect's packages are released together and ask for each other at the version released.
       effect:
         patterns:
           - "effect"
