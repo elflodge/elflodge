@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.2](https://github.com/elflodge/elflodge/compare/v0.12.1...v0.12.2) (2026-12-29)
+
+
+### Bug Fixes
+
+* **adapter:** tell extensions about the end of every run ([#358](https://github.com/elflodge/elflodge/issues/358)) ([4d67b9c](https://github.com/elflodge/elflodge/commit/4d67b9c62c87c843c9c6188c2c03dab395c586e4))
+
 ## [0.12.1](https://github.com/elflodge/elflodge/compare/v0.12.0...v0.12.1) (2026-12-29)
 
 
