@@ -113,13 +113,14 @@ function fakeHub(
     const json = (): unknown => JSON.parse(body.toString());
     if (request.method === "POST" && request.url === "/blobs/check") {
       const { files } = z.parse(checkSchema, json());
-      return answer(response, {
+      answer(response, {
         files: files.map((file) =>
           held.has(file.digest)
             ? { ...file, stored: true }
             : { ...file, stored: false, upload: { transfer: "put", url: `/blobs/${file.digest}` } },
         ),
       });
+      return;
     }
     // The client escapes the digest's `:` in the path.
     const uploaded = decodeURIComponent(request.url ?? "").match(
@@ -128,7 +129,8 @@ function fakeHub(
     if (request.method === "PUT" && uploaded !== undefined) {
       uploads.push({ digest: uploaded, bytes: new Uint8Array(body) });
       held.add(uploaded);
-      return answer(response, { digest: uploaded, sizeBytes: body.length });
+      answer(response, { digest: uploaded, sizeBytes: body.length });
+      return;
     }
     const creation = request.url === "/batches";
     if (request.method === "POST" && creation) {
@@ -140,7 +142,7 @@ function fakeHub(
       const { jobs } = z.parse(addSchema, json());
       if (adds.length + 1 === refusedAdd) {
         response.writeHead(422, { "content-type": "application/problem+json" });
-        return response.end(
+        response.end(
           JSON.stringify({
             type: "about:blank",
             title: "Unprocessable Content",
@@ -151,11 +153,12 @@ function fakeHub(
             ],
           }),
         );
+        return;
       }
       requestSizes.push(body.length);
       adds.push(jobs);
       const batch = batchOf(batchId, { queued: ids.size + jobs.length });
-      return answer(response, {
+      answer(response, {
         ...(creation ? batch : { batch }),
         jobs: jobs.map((job) => {
           const id = crypto.randomUUID();
@@ -163,28 +166,35 @@ function fakeHub(
           return { created: true, job: { id, customId: job.customId } };
         }),
       });
+      return;
     }
     if (request.method === "GET" && request.url === `/batches/${batchId}`) {
       readBatch();
       if (stalled) return;
       if (++batchReads < endedByRead) {
-        return answer(response, {
+        answer(response, {
           ...batchOf(batchId, { queued: ids.size }),
           statusUnknownJobs: unknownBeforeEnd ? ids.size : 0,
         });
+        return;
       }
       const counts: Record<string, number> = {};
       for (const each of ids.values()) {
         const status = String(ended(each)["status"]);
         counts[status] = (counts[status] ?? 0) + 1;
       }
-      return answer(response, batchOf(batchId, counts));
+      answer(response, batchOf(batchId, counts));
+      return;
     }
     const jobId = request.url?.match(/^\/jobs\/([^/]+)$/)?.[1];
     const customId = jobId === undefined ? undefined : ids.get(jobId);
     if (request.method === "GET" && jobId !== undefined && customId !== undefined) {
-      if (jobsUnreadable) return response.writeHead(503).end();
-      return answer(response, jobOf(jobId, customId, ended(customId)));
+      if (jobsUnreadable) {
+        response.writeHead(503).end();
+        return;
+      }
+      answer(response, jobOf(jobId, customId, ended(customId)));
+      return;
     }
     response.writeHead(404).end();
   };

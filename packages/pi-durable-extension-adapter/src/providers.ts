@@ -469,7 +469,10 @@ export class ConversationProviders {
         // Cancelled or withdrawn while the watch was acquired, or aborted already: a stopped watch
         // cannot start.
         if (this.#parked.get(submission) !== parking) return;
-        if (abortedRun(watch.value)) return cancelParked();
+        if (abortedRun(watch.value)) {
+          cancelParked();
+          return;
+        }
         watch.start(async (call) => {
           if (call.kind === "value" && abortedRun(call.value)) cancelParked();
         });

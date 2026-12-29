@@ -53,10 +53,9 @@ export default defineConfig({
     globalSetup: ["./tests/global-setup.ts"],
     // Test files share one Postgres, so they run one at a time.
     fileParallelism: false,
-    // Tests of the Docker image need Docker and an image build, so the default run skips them;
-    // `vp test --tags-filter=container` runs only them (ADR 0003).
-    tags: [{ name: "container", timeout: 600_000 }],
-    tagsFilter: ["!container"],
+    // Tests of the Docker image need Docker and an image build, so a run skips them unless
+    // `CONTAINER_TESTS` is set; `--tags-filter=container` then runs only them (ADR 0003).
+    tags: [{ name: "container", timeout: 600_000, skip: !process.env.CONTAINER_TESTS }],
     // The hub runs on Workers and in Docker alike, so the suite runs against each (ADR 0003).
     projects: [
       {

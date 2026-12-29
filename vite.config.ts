@@ -27,6 +27,9 @@ export default defineConfig({
       // An assertion that narrows is a claim the compiler cannot check; parse or narrow instead.
       "typescript/no-unsafe-type-assertion": "error",
       "typescript/no-non-null-assertion": "error",
+      // Reports values whose class matches by structure, such as an oRPC procedure where its contract
+      // is expected (oxc-project/oxc#30685).
+      "typescript/no-unsafe-class-instance-assignment": "off",
       // Zod Mini names its default wrapper `_default`, and Zod Core exposes schema definitions via `_zod`.
       "no-underscore-dangle": ["error", { allow: ["_default", "_zod"] }],
     },

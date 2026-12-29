@@ -135,3 +135,5 @@ jobs:
       # and the Runner beside it; the default test run skips these tagged tests (ADR 0003).
       - run: vp test --project node --tags-filter=container
         working-directory: apps/hub
+        env:
+          CONTAINER_TESTS: "true"
