@@ -28,7 +28,7 @@ Add it to an app set up as [pi-durable's README](https://www.npmjs.com/package/@
 npm install @elflodge/pi-durable-extension-adapter
 ```
 
-It uses your app's Pi 1.x packages, version 1.8.0 or later. Extensions from npm sources also need `npm` on the machine.
+Extensions from npm sources need `npm` on the machine.
 
 Prepare the extensions once when your process starts, then attach them to each conversation before you submit to it:
 
@@ -92,7 +92,7 @@ Give `dir` a directory that is kept between starts and used by one process at a 
 
 Call `prepareExtensions` once per process. It builds the bundle again on every call, which takes about a second, so a second call would rebuild the bundle that a running host's workers load. It runs in a child process, which takes several hundred MiB for a few extensions and gives them back when it exits.
 
-The packages Pi supplies to extensions (`pi-ai`, `pi-agent-core`, `pi-coding-agent`, `pi-tui` and TypeBox) come from this package's own copy of the coding agent, so every extension runs on the Pi version this package was tested with. That copy is pinned to that exact version, so each Pi release reaches extensions through a release of this package. If the copy installed is another, through an override, and lacks a file the build relies on, preparing fails and names the file.
+The packages Pi supplies to extensions (`pi-ai`, `pi-agent-core`, `pi-coding-agent`, `pi-tui` and TypeBox) come from this package's own copy of the coding agent, so every extension runs on the Pi version this package was tested with. That copy is pinned to that exact version, so each Pi release reaches extensions through a release of this package.
 
 ### Model providers
 

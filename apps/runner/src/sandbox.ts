@@ -527,19 +527,15 @@ function openJobEnvironment(options: {
   /**
    * Sandboxes wrapped for this job, each to be released once: one per start of its daemon. Counted
    * by hand rather than in an Effect `Scope`, as this runs in pi-env's Promise callbacks: there an
-   * `acquireRelease` would still need `closing`, and would leak a wrap that resolves after the
-   * abort if made interruptible, or make `close()` wait on a stuck wrap if forked into the scope.
+   * `acquireRelease` would leak a wrap that resolves after the abort if made interruptible, or make
+   * `close()` wait on a stuck wrap if forked into the scope.
    */
   let wraps = 0;
-  /**
-   * Aborted when the environment closes, which ends a start still wrapping its sandbox: pi-env's
-   * `close()` reaches a start only once its command is built.
-   */
-  const closing = new AbortController();
   /** The systemd scope of the daemon's latest start, if memory is capped. */
   let scope: string | undefined;
   const connection = new Connection({
-    command: async () => {
+    // `signal` is aborted when the connection closes, which ends a start still wrapping its sandbox.
+    command: async (signal) => {
       await mkdir(dirs.temp, { recursive: true });
       let inner = DAEMON_IN_SANDBOX;
       if (options.sandboxed) {
@@ -547,13 +543,13 @@ function openJobEnvironment(options: {
           DAEMON_IN_SANDBOX,
           JOB_SHELL,
           jobPolicy(dirs, options.readable),
-          closing.signal,
+          signal,
         );
         // A wrap that ends after the environment closed is released here, as `close()` has
         // released the others already.
-        if (closing.signal.aborted) {
+        if (signal.aborted) {
           SandboxManager.cleanupAfterCommand();
-          closing.signal.throwIfAborted();
+          signal.throwIfAborted();
         }
         wraps += 1;
       }
@@ -586,9 +582,10 @@ function openJobEnvironment(options: {
   return {
     env: endingOnAbort<ExecutionEnv>(env),
     async close() {
-      closing.abort();
-      // Resolves once the daemon has stopped, so the sandbox is cleaned up after its last command.
-      await connection.close();
+      // Not awaited: it resolves only once the daemon's process has exited after one `SIGTERM`,
+      // which a stopped or stuck process never does, and the job would keep its slot. It aborts a
+      // start in flight at once, before the wraps are released.
+      void connection.close();
       for (; wraps > 0; wraps -= 1) SandboxManager.cleanupAfterCommand();
     },
   };

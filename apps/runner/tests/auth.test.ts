@@ -21,6 +21,7 @@ import { expect, onTestFinished, vi } from "vite-plus/test";
 
 import { createRunnerAuth, readApiKey } from "../src/auth.ts";
 import { fileCredentialStore } from "../src/credentials.ts";
+import { acquireModelRuntime } from "../src/models.ts";
 
 const noPrompt: AuthInteraction = {
   prompt: () => Promise.reject(new Error("No interactive prompt expected")),
@@ -163,6 +164,20 @@ it.live.each(["amazon-bedrock", "google-vertex", "cloudflare-workers-ai", "cloud
       expect(error.message).toContain("requires additional input");
       expect(yield* Effect.promise(() => credentials.read(provider))).toEqual(original);
     }),
+);
+
+// Pi's coding-agent models offer it with Pi's own OAuth client, which other apps may not use.
+it.live("login refuses the Google AI Ultra sign-in without starting it", () =>
+  Effect.gen(function* () {
+    const credentials = new InMemoryCredentialStore();
+    const models = yield* acquireModelRuntime(credentials);
+    expect(models.getProvider("google-ai-ultra")?.auth.oauth).toBeDefined();
+    const error = yield* createRunnerAuth(models, credentials)
+      .login("google-ai-ultra", noPrompt)
+      .pipe(Effect.flip);
+    expect(error.message).toContain("approved for Pi only");
+    expect(yield* Effect.promise(() => credentials.list())).toEqual([]);
+  }).pipe(Effect.scoped),
 );
 
 it.live("an OAuth-only provider refuses a piped API key without starting sign-in", () =>
