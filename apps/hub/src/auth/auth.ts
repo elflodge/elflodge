@@ -13,10 +13,10 @@ import {
   permissionNames,
   Unauthorized,
 } from "contract";
-import { Context, Effect, Layer, type Types } from "effect";
+import { Cause, Context, Effect, Layer, type Types } from "effect";
+import ensureError from "ensure-error";
 import { type InflightQueryAbortStrategy, type Kysely, sql } from "kysely";
 
-import { attempt } from "../attempt.ts";
 import { Db, openScopedDatabase } from "../db/database.ts";
 import { ApikeyId, type Database, OrganizationId } from "../db/types.ts";
 import { ac, roles } from "./access.ts";
@@ -30,9 +30,8 @@ export class Auth extends Context.Service<
   Auth,
   {
     /**
-     * Calls Better Auth. What it throws is a defect: its refusals too, as they can carry any status,
-     * which no contract declares. A refusal becomes oRPC's error (`betterAuthRefusal`), so the call
-     * still answers with its status.
+     * Calls Better Auth. What it throws is a defect, its refusals too, as they can carry any status.
+     * A refusal becomes oRPC's error (`fromBetterAuth`), so the call still answers with its status.
      */
     readonly call: <A>(run: (betterAuth: BetterAuth) => Promise<A>) => Effect.Effect<A>;
   }
@@ -42,19 +41,18 @@ export class Auth extends Context.Service<
     Effect.sync(() => {
       const instance = betterAuth(authOptions({ ...settings, db }));
       return {
-        call: (run) => attempt(() => run(instance), betterAuthRefusal).pipe(Effect.orDie),
+        call: (run) =>
+          Effect.orDie(Effect.tryPromise({ try: () => run(instance), catch: fromBetterAuth })),
       };
     }),
 }) {}
 
-/** A Better Auth refusal with its HTTP status and message, if that is what was `thrown`. */
-export function betterAuthRefusal(thrown: unknown) {
-  return isAPIError(thrown)
-    ? new ORPCError(errorCodeOf(thrown.statusCode), {
-        message: thrown.body?.message,
-        cause: thrown,
-      })
-    : undefined;
+/** Preserve the HTTP status and message of a Better Auth refusal. */
+export function fromBetterAuth(caught: unknown) {
+  const error = ensureError(caught);
+  return isAPIError(error)
+    ? new ORPCError(errorCodeOf(error.statusCode), { message: error.body?.message, cause: error })
+    : new Cause.UnknownError(error);
 }
 
 /**
@@ -138,7 +136,7 @@ export function requireKey(headers: Headers, permissions: Record<string, string[
       // it answers an unknown key. Only a hub that reaches its database calls a key unknown;
       // otherwise the call fails as one the hub could not serve, and its caller may retry. Drop
       // this probe once better-auth/better-auth#11665 ships, which makes such a check fail; the
-      // Runner's upgrade (`authenticateRunner`) must then answer that failure, an
+      // Runner's upgrade (`authenticateRunner`) must then answer that defect, an
       // `INTERNAL_SERVER_ERROR` here, with its 503.
       yield* Db.use((database) => database.query((db) => sql`select 1`.execute(db)));
       return yield* Effect.fail(new Unauthorized());

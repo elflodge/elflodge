@@ -3,7 +3,6 @@ import ensureError from "ensure-error";
 import { HTTPException } from "hono/http-exception";
 
 import { createApp } from "./app.ts";
-import { attempt } from "./attempt.ts";
 import { databaseAndAuthLayer } from "./auth/auth.ts";
 import { RunnerConnections } from "./platform.ts";
 import {
@@ -47,8 +46,13 @@ function workersLayer(env: Env) {
     jobLimitSettingsLayer(settings),
     Layer.succeed(RunnerConnections, {
       drop: (runnerId) =>
-        attempt(() => env.RUNNER_CONNECTION.getByName(runnerId).dropConnections()),
-      hint: (runnerId) => attempt(() => env.RUNNER_CONNECTION.getByName(runnerId).requestSync()),
+        Effect.orDie(
+          Effect.tryPromise(() => env.RUNNER_CONNECTION.getByName(runnerId).dropConnections()),
+        ),
+      hint: (runnerId) =>
+        Effect.orDie(
+          Effect.tryPromise(() => env.RUNNER_CONNECTION.getByName(runnerId).requestSync()),
+        ),
     }),
   );
 }

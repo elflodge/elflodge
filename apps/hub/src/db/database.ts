@@ -12,7 +12,6 @@ import {
 } from "kysely";
 import { Pool, TypeOverrides, types } from "pg";
 
-import { attempt } from "../attempt.ts";
 import type { Database } from "./types.ts";
 
 /**
@@ -79,9 +78,17 @@ export class Db extends Context.Service<
   make: (db: Kysely<Database>, inflightQueryAbortStrategy?: InflightQueryAbortStrategy) => {
     const inSchema = db.withSchema(DB_SCHEMA);
     return Effect.succeed({
-      query: (run, refusal) => attempt(() => run(inSchema), refusal),
+      query: (run, refusal) =>
+        Effect.tryPromise(() => run(inSchema)).pipe(
+          Effect.catch((error) => {
+            const refused = refusal?.(error.cause);
+            return refused === undefined ? Effect.die(error) : Effect.fail(refused);
+          }),
+        ),
       cancellableQuery: (run) =>
-        attempt((signal) => run(inSchema, { signal, inflightQueryAbortStrategy })),
+        Effect.orDie(
+          Effect.tryPromise((signal) => run(inSchema, { signal, inflightQueryAbortStrategy })),
+        ),
     });
   },
 }) {}

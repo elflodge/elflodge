@@ -27,12 +27,12 @@ import { listServiceKeys } from "./api-keys.ts";
 import {
   Auth,
   authenticate,
-  betterAuthRefusal,
   type Caller,
   callerKey,
   callerMember,
   callerOrganizationId,
   findOrganization,
+  fromBetterAuth,
   type KeyMetadata,
   requireKey,
 } from "./auth/auth.ts";
@@ -157,7 +157,7 @@ const router = implement<typeof hubContract, ApiContext>(hubContract)
         const result = yield* Db.use((database) =>
           database.query(
             (db) => createOwnerAndOrganization(db, { name: organizationName, owner }, token),
-            betterAuthRefusal,
+            fromBetterAuth,
           ),
         ).pipe(Effect.orDie);
         if (result !== "created") {
@@ -308,12 +308,7 @@ const router = implement<typeof hubContract, ApiContext>(hubContract)
         return batch;
       }),
       cancel: os.batches.cancel.effect(function* ({ input }) {
-        // A cancel holds in any state, so its contract declares no refusal; one is a hub defect.
-        const { batch, hints } = yield* catchORPCErrorCode(
-          cancelBatch(input.id),
-          "CONFLICT",
-          Effect.die,
-        );
+        const { batch, hints } = yield* cancelBatch(input.id);
         yield* Effect.forEach(hints, hintRunners, { discard: true });
         return batch;
       }),
@@ -354,7 +349,7 @@ const router = implement<typeof hubContract, ApiContext>(hubContract)
         return yield* controlJobAndHint(JobId(input.id), "resume", given);
       }),
       cancel: os.jobs.cancel.effect(function* ({ input }) {
-        // Never refused, as a Batch's cancel.
+        // A job in any state can be cancelled, so the contract declares no refusal; one is a hub defect.
         // The ID enters the hub here.
         return yield* catchORPCErrorCode(
           controlJobAndHint(JobId(input.id), "cancel"),

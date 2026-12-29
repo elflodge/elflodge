@@ -960,7 +960,12 @@ export function controlBatch(id: string, control: "pause" | "resume") {
         return { decision, batch: await readBatch(trx, ["uid", uid]) };
       }),
     );
-    return yield* settle(controlled);
+    if (!controlled?.batch) return yield* Effect.fail(new NotFound());
+    const { decision, batch } = controlled;
+    if (decision.kind === "refused") {
+      return yield* Effect.fail(new ControlRefused({ message: decision.why }));
+    }
+    return { batch, hints: decision.kind === "changed" ? decision.hints : [] };
   });
 }
 
@@ -990,7 +995,7 @@ export function cancelBatch(id: string) {
         const { uid } = batch;
         if (batch.cancelledAt !== null) {
           return {
-            decision: { kind: "unchanged" } as const,
+            hints: [],
             batch: await readBatch(trx, ["uid", uid]),
           };
         }
@@ -1079,24 +1084,13 @@ export function cancelBatch(id: string) {
           .execute();
         const hints = Array.dedupe(waiting.map(({ runnerId }) => runnerId));
         return {
-          decision: { kind: "changed", hints } as const,
+          hints,
           batch: await readBatch(trx, ["uid", uid]),
         };
       }),
     );
-    return yield* settle(controlled);
-  });
-}
-
-/** A Batch control's outcome as its caller gets it: the Batch and the Runners to hint, or an error. */
-function settle(controlled: { decision: BatchDecision; batch: Batch | undefined } | undefined) {
-  return Effect.gen(function* () {
     if (!controlled?.batch) return yield* Effect.fail(new NotFound());
-    const { decision, batch } = controlled;
-    if (decision.kind === "refused") {
-      return yield* Effect.fail(new ControlRefused({ message: decision.why }));
-    }
-    return { batch, hints: decision.kind === "changed" ? decision.hints : [] };
+    return { batch: controlled.batch, hints: controlled.hints };
   });
 }
 
