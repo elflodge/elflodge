@@ -4,13 +4,13 @@
 # Base images are pinned by digest for reproducible builds; Dependabot keeps them current.
 
 # --- build stage: the official Vite+ toolchain image ---
-FROM ghcr.io/voidzero-dev/vite-plus:1.10.0@sha256:957b6ca9cd859e902b1f7ad41fc280dfeb9b7756f7c994fc7e75474cfa7c69bc AS build
+FROM ghcr.io/voidzero-dev/vite-plus:1.12.0@sha256:3f8cc3c3c4e1ae9f506a369ac9552774e8bb51c32546f35a5dd2d41f6a49be2a AS build
 WORKDIR /app
 
-# Install dependencies first so this layer is cached across source changes. Every workspace manifest
-# is copied first, as pnpm's `fetch` docs describe, since the install resolves the workspace's
-# packages from them. No lifecycle script runs: no build here needs one, and the root's `prepare`
-# sets up Git hooks (`vp config`).
+# Install dependencies first so this layer is cached across source changes. The manifest of each
+# workspace package the images need is copied first, as pnpm's `fetch` docs describe, since the
+# install resolves those packages from them. No lifecycle script runs: no build here needs one, and
+# the root's `prepare` sets up Git hooks (`vp config`).
 COPY --chown=vp:vp package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY --chown=vp:vp apps/dashboard/package.json apps/dashboard/
 COPY --chown=vp:vp apps/hub/package.json apps/hub/
@@ -30,12 +30,12 @@ COPY --chown=vp:vp . .
 # writes the notices of every package the hub ships. Vite Task's cache is off, as Docker caches the
 # layers ---
 FROM build AS hub-build
-RUN vp run --no-cache hub#build && vp run --no-cache hub#notices
+RUN vp run --no-cache hub#build && vp run hub#notices
 
 # --- the hub's runtime: distroless's Node image, which brings the libraries Node needs, libatomic1
 # among them. The hub runs distroless's Node, which Dependabot keeps current, rather than the
 # workspace's exact one ---
-FROM gcr.io/distroless/nodejs26-debian13:nonroot@sha256:98f3e55809fbef854a14bbcfc7a83e70906ff818643b60ff1c997a1c9ff49ac9 AS hub
+FROM gcr.io/distroless/nodejs26-debian13:nonroot@sha256:1999add58ac3e8267655ac284abb7a518edd4bc39c2d41fa77beb50844421661 AS hub
 WORKDIR /app
 ENV NODE_ENV=production
 
@@ -62,12 +62,12 @@ CMD ["dist/main.mjs"]
 # production install of its dependencies, whole, as the Runner loads some of their files by path,
 # pi-env's daemon and sandbox-runtime's seccomp helpers among them. Vite+ runs it through a script
 # (voidzero-dev/vite-plus#1038). The build is transitive, so the extension adapter, whose build the
-# Runner loads and the deployment copies, is built first. Then the exact Node the Runner runs on, as the guide exports
-# it, with its licence, and the npm of the same Node distribution, with which the Runner installs
-# its extensions as it starts; the cache is off as for the hub ---
+# Runner loads and the deployment copies, is built first. Then the exact Node the Runner runs on, as
+# the guide exports it, with its licence, and the npm of the same Node distribution, with which the
+# Runner installs its extensions as it starts ---
 FROM build AS runner-build
-RUN vp run --no-cache -t runner#build && vp run --no-cache runner#notices \
-  && vp run --no-cache runner#pnpm-deploy /tmp/runner \
+RUN vp run -t runner#build && vp run runner#notices \
+  && vp run runner#pnpm-deploy /tmp/runner \
   && node="$(vp env which node | head -1)" \
   && cp "$node" /tmp/node && cp "$(dirname "$node")/../LICENSE" /tmp/node-LICENSE \
   && cp -R "$(dirname "$node")/../lib/node_modules/npm" /tmp/npm
@@ -82,7 +82,7 @@ RUN vp run --no-cache -t runner#build && vp run --no-cache runner#notices \
 # Node's official image runs as its `node` user, uid 1000; `nobody` has neither. The container needs
 # `--security-opt seccomp=unconfined --security-opt systempaths=unconfined`, and
 # `apparmor=unconfined` where the host has AppArmor, as BuildKit's rootless image does ---
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS runner
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS runner
 RUN apt-get update \
   && apt-get install -y --no-install-recommends bubblewrap socat ripgrep poppler-utils poppler-data curl ca-certificates libatomic1 \
   && rm -rf /var/lib/apt/lists/* \
