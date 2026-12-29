@@ -77,7 +77,7 @@ import {
   section,
   SystemEntry,
   type RunEnd,
-  type RunEndApi,
+  type RunFailureReason,
   ToolTask,
   UserEntry,
   type Conversation,
@@ -904,7 +904,7 @@ class Installation {
         },
       }),
       ...(has(...RUN_END_EVENTS, "session_compact_failed") && {
-        onRunEnd: (end, api, context) => this.#for(owner, api)?.runEnd(end, api, context),
+        onRunEnd: (end, api, context) => this.#for(owner, api)?.runEnd(end, context),
       }),
     };
     if (Object.keys(generation).length > 0) hooks.push(hook(GenerationTask, generation));
@@ -1012,6 +1012,12 @@ class AttachedConversation {
    * failed recovery at the run's end, as Pi does.
    */
   #recovered: { taskId: TaskId; message: AssistantMessage; since: EntryId | undefined } | undefined;
+  /** The latest run end told, by its generation, and its last entry: a `continue` goes on from it. */
+  #runEnded: { taskId: TaskId; last: EntryId | undefined } | undefined;
+  /** Whether `agent_end` handlers run, to which the conversation is not idle yet, as in Pi. */
+  #ending = false;
+  /** Whether `close` has stopped waiting for queued events, which no longer go out from then on. */
+  #drained = false;
   /** What the extensions registered, as last read. */
   registrations: Registrations = { tools: [], events: [] };
   /** The extensions' writes to the conversation so far, which a read waits for. */
@@ -1320,12 +1326,19 @@ class AttachedConversation {
   ): Promise<RunStart | undefined> {
     const memo = "pi-durable-extension-adapter.agentStart";
     const done = await api.memo<JsonValue>(memo, context);
+    if (done === null) return undefined;
     if (done !== undefined) {
       Value.Assert(RunStart, done);
       return done;
     }
     const trigger = await this.#runTrigger(run, messages, api, context);
     if (!trigger) return undefined;
+    if (trigger === "continue") {
+      // As Pi's agent goes on from a failure: `agent_start` alone, and the failed run's sections stay.
+      await this.#rpc.emit(this.#route, { type: "agent_start" });
+      await api.memo<JsonValue>(memo, null, context);
+      return undefined;
+    }
     const { conversation, cwd } = this.#options;
     const { tools } = await conversation.agent(context);
     const started = await this.#rpc.agentStart(
@@ -1373,16 +1386,15 @@ class AttachedConversation {
    * pi-durable placed for it, so not a message written meanwhile or a compaction's summary. One an
    * extension sent with `triggerTurn` is a custom message, any other a prompt. Pi's trigger is a
    * single message, so later inputs of the same run are not described. None, so no new start, for
-   * two kinds of first request: an `onYield` continuation of the run, which appends a prompt after
-   * its inputs, as Pi's `continue` starts nothing; and a `continue` after a failure, which has no
-   * input of its own to describe.
+   * an `onYield` continuation of the run, which appends a prompt after its inputs; and `"continue"`
+   * for one after a failure, a run of its own with no input to describe.
    */
   async #runTrigger(
     run: LiveRun,
     messages: readonly Message[],
     api: HookApi,
     context: Context,
-  ): Promise<AgentStartTrigger | undefined> {
+  ): Promise<AgentStartTrigger | "continue" | undefined> {
     const { harness } = this.#options;
     const placed = await Promise.all(
       run.inputs.map(async (id) => (await harness.submission(id, context))?.status(context)),
@@ -1392,7 +1404,7 @@ class AttachedConversation {
     );
     const [oldest] = entries;
     if (oldest === undefined) {
-      return run.inputs.length > 0 ? undefined : userTrigger(newestUserContent(messages));
+      return run.inputs.length > 0 ? "continue" : userTrigger(newestUserContent(messages));
     }
     if (await userEntryAfter(entries, api, context)) return undefined;
     const record = await api.entry(oldest, context);
@@ -1474,10 +1486,15 @@ class AttachedConversation {
 
   /**
    * `agent_end` with the run's messages, then `agent_settled`, as Pi ends a run, however it ended.
-   * pi-durable calls this before `submission.wait()` or `abort()` goes on and does not wait for it,
-   * so the events are queued here and now: the next request and `close` wait for their handlers.
+   * pi-durable does not wait for its `onRunEnd` hook, which calls this before `abort()`, or the
+   * `submission.wait()` of a run no `afterRun` hook holds, goes on, so the events are queued here
+   * and now: the next request and `close` wait for their handlers.
    */
-  runEnd(end: RunEnd, api: RunEndApi, context: Context) {
+  runEnd(end: RunEnd, context: Context) {
+    // Told already by a `close` that did not wait for the app's `afterRun` tasks.
+    if (this.#runEnded?.taskId === end.taskId) return;
+    const before = this.#runEnded?.last;
+    this.#runEnded = { taskId: end.taskId, last: end.last };
     const recovered = this.#recovered?.taskId === end.taskId ? this.#recovered : undefined;
     this.#recovered = undefined;
     // Pi aborts a run before it replaces the session, which a reset stands for.
@@ -1485,25 +1502,32 @@ class AttachedConversation {
       end.kind === "answered"
         ? end.cut === "aborted"
         : end.reason === "aborted" || end.reason === "reset";
+    const { conversation, models } = this.#options;
     this.#queueEvents(async (emit) => {
       if (this.#listens("agent_end")) {
         const range =
           end.first === undefined || end.last === undefined
             ? []
-            : await records(api, { minEntryId: end.first, maxEntryId: end.last }, context);
-        const messages = range.flatMap((record) => record.model ?? []);
-        if (end.kind === "unanswered" && !endsInFailure(messages)) {
-          const { model } = await this.#options.conversation.agent(context);
+            : await records(conversation, { minEntryId: end.first, maxEntryId: end.last }, context);
+        // A `continue` has the failed run's first entry, whose messages its own end told.
+        const told = range.findIndex((record) => record.id === before);
+        const messages = range.slice(told + 1).flatMap((record) => record.model ?? []);
+        if (end.kind === "unanswered" && !endsWith(messages, end.reason)) {
+          const { model } = await conversation.agent(context);
           messages.push(
             failureMessage(
-              model && this.#options.models.getModel(model.provider, model.modelId),
+              model && models.getModel(model.provider, model.modelId),
               aborted ? "aborted" : "error",
               end.detail ?? end.reason,
-              api.now(),
             ),
           );
         }
-        await emit({ type: "agent_end", messages });
+        this.#ending = true;
+        try {
+          await emit({ type: "agent_end", messages });
+        } finally {
+          this.#ending = false;
+        }
       }
       if (recovered && this.#listens("session_compact_failed")) {
         const error = await this.#recoveryApplies(recovered.message, recovered.since, context);
@@ -1530,6 +1554,8 @@ class AttachedConversation {
     context: Context,
   ) {
     await awaitWithContext(this.#ready, context);
+    // As in Pi, a compaction before the next run starts once the last run's end is handled.
+    await this.#awaitQueued(context);
     // The whole context, as Pi's estimate, which the hook's `messages`, those to summarize, are not
     // all of: as pi-durable read it just before its hooks, unless an earlier hook waited while an
     // entry landed.
@@ -1840,7 +1866,7 @@ class AttachedConversation {
         await this.#ready;
         if (!this.#running) return;
         await send(async (event) => {
-          if (this.#running) await this.#rpc.emit(this.#route, event);
+          if (this.#running && !this.#drained) await this.#rpc.emit(this.#route, event);
         });
       } catch {
         // The worker exited or the conversation closed meanwhile, which ends its extensions'
@@ -2174,6 +2200,7 @@ class AttachedConversation {
     getThinkingLevel: async (session) =>
       (await session.conversation.agent(BACKGROUND_CONTEXT)).thinkingLevel,
     isIdle: async (session) =>
+      !session.#ending &&
       (
         await session.#options.harness.snapshot(
           LiveDoc,
@@ -2348,26 +2375,26 @@ class AttachedConversation {
   }
 
   /**
-   * Waits, on a time limit of its own, for the end of a run that answered and for the events sent
-   * so far. `submission.wait()` resolves at the answer, but an app's `afterRun` hook can hold the
-   * run after it. Not for a run under way, whose end may be far off.
+   * Tells the end of an answered run an app's `afterRun` tasks still hold, as `submission.wait()`
+   * resolves at the answer, and waits for the handlers of the events queued so far, on a time limit
+   * of its own, so that it leaves the shutdown handlers theirs. Not for a run under way, whose end
+   * may be far off.
    */
-  async #finishRun() {
+  async #drain() {
     const { harness, conversation } = this.#options;
     const limited = withAbortSignal(AbortSignal.timeout(STUCK_AFTER_MS), BACKGROUND_CONTEXT);
-    try {
-      if (this.#listens(...RUN_END_EVENTS, "session_compact_failed")) {
-        const run = (await harness.snapshot(LiveDoc, conversation.id, limited))?.run;
-        if (run?.afterRun) await harness.waitForTask(run.taskId, limited);
-      }
-      await awaitWithContext(this.#queued, limited);
-    } catch {
-      // Past the limit, or with the Harness closed, the extensions close without the run's end.
+    // With the Harness closed, there is no run to read, and handlers may still be under way.
+    const live = await harness.snapshot(LiveDoc, conversation.id, limited).catch(() => undefined);
+    const answered = live?.run?.afterRun?.summary;
+    if (live?.run && answered) {
+      this.runEnd({ kind: "answered", taskId: live.run.taskId, ...answered }, BACKGROUND_CONTEXT);
     }
+    await awaitWithContext(this.#queued, limited).catch(() => {});
+    this.#drained = true;
   }
 
   async #close() {
-    await this.#finishRun();
+    await this.#drain();
     // One time limit for the loading and the shutdown handlers.
     const limited = withAbortSignal(AbortSignal.timeout(STUCK_AFTER_MS), BACKGROUND_CONTEXT);
     await awaitWithContext(this.#ready, limited).catch(() => {});
@@ -2510,12 +2537,15 @@ const ContentPart = Type.Union([
 const isContentPart = (value: unknown): value is Static<typeof ContentPart> =>
   Value.Check(ContentPart, value);
 
-/** Whether a run's messages already end in the error or the aborted response that ended it. */
-function endsInFailure(messages: readonly Message[]) {
+/**
+ * Whether a run's messages already end in the response that ended it without an answer, rather than
+ * in an attempt that failed before, such as one whose retry was then aborted.
+ */
+function endsWith(messages: readonly Message[], reason: RunFailureReason) {
   const last = messages.at(-1);
-  return (
-    last?.role === "assistant" && (last.stopReason === "error" || last.stopReason === "aborted")
-  );
+  if (last?.role !== "assistant") return false;
+  if (reason === "model_error") return last.stopReason === "error";
+  return (reason === "aborted" || reason === "reset") && last.stopReason === "aborted";
 }
 
 /**
@@ -2526,7 +2556,6 @@ function failureMessage(
   model: Model<Api> | undefined,
   stopReason: "aborted" | "error",
   errorMessage: string,
-  timestamp: number,
 ): AssistantMessage {
   return {
     role: "assistant",
@@ -2544,7 +2573,7 @@ function failureMessage(
     },
     stopReason,
     errorMessage,
-    timestamp,
+    timestamp: Date.now(),
   };
 }
 
@@ -2860,9 +2889,9 @@ async function* paged(
   } while (cursor !== undefined);
 }
 
-/** Every entry in `range` of the hook's conversation, oldest first. */
+/** Every entry in `range` of the conversation, oldest first. */
 async function records(
-  api: Pick<HookApi, "entries">,
+  api: Pick<Conversation, "entries">,
   range: Pick<EntryQuery, "minEntryId" | "maxEntryId">,
   context: Context,
 ): Promise<EntryRecord[]> {

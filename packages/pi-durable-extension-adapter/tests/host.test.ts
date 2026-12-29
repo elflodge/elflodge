@@ -829,7 +829,7 @@ test("a run's prompt additions reach its later rounds after the host restarts", 
   );
 });
 
-test("a run that fails or is aborted ends for the extensions with its error, before the next run and before their session ends", async () => {
+test("a run that fails or is aborted ends for the extensions with its error, and one continued after it starts and ends as a run of its own", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "pi-durable-extension-adapter-"));
   onTestFinished(() => rm(dir, { recursive: true, force: true }));
   const host = startExtensionHost({
@@ -848,7 +848,8 @@ test("a run that fails or is aborted ends for the extensions with its error, bef
   faux.setResponses([
     fauxAssistantMessage([], { stopReason: "error", errorMessage: "invalid_request: bad" }),
     fauxAssistantMessage([fauxText("Done.")]),
-    // Never answers, until the run is aborted.
+    // A failure pi-durable retries, whose retry does not answer until the run is aborted.
+    fauxAssistantMessage([], { stopReason: "error", errorMessage: "503 Unavailable" }),
     async (_request, options) => {
       requested.resolve();
       await new Promise((resolve) => options?.signal?.addEventListener("abort", resolve));
@@ -869,7 +870,7 @@ test("a run that fails or is aborted ends for the extensions with its error, bef
     conversation.submit({ type: "input", content }, context);
 
   await (await submit("fail")).wait(context);
-  await (await submit("answer")).wait(context);
+  await (await conversation.submit({ type: "continue" }, context)).wait(context);
   await submit("hang");
   await requested.promise;
   await conversation.abort(context);
@@ -879,16 +880,16 @@ test("a run that fails or is aborted ends for the extensions with its error, bef
     items: [saved],
   } = await conversation.entries({ order: "descending" }, 1, undefined, context);
   expect(saved).toMatchObject({
-    kind: "piext.ends",
+    kind: "piext.runs",
     data: [
-      "start fail",
-      "end error: invalid_request: bad",
+      "start",
+      "end: fail, invalid_request: bad",
       "settled",
-      "start answer",
-      "end stop",
+      "start",
+      "end: stop",
       "settled",
-      "start hang",
-      expect.stringMatching(/^end aborted/),
+      "start",
+      "end: hang, 503 Unavailable, aborted",
       "settled, aborted",
     ],
   });
