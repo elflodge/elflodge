@@ -68,19 +68,34 @@ const ExtensionsManifest = Schema.fromJsonString(
  */
 const PROXY_TOOLS = new Set(["web_search", "fetch_content", "source_check"]);
 
+/** Whether `url` is one `fetch_content` fetches from the web, rather than a path or `file:` URL. */
+function isWebUrl(url: unknown) {
+  const protocol = typeof url === "string" ? URL.parse(url)?.protocol : undefined;
+  return protocol === "http:" || protocol === "https:";
+}
+
 /**
  * Refuses a call to pi-web-access's tools that names a proxy, telling the model to leave it out; a
- * proxy the operator configures for the extension still applies. Also refuses a search that asks for
- * a summary (`workflow` other than `none`), which pi-web-access writes with a model through the
- * Runner's credentials, outside the job's budget, and one that names the search provider's model
- * (`model`): the operator's settings choose both, and the model may not spend beyond them. A tool
- * renamed in the extension's settings (`toolNames`) is
- * not recognised.
+ * proxy the operator configures for the extension still applies. Refuses a `fetch_content` of
+ * anything but web URLs, as it reads local PDFs in the Runner's process, outside the job's sandbox,
+ * and has no setting that stops only that. Also refuses a search that asks for a summary (`workflow`
+ * other than `none`), which pi-web-access writes with a model through the Runner's credentials,
+ * outside the job's budget, and one that names the search provider's model (`model`): the operator's
+ * settings choose both, and the model may not spend beyond them. A tool renamed in the extension's
+ * settings (`toolNames`) is not recognised.
  */
 export const webAccessGuard = hook(ToolTask, {
   beforeTool: (call) => {
     if (PROXY_TOOLS.has(call.name) && call.arguments["proxy"] !== undefined)
       return { block: "Choosing a proxy is not allowed here: call the tool without `proxy`." };
+    if (call.name === "fetch_content") {
+      const { url, urls } = call.arguments;
+      if (![url ?? [], urls ?? []].flat().every(isWebUrl))
+        return {
+          block:
+            "fetch_content fetches only http and https URLs here: read local files with commands.",
+        };
+    }
     const workflow = call.arguments["workflow"];
     if (call.name === "web_search" && workflow !== undefined && workflow !== "none")
       return { block: "Search summaries are not allowed here: call the tool without `workflow`." };

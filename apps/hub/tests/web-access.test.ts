@@ -1,5 +1,6 @@
 import path from "node:path";
 
+import type { JsonObject } from "@earendil-works/pi-ai";
 import { afterAll, beforeAll, expect, test, vi } from "vite-plus/test";
 
 import { startSystem, submitJob } from "./harness.ts";
@@ -28,10 +29,10 @@ afterAll(async () => {
   vi.unstubAllEnvs();
 });
 
-// A fetch that took any route around the proxy would fail to connect instead of being refused.
-test("fetch_content is refused what jobs' commands are refused", async () => {
+/** Runs a job whose agent calls `fetch_content` with `args`, and expects its result to hold `text`. */
+async function expectFetched(args: JsonObject, text: string) {
   system.model.setResponses([
-    callTool("fetch_content", { url: `http://${REFUSED}/`, mode: "raw" }),
+    callTool("fetch_content", args),
     (context) =>
       callTool("submit_output", { value: { fetched: lastToolResult(context.messages).text } }),
   ]);
@@ -51,6 +52,26 @@ test("fetch_content is refused what jobs' commands are refused", async () => {
     .toMatch(/^(succeeded|failed)$/);
   expect(await client.jobs.get({ id })).toMatchObject({
     status: "succeeded",
-    output: { fetched: expect.stringContaining("Documentation addresses are blocked for jobs") },
+    output: { fetched: expect.stringContaining(text) },
   });
+}
+
+// A fetch that took any route around the proxy would fail to connect instead of being refused.
+test("fetch_content is refused what jobs' commands are refused", async () => {
+  await expectFetched(
+    { url: `http://${REFUSED}/`, mode: "raw" },
+    "Documentation addresses are blocked for jobs",
+  );
 }, 90_000);
+
+// It reads local PDFs as the Runner's user, so a job could read another job's files.
+test.each<JsonObject>([
+  { url: "/etc/hostname.pdf" },
+  { urls: [`http://${REFUSED}/`, "file:///etc/hostname.pdf"] },
+])(
+  "fetch_content is refused files outside the job's sandbox: %j",
+  async (args) => {
+    await expectFetched(args, "only http and https URLs");
+  },
+  90_000,
+);

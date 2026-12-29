@@ -222,7 +222,7 @@ export interface JobsNetwork {
 
 /**
  * pi-web-access's own User-Agent for pages, `DEFAULT_FETCH_CONTENT_USER_AGENT` in its
- * `ssrf-protection.ts` (0.47.0), which it does not export: through `fetchContent.curl` it sends only
+ * `ssrf-protection.ts`, which it does not export: through `fetchContent.curl` it sends only
  * a configured one, so that curl-impersonate keeps its browser's, and pages would otherwise see
  * curl's.
  */
@@ -230,7 +230,7 @@ const PI_WEB_ACCESS_USER_AGENT = "OpenAI File Downloader, XaiImageApiFetch/1.0";
 
 /**
  * The addresses pi-web-access fetches without its proxy, as `isProxyBypassedUrl` in its `utils.ts`
- * (0.47.0) lists them, `metadata.google.internal` resolving to the last.
+ * lists them, `metadata.google.internal` resolving to the last.
  */
 const PROXY_BYPASSED = ["127.0.0.1/32", "::1/128", "169.254.169.254/32"];
 
