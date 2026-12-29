@@ -196,7 +196,7 @@ test("a key cannot reach member operations or permissions it was not granted", a
   await expect(withRegistrationKey.runners.list()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
 
   // A registration key may register Runners. Only a Runner's own key may connect as that Runner.
-  // Better Auth refuses a key without the permission as it refuses an unknown key.
+  // The hub refuses a key without the permission as it refuses an unknown key.
   const { key: runnerKey } = await system
     .runnerClient({ "x-api-key": registrationKey })
     .register({ name: "host" });

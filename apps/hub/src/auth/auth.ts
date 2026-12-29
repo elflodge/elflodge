@@ -119,8 +119,9 @@ function requireMember(headers: Headers) {
 }
 
 /**
- * The API key sent in `x-api-key`, verified to hold `permissions`, or a 401 error. Better Auth answers
- * a key lacking the permissions as it answers an unknown key, so the answer reveals nothing about it.
+ * The API key sent in `x-api-key`, verified to hold `permissions`, or a 401 error. Better Auth's
+ * error codes tell a key lacking the permissions from an unknown key; both get the same 401 here, so
+ * the answer reveals nothing about the key.
  */
 export function requireKey(headers: Headers, permissions: Record<string, string[]>) {
   return Effect.gen(function* () {
