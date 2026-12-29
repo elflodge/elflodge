@@ -70,7 +70,7 @@ const ExtensionsManifest = Schema.fromJsonString(
 const PROXY_TOOLS = new Set(["web_search", "fetch_content", "source_check"]);
 
 /** What a `fetch_content` call may name. pi-web-access skips a blank, which models send as filler. */
-const FetchTarget = Schema.Union([Schema.Literal(""), HttpUrl]);
+const FetchTarget = Schema.Trim.pipe(Schema.decodeTo(Schema.Union([Schema.Literal(""), HttpUrl])));
 const decodeFetchTargets = Schema.decodeUnknownOption(
   Schema.Struct({
     url: Schema.optional(FetchTarget),
@@ -86,7 +86,7 @@ const decodeFetchTargets = Schema.decodeUnknownOption(
  * - A call that names a proxy; one the operator configures for the extension still applies.
  * - A `fetch_content` of anything but web URLs: it reads local PDFs, and videos if the operator
  *   turns them on, in the Runner's process, outside the job's sandbox, and has no setting that stops
- *   that for PDFs alone.
+ *   that for local PDFs alone.
  * - A search that fetches its results' pages itself (`includeContent`, `source_check`'s
  *   `fetchContent`), which would open a local path given as a result's URL the same way; the model
  *   can fetch the results it wants with `fetch_content`.

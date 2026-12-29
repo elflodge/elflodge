@@ -63,7 +63,7 @@ export interface WebSearchPlan {
  */
 export function planWebSearch(input: WebSearchInput): Result.Result<WebSearchPlan, string> {
   const { settings, chosen, providers, subscription } = input;
-  if (Predicate.isNotNullish(settings["toolNames"])) {
+  if (settings["toolNames"] !== undefined) {
     return Result.fail(
       `${WEB_SEARCH_SETTINGS} sets toolNames: the Runner knows pi-web-access's tools by their own names, to keep jobs from reading files outside their sandbox or spending outside their budget through them; remove it`,
     );

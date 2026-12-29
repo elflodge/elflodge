@@ -19,10 +19,12 @@ const system = startSystem();
 beforeAll(async () => {
   // pi-web-access sends a host `NO_PROXY` names past any proxy, so the Runner's must not reach it.
   vi.stubEnv("NO_PROXY", REFUSED);
+  vi.stubEnv("BRAVE_API_KEY", undefined);
   await system.start();
   await system.startRunner({
     extensions: { extensions: path.join(import.meta.dirname, "../../runner/extensions") },
-    // Turns the search tools on; no test's search gets as far as a provider.
+    // Turns the search tools on. No test's search should reach the provider, nor could it, without
+    // a key.
     webSearch: ["brave"],
   });
 }, 300_000);
@@ -63,7 +65,7 @@ async function expectRefusal(tool: string, args: JsonObject, refusal: string) {
 test("fetch_content is refused what jobs' commands are refused", async () => {
   await expectRefusal(
     "fetch_content",
-    { url: "", urls: [`http://${REFUSED}/`], mode: "raw" },
+    { url: " ", urls: [`http://${REFUSED}/`], mode: "raw" },
     "Documentation addresses are blocked for jobs",
   );
 }, 90_000);
