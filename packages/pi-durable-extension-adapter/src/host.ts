@@ -76,7 +76,8 @@ import {
   type Registry,
   section,
   SystemEntry,
-  type RunSummary,
+  type RunEnd,
+  type RunEndApi,
   ToolTask,
   UserEntry,
   type Conversation,
@@ -878,8 +879,13 @@ class Installation {
       );
     }
     const generation: Partial<GenerationHooks> = {
-      // A request also waits for the handlers of a compaction placed, or failed, before it.
-      ...(has(...REQUEST_EVENTS, "session_compact", "session_compact_failed") && {
+      // A request also waits for the handlers of a run's end, or of a compaction, before it.
+      ...(has(
+        ...REQUEST_EVENTS,
+        ...RUN_END_EVENTS,
+        "session_compact",
+        "session_compact_failed",
+      ) && {
         beforeRequest: async (request, api, context) =>
           this.#for(owner, api)?.beforeRequest(request, api, context),
       }),
@@ -898,10 +904,7 @@ class Installation {
         },
       }),
       ...(has(...RUN_END_EVENTS, "session_compact_failed") && {
-        afterRun: async (run, api, context) => {
-          await this.#for(owner, api)?.agentEnd(run, api, context);
-          return undefined;
-        },
+        onRunEnd: (end, api, context) => this.#for(owner, api)?.runEnd(end, api, context),
       }),
     };
     if (Object.keys(generation).length > 0) hooks.push(hook(GenerationTask, generation));
@@ -1005,17 +1008,10 @@ class AttachedConversation {
   /** The extensions being opened, which hooks and calls wait for. */
   #ready: Promise<unknown> = Promise.resolve();
   /**
-   * The latest run that answered, by its generation, and when its end has reached the extensions,
-   * which `close` waits for.
+   * The latest response, by its generation, when it followed an overflow compaction: checked for a
+   * failed recovery at the run's end, as Pi does.
    */
-  #runEnd: { taskId: TaskId; delivered: PromiseWithResolvers<void> } | undefined;
-  /**
-   * The `session_compact_failed` error of a truncated answer after an overflow compaction, by the
-   * generation that answered, told after its `agent_end`, as Pi checks after the run.
-   */
-  #recoveryFailed:
-    | { taskId: TaskId; message: AssistantMessage; since: EntryId | undefined }
-    | undefined;
+  #recovered: { taskId: TaskId; message: AssistantMessage; since: EntryId | undefined } | undefined;
   /** What the extensions registered, as last read. */
   registrations: Registrations = { tools: [], events: [] };
   /** The extensions' writes to the conversation so far, which a read waits for. */
@@ -1025,10 +1021,10 @@ class AttachedConversation {
   /** Commands `pi.exec` runs, by the ID the worker gave them, to cancel when their signal aborts. */
   readonly #execs = new Map<number, AbortController>();
   /**
-   * The `session_compact` and `session_compact_failed` events under way, which the next request
-   * and `close` wait for.
+   * The compaction and run-end events under way, whose handlers the next request and `close` wait
+   * for.
    */
-  #compactions: Promise<void> = Promise.resolve();
+  #queued: Promise<void> = Promise.resolve();
   /** Aborted once the extensions are closed, which ends the waits for their handlers. */
   readonly #ended = new AbortController();
   /**
@@ -1070,22 +1066,22 @@ class AttachedConversation {
       sessionId,
       options.harness,
       options.conversation.id,
-      async (context) => this.#awaitCompactionHandlers(context),
+      async (context) => this.#awaitQueued(context),
     );
   }
 
   /**
-   * Waits for the compaction handlers under way, until the extensions close. Its listener goes
+   * Waits for the handlers of the events queued so far, until the extensions close. Its listener goes
    * with each wait, as one per request on a pending promise would stay until the close.
    */
-  async #awaitCompactionHandlers(context: Context) {
+  async #awaitQueued(context: Context) {
     const ended = this.#ended.signal;
     if (ended.aborted) return;
     const closed = Promise.withResolvers<void>();
     const onEnded = () => closed.resolve();
     ended.addEventListener("abort", onEnded, { once: true });
     try {
-      await awaitWithContext(Promise.race([this.#compactions, closed.promise]), context);
+      await awaitWithContext(Promise.race([this.#queued, closed.promise]), context);
     } finally {
       ended.removeEventListener("abort", onEnded);
     }
@@ -1273,9 +1269,10 @@ class AttachedConversation {
   ) {
     await awaitWithContext(this.#ready, context);
     // As Pi's agent goes on once the handlers are done, so a provider that keeps a query open
-    // across tool rounds hears of a compaction before the request that follows it. Direct
+    // across tool rounds hears of a compaction before the request that follows it, and a run's end
+    // reaches the extensions before the next run starts. Direct
     // requests to the extensions' providers wait as well (`ConversationProviders`).
-    await this.#awaitCompactionHandlers(context);
+    await this.#awaitQueued(context);
     if (!this.#running) return undefined;
     let messages = [...request.messages];
     if (this.#listens("before_agent_start", "agent_start", "turn_start")) {
@@ -1446,13 +1443,8 @@ class AttachedConversation {
       });
     }
     if (!this.#listens("session_compact_failed")) return;
-    // After the turn, as Pi checks once the run is over.
-    const failure = await this.#recoveryFailure(message, api, context);
-    if (failure === undefined) return;
-    // pi-durable fails a run on the error; a truncated answer ends it, after `agent_end`.
-    if (message.stopReason === "length")
-      this.#recoveryFailed = { taskId: api.taskId, message, since: failure.since };
-    else this.#queueCompactionEvent(async () => recoveryFailed(failure.errorMessage));
+    const recovery = await this.#overflowRecovery(message, api, context);
+    this.#recovered = recovery && { taskId: api.taskId, message, since: recovery.since };
   }
 
   /** `turn_end` for a tool round, from the committed entries: the hook's `results` can be empty. */
@@ -1481,53 +1473,44 @@ class AttachedConversation {
   }
 
   /**
-   * `agent_end` with the run's messages, then `agent_settled`, as Pi ends a run. Called from
-   * pi-durable's `afterRun`, which a run that fails or aborts does not reach.
+   * `agent_end` with the run's messages, then `agent_settled`, as Pi ends a run, however it ended.
+   * pi-durable calls this before `submission.wait()` or `abort()` goes on and does not wait for it,
+   * so the events are queued here and now: the next request and `close` wait for their handlers.
    */
-  async agentEnd(run: RunSummary, api: HookApi, context: Context) {
-    // A truncated answer's `session_compact_failed` is queued from the start, so requests from now
-    // on wait for its handlers, and told after `agent_end`, once checked again where Pi checks.
-    const failed = this.#recoveryFailed?.taskId === api.taskId ? this.#recoveryFailed : undefined;
-    const told = Promise.withResolvers<SessionCompactFailedEvent | undefined>();
-    if (failed) {
-      this.#recoveryFailed = undefined;
-      this.#queueCompactionEvent(() => told.promise);
-    }
-    try {
-      await awaitWithContext(this.#ready, context);
-      if (!this.#running) return;
+  runEnd(end: RunEnd, api: RunEndApi, context: Context) {
+    const recovered = this.#recovered?.taskId === end.taskId ? this.#recovered : undefined;
+    this.#recovered = undefined;
+    // Pi aborts a run before it replaces the session, which a reset stands for.
+    const aborted =
+      end.kind === "answered"
+        ? end.cut === "aborted"
+        : end.reason === "aborted" || end.reason === "reset";
+    this.#queueEvents(async (emit) => {
       if (this.#listens("agent_end")) {
-        const range = await records(api, { minEntryId: run.first, maxEntryId: run.last }, context);
+        const range =
+          end.first === undefined || end.last === undefined
+            ? []
+            : await records(api, { minEntryId: end.first, maxEntryId: end.last }, context);
         const messages = range.flatMap((record) => record.model ?? []);
-        await this.#rpc.emit(this.#route, { type: "agent_end", messages });
+        if (end.kind === "unanswered" && !endsInFailure(messages)) {
+          const { model } = await this.#options.conversation.agent(context);
+          messages.push(
+            failureMessage(
+              model && this.#options.models.getModel(model.provider, model.modelId),
+              aborted ? "aborted" : "error",
+              end.detail ?? end.reason,
+              api.now(),
+            ),
+          );
+        }
+        await emit({ type: "agent_end", messages });
       }
-      if (failed) {
-        const errorMessage = await this.#recoveryApplies(
-          failed.message,
-          failed.since,
-          context,
-        ).catch(() => undefined);
-        told.resolve(errorMessage === undefined ? undefined : recoveryFailed(errorMessage));
-        // Until the extensions close, as for a request.
-        await this.#awaitCompactionHandlers(context);
-        if (!this.#running) return;
+      if (recovered && this.#listens("session_compact_failed")) {
+        const error = await this.#recoveryApplies(recovered.message, recovered.since, context);
+        if (error !== undefined) await emit(recoveryFailed(error));
       }
-      // A run that answered was not aborted.
-      if (this.#listens("agent_settled")) {
-        await this.#rpc.emit(this.#route, { type: "agent_settled", aborted: false });
-      }
-    } finally {
-      told.resolve(undefined);
-      this.#runEndOf(api.taskId).delivered.resolve();
-    }
-  }
-
-  /** The end of the run whose generation is `taskId`, started on first use; only the latest is kept. */
-  #runEndOf(taskId: TaskId) {
-    if (this.#runEnd?.taskId !== taskId) {
-      this.#runEnd = { taskId, delivered: Promise.withResolvers() };
-    }
-    return this.#runEnd;
+      if (this.#listens("agent_settled")) await emit({ type: "agent_settled", aborted });
+    });
   }
 
   /**
@@ -1776,14 +1759,12 @@ class AttachedConversation {
   }
 
   /**
-   * Pi's error for a response that, after the compaction its request's overflow started, still
-   * overflows the context or is cut off below the model's output limit, which Pi tries once to
-   * recover from (`AgentSession._checkCompaction`); none for any other. As there, the response is
-   * one of the conversation's current model, neither aborted nor a complete answer, and automatic
-   * compaction is on. The generation that waited for that compaction keeps it in the checkpoint it
-   * sends, or polls, from.
+   * The compaction entry before a failed or cut-off response, when its request's overflow started
+   * that compaction, which Pi tries once to recover with (`AgentSession._checkCompaction`); none for
+   * any other response. The generation that waited for that compaction keeps it in the checkpoint
+   * it sends, or polls, from.
    */
-  async #recoveryFailure(message: AssistantMessage, api: HookApi, context: Context) {
+  async #overflowRecovery(message: AssistantMessage, api: HookApi, context: Context) {
     if (message.stopReason !== "error" && message.stopReason !== "length") return undefined;
     const { harness } = this.#options;
     const task = await harness.getTask(api.taskId, context);
@@ -1801,8 +1782,7 @@ class AttachedConversation {
       ended.outcome.status === "completed"
         ? ended.outcome.result.entryId
         : undefined;
-    const errorMessage = await this.#recoveryApplies(message, since, context);
-    return errorMessage === undefined ? undefined : { errorMessage, since };
+    return { since };
   }
 
   /**
@@ -1848,24 +1828,29 @@ class AttachedConversation {
   }
 
   /**
-   * Queues a compaction event, built once the ones before it are done; the next request and `close`
-   * wait for its handlers.
+   * Queues events, sent once the ones before them are handled; the next request and `close` wait
+   * for their handlers.
    */
-  #queueCompactionEvent(
-    event: () => Promise<SessionCompactEvent | SessionCompactFailedEvent | undefined>,
+  #queueEvents(
+    send: (emit: (event: Parameters<WorkerFunctions["emit"]>[1]) => Promise<void>) => Promise<void>,
   ) {
-    this.#compactions = this.#compactions.then(async () => {
+    this.#queued = this.#queued.then(async () => {
       try {
-        // Opened again after a worker exit, the reopened extensions get it.
+        // Opened again after a worker exit, the reopened extensions get them.
         await this.#ready;
         if (!this.#running) return;
-        const built = await event();
-        if (built) await this.#rpc.emit(this.#route, built);
+        await send(async (event) => {
+          if (this.#running) await this.#rpc.emit(this.#route, event);
+        });
       } catch {
         // The worker exited or the conversation closed meanwhile, which ends its extensions'
         // session too; Pi's runner reports a failing handler itself.
       }
     });
+  }
+
+  #queueCompactionEvent(event: () => Promise<SessionCompactEvent | SessionCompactFailedEvent>) {
+    this.#queueEvents(async (emit) => emit(await event()));
   }
 
   /**
@@ -2344,8 +2329,6 @@ class AttachedConversation {
   lost(error: Error) {
     this.providers.withdraw(error);
     this.#hosted = undefined;
-    // Its end can no longer reach them, so `close` waits no longer.
-    this.#runEnd?.delivered.resolve();
     // Their worker can no longer read the result, and a new one numbers its commands afresh.
     for (const each of this.#execs.values()) each.abort();
     this.#execs.clear();
@@ -2365,34 +2348,29 @@ class AttachedConversation {
   }
 
   /**
-   * Waits for the end of a run that answered to reach the extensions and their handlers to return,
-   * when it has not yet. `submission.wait()` resolves at the answer, before pi-durable asks the
-   * `afterRun` hooks, so closing right after it would end the session before the run. Not a run
-   * under way, whose end may be far off, nor queued input or child work, which `waitForIdle` covers.
-   * On its own time limit, so that it leaves the shutdown handlers theirs.
+   * Waits, on a time limit of its own, for the end of a run that answered and for the events sent
+   * so far. `submission.wait()` resolves at the answer, but an app's `afterRun` hook can hold the
+   * run after it. Not for a run under way, whose end may be far off.
    */
-  async #awaitRunEnd() {
-    // Without a worker, its end cannot reach them.
-    if (!this.#hosted || !this.#listens(...RUN_END_EVENTS, "session_compact_failed")) return;
+  async #finishRun() {
     const { harness, conversation } = this.#options;
     const limited = withAbortSignal(AbortSignal.timeout(STUCK_AFTER_MS), BACKGROUND_CONTEXT);
     try {
-      const run = (await harness.snapshot(LiveDoc, conversation.id, limited))?.run;
-      // `afterRun` is set at the answer, and its `tasks` once every hook has returned.
-      if (run?.afterRun === undefined || run.afterRun.tasks !== undefined) return;
-      await awaitWithContext(this.#runEndOf(run.taskId).delivered.promise, limited);
+      if (this.#listens(...RUN_END_EVENTS, "session_compact_failed")) {
+        const run = (await harness.snapshot(LiveDoc, conversation.id, limited))?.run;
+        if (run?.afterRun) await harness.waitForTask(run.taskId, limited);
+      }
+      await awaitWithContext(this.#queued, limited);
     } catch {
-      // Past the limit, such as behind another extension's `afterRun` hook that waits for this
-      // `close`, or with the Harness closed, the extensions close without the run's end.
+      // Past the limit, or with the Harness closed, the extensions close without the run's end.
     }
   }
 
   async #close() {
-    await this.#awaitRunEnd();
-    // One time limit for the loading and the compaction handlers under way and the shutdown
-    // handlers.
+    await this.#finishRun();
+    // One time limit for the loading and the shutdown handlers.
     const limited = withAbortSignal(AbortSignal.timeout(STUCK_AFTER_MS), BACKGROUND_CONTEXT);
-    await awaitWithContext(Promise.all([this.#ready, this.#compactions]), limited).catch(() => {});
+    await awaitWithContext(this.#ready, limited).catch(() => {});
     this.#installation.remove(this);
     // Its commits are no longer observed, so nothing ends these any more.
     this.#declined.clear();
@@ -2532,7 +2510,45 @@ const ContentPart = Type.Union([
 const isContentPart = (value: unknown): value is Static<typeof ContentPart> =>
   Value.Check(ContentPart, value);
 
-/** The events that end a run that answered, which its `afterRun` hook dispatches. */
+/** Whether a run's messages already end in the error or the aborted response that ended it. */
+function endsInFailure(messages: readonly Message[]) {
+  const last = messages.at(-1);
+  return (
+    last?.role === "assistant" && (last.stopReason === "error" || last.stopReason === "aborted")
+  );
+}
+
+/**
+ * The message Pi's agent ends a run with that failed or was aborted outside a response, which
+ * pi-durable does not store: extensions read a run's error from the last message of `agent_end`.
+ */
+function failureMessage(
+  model: Model<Api> | undefined,
+  stopReason: "aborted" | "error",
+  errorMessage: string,
+  timestamp: number,
+): AssistantMessage {
+  return {
+    role: "assistant",
+    content: [{ type: "text", text: "" }],
+    api: model?.api ?? "unknown",
+    provider: model?.provider ?? "unknown",
+    model: model?.id ?? "unknown",
+    usage: {
+      input: 0,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      totalTokens: 0,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+    },
+    stopReason,
+    errorMessage,
+    timestamp,
+  };
+}
+
+/** The events that end a run, which the `onRunEnd` hook dispatches. */
 const RUN_END_EVENTS = ["agent_end", "agent_settled"];
 
 /** The events a request's hook dispatches. */
@@ -2846,7 +2862,7 @@ async function* paged(
 
 /** Every entry in `range` of the hook's conversation, oldest first. */
 async function records(
-  api: HookApi,
+  api: Pick<HookApi, "entries">,
   range: Pick<EntryQuery, "minEntryId" | "maxEntryId">,
   context: Context,
 ): Promise<EntryRecord[]> {

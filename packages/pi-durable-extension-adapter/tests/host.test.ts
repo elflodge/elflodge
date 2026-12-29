@@ -619,7 +619,7 @@ const overflow = later([], {
   errorMessage: "prompt is too long: 213462 tokens > 200000 maximum",
 });
 
-test("a compaction that ends without a summary, or whose request overflows again or is cut short, reaches session_compact_failed once, with what started it and why, after the turn as in Pi", async () => {
+test("a compaction that ends without a summary, or whose request overflows again or is cut short, reaches session_compact_failed once, with what started it and why, after the run as in Pi", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "pi-durable-extension-adapter-"));
   onTestFinished(() => rm(dir, { recursive: true, force: true }));
   const host = startExtensionHost({
@@ -706,14 +706,13 @@ test("a compaction that ends without a summary, or whose request overflows again
     },
     // The extension's cancel.
     { after: "agent_settled", ...failed, aborted: true, fromExtension: false },
-    // The failed run's last turn; a run that fails has no `agent_end` here.
+    // Between the run's `agent_end` and `agent_settled`, for the failed run and the cut answer.
     {
-      after: "turn_end",
+      after: "agent_end",
       ...again,
       errorMessage:
         "Context overflow recovery failed after one compact-and-retry attempt. Try reducing context or switching to a larger-context model.",
     },
-    // Between the run's `agent_end` and `agent_settled`.
     {
       after: "agent_end",
       ...again,
@@ -828,6 +827,71 @@ test("a run's prompt additions reach its later rounds after the host restarts", 
   expect(Object.values(system?.role === "system" ? (system.sections ?? {}) : {})).toContain(
     "<notes>\nAnswer in French.\n</notes>",
   );
+});
+
+test("a run that fails or is aborted ends for the extensions with its error, before the next run and before their session ends", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "pi-durable-extension-adapter-"));
+  onTestFinished(() => rm(dir, { recursive: true, force: true }));
+  const host = startExtensionHost({
+    prepared: await prepareExtensions({
+      sources: [path.join(import.meta.dirname, "fixtures", "run-ends.ts")],
+      dir,
+    }),
+  });
+  onTestFinished(() => host.close());
+
+  const faux = fauxProvider();
+  const models = createModels();
+  models.setProvider(faux.provider);
+  const model = faux.getModel();
+  const requested = Promise.withResolvers<void>();
+  faux.setResponses([
+    fauxAssistantMessage([], { stopReason: "error", errorMessage: "invalid_request: bad" }),
+    fauxAssistantMessage([fauxText("Done.")]),
+    // Never answers, until the run is aborted.
+    async (_request, options) => {
+      requested.resolve();
+      await new Promise((resolve) => options?.signal?.addEventListener("abort", resolve));
+      return fauxAssistantMessage([], { stopReason: "aborted" });
+    },
+  ]);
+  const registry = createRegistry();
+  const harness = await Harness.open(new MemoryStorage(), { models, registry, settings }, context);
+  onTestFinished(() => harness.close(context));
+  const conversation = await harness.root(context, {
+    agent: { model: { provider: model.provider, modelId: model.id } },
+  });
+  const extensions = await host.attach(
+    { harness, conversation, registry, models, cwd: dir },
+    context,
+  );
+  const submit = async (content: string) =>
+    conversation.submit({ type: "input", content }, context);
+
+  await (await submit("fail")).wait(context);
+  await (await submit("answer")).wait(context);
+  await submit("hang");
+  await requested.promise;
+  await conversation.abort(context);
+  await extensions.close();
+
+  const {
+    items: [saved],
+  } = await conversation.entries({ order: "descending" }, 1, undefined, context);
+  expect(saved).toMatchObject({
+    kind: "piext.ends",
+    data: [
+      "start fail",
+      "end error: invalid_request: bad",
+      "settled",
+      "start answer",
+      "end stop",
+      "settled",
+      "start hang",
+      expect.stringMatching(/^end aborted/),
+      "settled, aborted",
+    ],
+  });
 });
 
 test("a run the application continues starts once for the extensions", async () => {
