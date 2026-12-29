@@ -7,10 +7,10 @@
 FROM ghcr.io/voidzero-dev/vite-plus:1.12.0@sha256:3f8cc3c3c4e1ae9f506a369ac9552774e8bb51c32546f35a5dd2d41f6a49be2a AS build
 WORKDIR /app
 
-# Install dependencies first so this layer is cached across source changes. Every workspace manifest
-# is copied first, as pnpm's `fetch` docs describe, since the install resolves the workspace's
-# packages from them. No lifecycle script runs: no build here needs one, and the root's `prepare`
-# sets up Git hooks (`vp config`).
+# Install dependencies first so this layer is cached across source changes. The manifest of each
+# workspace package the images need is copied first, as pnpm's `fetch` docs describe, since the
+# install resolves those packages from them. No lifecycle script runs: no build here needs one, and
+# the root's `prepare` sets up Git hooks (`vp config`).
 COPY --chown=vp:vp package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY --chown=vp:vp apps/dashboard/package.json apps/dashboard/
 COPY --chown=vp:vp apps/hub/package.json apps/hub/
@@ -30,7 +30,7 @@ COPY --chown=vp:vp . .
 # writes the notices of every package the hub ships. Vite Task's cache is off, as Docker caches the
 # layers ---
 FROM build AS hub-build
-RUN vp run --no-cache hub#build && vp run --no-cache hub#notices
+RUN vp run --no-cache hub#build && vp run hub#notices
 
 # --- the hub's runtime: distroless's Node image, which brings the libraries Node needs, libatomic1
 # among them. The hub runs distroless's Node, which Dependabot keeps current, rather than the
@@ -62,12 +62,12 @@ CMD ["dist/main.mjs"]
 # production install of its dependencies, whole, as the Runner loads some of their files by path,
 # pi-env's daemon and sandbox-runtime's seccomp helpers among them. Vite+ runs it through a script
 # (voidzero-dev/vite-plus#1038). The build is transitive, so the extension adapter, whose build the
-# Runner loads and the deployment copies, is built first. Then the exact Node the Runner runs on, as the guide exports
-# it, with its licence, and the npm of the same Node distribution, with which the Runner installs
-# its extensions as it starts; the cache is off as for the hub ---
+# Runner loads and the deployment copies, is built first. Then the exact Node the Runner runs on, as
+# the guide exports it, with its licence, and the npm of the same Node distribution, with which the
+# Runner installs its extensions as it starts ---
 FROM build AS runner-build
-RUN vp run --no-cache -t runner#build && vp run --no-cache runner#notices \
-  && vp run --no-cache runner#pnpm-deploy /tmp/runner \
+RUN vp run -t runner#build && vp run runner#notices \
+  && vp run runner#pnpm-deploy /tmp/runner \
   && node="$(vp env which node | head -1)" \
   && cp "$node" /tmp/node && cp "$(dirname "$node")/../LICENSE" /tmp/node-LICENSE \
   && cp -R "$(dirname "$node")/../lib/node_modules/npm" /tmp/npm
