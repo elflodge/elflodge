@@ -545,8 +545,8 @@ function openJobEnvironment(options: {
           jobPolicy(dirs, options.readable),
           signal,
         );
-        // A wrap that ends after the environment closed is released here, as `close()` has
-        // released the others already.
+        // A wrap that ends after the environment closed never starts its daemon, so it is released
+        // here.
         if (signal.aborted) {
           SandboxManager.cleanupAfterCommand();
           signal.throwIfAborted();
@@ -583,10 +583,11 @@ function openJobEnvironment(options: {
     env: endingOnAbort<ExecutionEnv>(env),
     async close() {
       // Not awaited: it resolves only once the daemon's process has exited after one `SIGTERM`,
-      // which a stopped or stuck process never does, and the job would keep its slot. It aborts a
-      // start in flight at once, before the wraps are released.
-      void connection.close();
-      for (; wraps > 0; wraps -= 1) SandboxManager.cleanupAfterCommand();
+      // which a stopped or stuck process never does, and the job would keep its slot. The wraps are
+      // released only then, as releasing the last one lifts deny rules of a sandbox still running.
+      void connection.close().then(() => {
+        for (; wraps > 0; wraps -= 1) SandboxManager.cleanupAfterCommand();
+      });
     },
   };
 }

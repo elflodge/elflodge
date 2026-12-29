@@ -167,16 +167,31 @@ it.live.each(["amazon-bedrock", "google-vertex", "cloudflare-workers-ai", "cloud
 );
 
 // Pi's coding-agent models offer it with Pi's own OAuth client, which other apps may not use.
-it.live("login refuses the Google AI Ultra sign-in without starting it", () =>
+it.live("the Runner neither signs in to Google AI Ultra nor starts on a saved sign-in", () =>
   Effect.gen(function* () {
+    const provider = "google-ai-ultra";
     const credentials = new InMemoryCredentialStore();
     const models = yield* acquireModelRuntime(credentials);
-    expect(models.getProvider("google-ai-ultra")?.auth.oauth).toBeDefined();
-    const error = yield* createRunnerAuth(models, credentials)
-      .login("google-ai-ultra", noPrompt)
-      .pipe(Effect.flip);
+    const auth = createRunnerAuth(models, credentials);
+    const modelId = models.getModels(provider)[0]?.id ?? "";
+    expect(models.getProvider(provider)?.auth.oauth).toBeDefined();
+
+    const error = yield* auth.login(provider, noPrompt).pipe(Effect.flip);
     expect(error.message).toContain("approved for Pi only");
     expect(yield* Effect.promise(() => credentials.list())).toEqual([]);
+
+    yield* Effect.promise(() =>
+      credentials.modify(provider, async () => ({
+        type: "oauth",
+        access: "saved",
+        refresh: "saved",
+        expires: Date.now() + 3_600_000,
+      })),
+    );
+    expect(yield* auth.prepareModel({ provider, modelId })).toMatchObject({
+      kind: "invalid",
+      message: expect.stringContaining("approved for Pi only"),
+    });
   }).pipe(Effect.scoped),
 );
 

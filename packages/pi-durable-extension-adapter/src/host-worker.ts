@@ -669,6 +669,7 @@ function allTools(key: string): ToolInfo[] {
       name: definition.name,
       description: definition.description,
       parameters: definition.parameters,
+      ...(definition.outputSchema && { outputSchema: definition.outputSchema }),
       exposure: definition.exposure ?? "direct",
       sourceInfo,
     }));
