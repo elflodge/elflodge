@@ -8,7 +8,7 @@ import { Button, buttonVariants } from "~/components/ui/button";
 import { inputClass } from "~/components/ui/input";
 
 import { hubFailureDetail } from "../api-client.ts";
-import { fieldText, formRefusal } from "../form.ts";
+import { fieldText, focusIfLost, formRefusal } from "../form.ts";
 import {
   TIME_SECONDS_ZONED,
   USD_BUDGET,
@@ -37,8 +37,16 @@ export function SpendLimit() {
   const limit = createMemo(() =>
     query.dataUpdatedAt ? latest(() => deep(query.data)) : undefined,
   );
+  let section: HTMLElement | undefined;
   return (
-    <section class="notice-flow mb-4 border-b pb-3" aria-label="Monthly spend limit">
+    <section
+      ref={(el) => {
+        section = el;
+      }}
+      tabindex={-1}
+      class="notice-flow mb-4 border-b pb-3"
+      aria-label="Monthly spend limit"
+    >
       <Show when={query.isError}>
         <FailedReadNotice
           what="The spend limit"
@@ -51,8 +59,18 @@ export function SpendLimit() {
       <Show
         when={limit()}
         fallback={
-          <Show when={query.isError} fallback={<p role="status">Loading the spend limit</p>}>
-            <Button variant="outline" onClick={() => query.refetch()}>
+          <Show
+            // Kept through a retry, which clears the error, so the button keeps the focus.
+            when={query.errorUpdateCount > 0}
+            fallback={<p role="status">Loading the spend limit</p>}
+          >
+            <Button
+              variant="outline"
+              onClick={async () => {
+                await query.refetch();
+                focusIfLost(section);
+              }}
+            >
               Try again
             </Button>
           </Show>

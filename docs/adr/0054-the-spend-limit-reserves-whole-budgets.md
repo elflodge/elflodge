@@ -15,13 +15,13 @@ Removing a Runner ends its jobs and frees what was set aside for them, although 
 
 ## The month
 
-The month is a calendar month in UTC. A Usage record counts in the month it was recorded, by the database's clock that dates it (ADR 0044). What unfinished jobs have cost since their last record counts in the current month, so a run that crosses into a new month counts there whole when it ends. A job paused since an earlier month counts nothing until it is resumed or ends, when its earlier cost counts too: the month's figure can then pass the limit, though what was spent in the month did not. A budget with no reset would stop regular use until somebody added to it.
+The month is a calendar month in UTC. A Usage record counts in the month it was recorded, by the database's clock that dates it (ADR 0044). What unfinished jobs have cost since their last record counts in the current month, so a run that crosses into a new month counts there whole when it ends. A job paused since an earlier month counts nothing until it is resumed or ends, when its earlier cost counts too: the month's figure can then pass the limit, though what was spent in the month did not. While a resumed job waits, that cost takes up room, as the hub no longer knows when it was spent; cancelling the job clears it at the next month. A budget with no reset would stop regular use until somebody added to it.
 
 ## Order
 
 The oldest job that fits goes first. One that does not fit waits and holds back nobody. With equal budgets this is the plain order of the queue. Slurm does the same with jobs blocked by an association's limit unless [`assoc_limit_stop`][slurm] is set, and so does Kueue's default, [`BestEffortFIFO`][kueue].
 
-The cost is that a job with a large budget can wait behind a stream of small ones, until fewer of them run, the small ones are paused or the limit is raised. A job whose budget is above the whole limit waits until the limit is raised.
+The cost is that a job with a large budget can wait behind a stream of small ones, until fewer of them run, the small ones are paused or the limit is raised. A job that may still cost more than the whole limit waits until the limit is raised.
 
 **Holding back every job behind the first that does not fit** was ruled out. A resumed job runs only on the Runner that has its journal, so other Runners would either overtake it or, while that Runner is away, all wait for it. A job that needs more than the month can still free would stop the queue until the next one. And the reason a job waits would be another job, where now it is always its own budget.
 
