@@ -20,21 +20,21 @@ jobs:
   release-please:
     runs-on: ubuntu-latest
     # The action acts with the release app's token, not the job's: a release created with
-    # GITHUB_TOKEN would not start release.yml, and a release PR opened with it would not start CI.
-    # An app's token, unlike a personal one, gets the release PR's commits signed by GitHub, which
-    # main's ruleset requires: release-please creates them through the API without signing them
-    # itself (googleapis/release-please#1314).
+    # GITHUB_TOKEN would not start release.yml, and CI on a release PR opened with it would wait for
+    # approval. An app's token, unlike a personal one, gets the release PR's commits signed by
+    # GitHub, which main's ruleset requires: release-please creates them through the API without
+    # signing them itself (googleapis/release-please#1314).
     permissions: {}
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
-      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         id: app-token
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-      - uses: googleapis/release-please-action@21a2b05a5faf3c5fea4996318c611f7d506ce848 # v5.0.1
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         id: release
         with:
           token: ${{ steps.app-token.outputs.token }}
@@ -53,9 +53,9 @@ jobs:
         # push's run may be the one that creates the release; it publishes the release's commit.
         with:
           ref: ${{ needs.release-please.outputs.tag_name }}
-      - uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11 # v1.22.1
-      # Stages the workspace's public packages, each built by its prepack: the CLI, its `agent-batch`
-      # alias and `@elflodge/pi-durable-extension-adapter` (ADR 0004, 0037, 0038).
+      - uses: voidzero-dev/setup-vp@4cbb64a53e7dfdd97c7d96a8ba859a70b38ed060 # v1.23.3
+      # Stages the workspace's public packages: the CLI and `@elflodge/pi-durable-extension-adapter`,
+      # each built by its prepack, and the CLI's `agent-batch` alias (ADR 0004, 0037, 0038).
       # npm's staged publishing: a maintainer approves the version with 2FA before it goes live, so
       # this workflow or its trust alone cannot put a version on npm.
       - run: vp pm stage publish -r
