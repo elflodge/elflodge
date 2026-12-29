@@ -22,6 +22,8 @@ beforeAll(async () => {
   await system.start();
   await system.startRunner({
     extensions: { extensions: path.join(import.meta.dirname, "../../runner/extensions") },
+    // Turns the search tools on; no test's search gets as far as a provider.
+    webSearch: ["brave"],
   });
 }, 300_000);
 afterAll(async () => {
@@ -29,10 +31,10 @@ afterAll(async () => {
   vi.unstubAllEnvs();
 });
 
-/** Runs a job whose agent calls `fetch_content` with `args`, and expects its result to hold `text`. */
-async function expectFetched(args: JsonObject, text: string) {
+/** Runs a job whose agent calls `tool` with `args`, and expects its result to say `refusal`. */
+async function expectRefusal(tool: string, args: JsonObject, refusal: string) {
   system.model.setResponses([
-    callTool("fetch_content", args),
+    callTool(tool, args),
     (context) =>
       callTool("submit_output", { value: { fetched: lastToolResult(context.messages).text } }),
   ]);
@@ -52,26 +54,29 @@ async function expectFetched(args: JsonObject, text: string) {
     .toMatch(/^(succeeded|failed)$/);
   expect(await client.jobs.get({ id })).toMatchObject({
     status: "succeeded",
-    output: { fetched: expect.stringContaining(text) },
+    output: { fetched: expect.stringContaining(refusal) },
   });
 }
 
-// A fetch that took any route around the proxy would fail to connect instead of being refused.
+// A fetch that took any route around the proxy would fail to connect instead of being refused. The
+// blank is filler, as some models send, which pi-web-access skips.
 test("fetch_content is refused what jobs' commands are refused", async () => {
-  await expectFetched(
-    { url: `http://${REFUSED}/`, mode: "raw" },
+  await expectRefusal(
+    "fetch_content",
+    { url: "", urls: [`http://${REFUSED}/`], mode: "raw" },
     "Documentation addresses are blocked for jobs",
   );
 }, 90_000);
 
-// It reads local PDFs as the Runner's user, so a job could read another job's files.
-test.each<JsonObject>([
-  { url: "/etc/hostname.pdf" },
-  { urls: [`http://${REFUSED}/`, "file:///etc/hostname.pdf"] },
-])(
-  "fetch_content is refused files outside the job's sandbox: %j",
-  async (args) => {
-    await expectFetched(args, "only http and https URLs");
-  },
-  90_000,
-);
+// Each would read a local PDF as the Runner's user, so a job could read another job's files: named
+// by the model, or by a search result.
+test.each<[tool: string, args: JsonObject, refusal: string]>([
+  ["fetch_content", { url: "/etc/hostname.pdf" }, "only http and https URLs"],
+  [
+    "fetch_content",
+    { urls: [`http://${REFUSED}/`, "file:///etc/hostname.pdf"] },
+    "only http and https URLs",
+  ],
+  ["web_search", { query: "a", includeContent: true }, "Searches do not fetch pages"],
+  ["source_check", { claim: "a", fetchContent: true }, "Searches do not fetch pages"],
+])("%s is refused files outside the job's sandbox: %j", expectRefusal, 90_000);

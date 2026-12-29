@@ -32,6 +32,13 @@ import { Data, Effect, Schema } from "effect";
 // nothing at all. sandbox-runtime enforces it; this module turns the Runner's settings into its
 // configuration and the ask callback that judges IP destinations, and into what the agent is told.
 
+/** An `http:` or `https:` URL, given as a string. */
+export const HttpUrl = Schema.URLFromString.check(
+  Schema.makeFilter((url) => url.protocol === "http:" || url.protocol === "https:", {
+    message: "Not an http: or https: URL",
+  }),
+);
+
 /** The network a Runner can give jobs, as `RUNNER_NETWORK` names it. */
 export const NETWORK_MODES = ["open", "none"] as const;
 

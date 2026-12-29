@@ -39,7 +39,13 @@ import { createRunnerAuth, readApiKey } from "./auth.ts";
 import { fileCredentialStore } from "./credentials.ts";
 import { DEFAULT_NETWORK_SETTINGS, DEFAULT_SANDBOX_SETTINGS, runRunner } from "./index.ts";
 import { acquireJobModels, acquireModelRuntime } from "./models.ts";
-import { formatException, NETWORK_MODES, NetworkException, parseException } from "./network.ts";
+import {
+  formatException,
+  HttpUrl,
+  NETWORK_MODES,
+  NetworkException,
+  parseException,
+} from "./network.ts";
 
 // Runs a Runner from the environment; `register` discards its own key and registers it again, and
 // `login` signs in to the model's provider. A stop signal interrupts
@@ -76,14 +82,7 @@ const INSTALLATION_FILE = "installation_id";
 const dataDirSetting = Config.String("RUNNER_DATA_DIR").pipe(Config.withDefault("data"));
 
 /** Where the Runner calls its provider's models instead of the provider's own URL, if anywhere. */
-const modelBaseUrlSetting = Config.schema(
-  Schema.URL.check(
-    Schema.makeFilter((url) => url.protocol === "http:" || url.protocol === "https:", {
-      message: "Not an http: or https: URL",
-    }),
-  ),
-  "RUNNER_MODEL_BASE_URL",
-).pipe(Config.option);
+const modelBaseUrlSetting = Config.schema(HttpUrl, "RUNNER_MODEL_BASE_URL").pipe(Config.option);
 
 /**
  * `RUNNER_EXTENSIONS_DIR`: the folder of the Pi extensions every job runs with, an npm project

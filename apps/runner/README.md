@@ -85,7 +85,11 @@ pi-web-access refuses a provider name it does not know, so check `RUNNER_WEB_SEA
 
 The Runner refuses a `web_search` call that asks for a summary (`workflow` other than `none`), which pi-web-access writes with a model on the Runner's credentials, outside the job's budget, and one that names the search provider's model (`model`), which the settings choose. A call without `workflow` uses the settings' `workflow`, `none` unless you set another.
 
-The Runner holds pi-web-access to jobs' network, your own `web-search.json` included (see [Web access](#web-access)). The model cannot choose a proxy for pi-web-access's requests: a call that names one, even `""` for a direct request, is refused, so a job cannot route them around jobs' proxy. A `fetch_content` call that names a local path or a `file:` URL is refused too, since pi-web-access would read that PDF as the Runner's user, outside the job's sandbox; an agent reads its own PDFs with commands. Tools renamed with `toolNames` lose these checks.
+The Runner holds pi-web-access to jobs' network, your own `web-search.json` included (see [Web access](#web-access)). The model cannot choose a proxy for pi-web-access's requests: a call that names one, even `""` for a direct request, is refused, so a job cannot route them around jobs' proxy.
+
+pi-web-access can also read PDFs and videos from the Runner's own disk, outside the job's sandbox, so the Runner refuses a `fetch_content` call that names anything but `http` and `https` URLs, whatever your settings; an agent reads its own files with commands. It refuses searches that fetch their results' pages themselves (`includeContent`, and `fetchContent` of `source_check`) for the same reason: an agent fetches the results it needs with `fetch_content`.
+
+The Runner knows these tools by their names, so `toolNames` in your own `web-search.json` stops it from starting.
 
 ## Network
 

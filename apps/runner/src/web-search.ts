@@ -58,10 +58,16 @@ export interface WebSearchPlan {
  * start. `RUNNER_WEB_SEARCH` and the operator's own file each choose where jobs search, so both
  * together are refused rather than one silently ignored. Without either, search is off, except on a
  * ChatGPT subscription, which searches through itself: no money per search, and queries go to the
- * company that already answers the jobs, as pi-web-access itself does by default.
+ * company that already answers the jobs, as pi-web-access itself does by default. Refuses settings
+ * that rename the tools, which `webAccessGuard` would then not recognise.
  */
 export function planWebSearch(input: WebSearchInput): Result.Result<WebSearchPlan, string> {
   const { settings, chosen, providers, subscription } = input;
+  if (Predicate.isNotNullish(settings["toolNames"])) {
+    return Result.fail(
+      `${WEB_SEARCH_SETTINGS} sets toolNames: the Runner knows pi-web-access's tools by their own names, to keep jobs from reading files outside their sandbox or spending outside their budget through them; remove it`,
+    );
+  }
   if (providers !== undefined) {
     if (chosen) {
       return Result.fail(

@@ -76,6 +76,11 @@ test("named providers and the operator's own settings together are refused", () 
   expect(Result.isFailure(plan({ chosen: true, providers: ["brave"] }))).toBe(true);
 });
 
+test("settings that rename the tools the Runner guards by name are refused", () => {
+  const settings = { ...defaults, toolNames: { fetchContent: "read_page" } };
+  expect(Result.isFailure(plan({ settings, chosen: true }))).toBe(true);
+});
+
 // What the Runner reports about search tells members whether jobs can search, where queries may
 // go and whether a search may be billed to an API key. It says no key pays only where the Runner
 // confined searches to a ChatGPT subscription itself; anywhere else it says a key may pay.
