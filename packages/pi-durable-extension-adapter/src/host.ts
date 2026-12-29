@@ -1012,10 +1012,10 @@ class AttachedConversation {
    * failed recovery at the run's end, as Pi does.
    */
   #recovered: { taskId: TaskId; message: AssistantMessage; since: EntryId | undefined } | undefined;
-  /** The generation whose run's end was told last. */
-  #runEnded: TaskId | undefined;
-  /** The last entry before the run under way, when that run continues a failed one. */
-  #continuedAfter: number | undefined;
+  /** The latest run end told, by its generation, and the last entry whose messages it gave. */
+  #runEnded: { taskId: TaskId; last: EntryId | undefined } | undefined;
+  /** The `continue` whose run `agent_start` was last sent for. */
+  #continued: SubmissionId | undefined;
   /** Whether a run's end is told, up to `agent_settled`: the conversation is not idle yet, as in Pi. */
   #ending = false;
   /** Whether `close` has stopped waiting for queued events, which no longer go out from then on. */
@@ -1328,10 +1328,7 @@ class AttachedConversation {
   ): Promise<RunStart | undefined> {
     const memo = "pi-durable-extension-adapter.agentStart";
     const done = await api.memo<JsonValue>(memo, context);
-    if (typeof done === "number") {
-      this.#continuedAfter = done;
-      return undefined;
-    }
+    if (done === null) return undefined;
     if (done !== undefined) {
       Value.Assert(RunStart, done);
       return done;
@@ -1341,11 +1338,11 @@ class AttachedConversation {
     if (trigger === "continue") {
       // As Pi's agent goes on from a failure: `agent_start` alone, and the failed run's sections stay.
       // Once for the run: an `onYield` continuation of it, in a generation of its own, comes here too.
-      if (this.#continuedAfter !== undefined) return undefined;
-      const { items } = await api.entries({ order: "descending" }, 1, undefined, context);
-      this.#continuedAfter = items[0]?.id ?? 0;
+      const [submission] = run.inputs;
+      if (this.#continued === submission) return undefined;
+      this.#continued = submission;
       await this.#rpc.emit(this.#route, { type: "agent_start" });
-      await api.memo<JsonValue>(memo, this.#continuedAfter, context);
+      await api.memo<JsonValue>(memo, null, context);
       return undefined;
     }
     const { conversation, cwd } = this.#options;
@@ -1501,10 +1498,9 @@ class AttachedConversation {
    */
   runEnd(end: RunEnd, context: Context) {
     // Told already by a `close` that did not wait for the app's `afterRun` tasks.
-    if (this.#runEnded === end.taskId) return;
-    this.#runEnded = end.taskId;
-    const after = this.#continuedAfter ?? 0;
-    this.#continuedAfter = undefined;
+    if (this.#runEnded?.taskId === end.taskId) return;
+    const given = this.#runEnded?.last ?? 0;
+    this.#runEnded = { taskId: end.taskId, last: end.last };
     const recovered = this.#recovered?.taskId === end.taskId ? this.#recovered : undefined;
     this.#recovered = undefined;
     // Pi aborts a run before it replaces the session, which a reset stands for.
@@ -1525,8 +1521,8 @@ class AttachedConversation {
                   { minEntryId: end.first, maxEntryId: end.last },
                   context,
                 );
-          // pi-durable gives a `continue` the failed run's first entry.
-          const messages = range.flatMap((record) => (record.id > after && record.model) || []);
+          // A `continue` has the failed run's first entry, whose messages its own end gave.
+          const messages = range.flatMap((record) => (record.id > given && record.model) || []);
           if (end.kind === "unanswered" && !endsWith(messages, end.reason)) {
             const { model } = await conversation.agent(context);
             messages.push(
