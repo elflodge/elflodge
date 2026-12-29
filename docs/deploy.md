@@ -21,7 +21,7 @@ On Ubuntu 24.04 and later, install the Runner's AppArmor profile before starting
 
 ## Several machines: Docker Compose
 
-The hub and a Runner from their published images on one machine, as a deployment that other machines' Runners and callers can reach once the hub is opened to them, as [Runners on other machines](#runners-on-other-machines) shows. It needs Docker Engine 29 or later and Compose 5 or later, `curl`, `jq` and `openssl`, and on Ubuntu 24.04 the host setting in [Host requirements](#host-requirements). Use current patch releases of [Docker Engine](https://docs.docker.com/engine/install/) and [Compose](https://docs.docker.com/compose/install/).
+The hub and a Runner from their published images on one machine, as a deployment that other machines' Runners and callers can reach once the hub is opened to them, as [Runners on other machines](#runners-on-other-machines) shows. It needs Docker Engine 29 or later and Compose 5 or later, `curl`, `jq` and `openssl`, and on Ubuntu 24.04 and later the Runner's AppArmor profile, installed and [named in `.env`](../apps/runner/README.md#ubuntu). Use current patch releases of [Docker Engine](https://docs.docker.com/engine/install/) and [Compose](https://docs.docker.com/compose/install/).
 
 1. **Start the hub.** It creates its owner from these settings on its first start and serves the API and the dashboard at `http://localhost:8787`. To create the owner in the dashboard instead, leave `ADMIN_EMAIL` and `ADMIN_PASSWORD` out: `docker compose logs hub` then shows a setup link, and step 2 uses the email and password you choose there. For an existing installation, follow [Upgrading the Compose hub](#upgrading-the-compose-hub). Continue to step 2 only after the command succeeds in its new private directory. If the hub fails to start, `docker compose logs hub` shows why.
 
@@ -187,7 +187,7 @@ Then set `HUB_URL=https://hub.example.com` in `.env` and run `docker compose up 
 
 The new host needs the hub's URL and must meet the [host requirements](#host-requirements). Create a fresh registration key with **Add Runner** in the dashboard; it expires after one day. Registered Runners keep using their own keys.
 
-In Bash or zsh on that machine, run `read -rs MY_KEY` on its own, paste your OpenRouter key, and press Enter. The shell hides the input and leaves it out of history. The following command saves it in the private `runner.env`.
+In Bash or zsh on that machine, run `read -rs MY_KEY` on its own, paste your OpenRouter key, and press Enter. The shell hides the input and leaves it out of history. The following command saves it in the private `runner.env`. On Ubuntu 24.04 and later, first [install the Runner's AppArmor profile](../apps/runner/README.md#ubuntu), and in the command put `apparmor=elflodge-runner` in place of `apparmor=unconfined`.
 
 <!-- Keep the command in step with apps/dashboard/src/components/AddRunner.tsx. -->
 <!-- x-release-please-start-version -->

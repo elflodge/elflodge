@@ -312,6 +312,20 @@ function writeTemporaryComposeFile(declaration: object) {
   });
 }
 
+/**
+ * Pulls the Runner's image unless it is here, showing the progress, which `docker run` prints only
+ * as text and, before 5.7, `compose run` printed anew line by line (docker/compose@72f134f).
+ */
+function pullRunnerImage(version: string) {
+  return Effect.gen(function* () {
+    const file = yield* writeTemporaryComposeFile({
+      name: PROJECT,
+      services: { runner: { image: runnerImage(version) } },
+    });
+    yield* compose(["pull", "--policy", "missing", "runner"], { file });
+  });
+}
+
 /** Runs only the Runner command, sharing its data volume without starting the hub. */
 function runRunnerCommand(
   state: State,
@@ -336,9 +350,7 @@ function runRunnerCommand(
       },
       volumes: { "runner-data": {} },
     });
-    // Before Compose 5.7, `compose run` printed each line of a first pull's progress anew
-    // (docker/compose@72f134f); `compose pull` redraws it in place. Remove once 5.7 is the minimum.
-    yield* compose(["pull", "--policy", "missing", "runner"], { file });
+    yield* pullRunnerImage(version);
     yield* compose(
       [
         "run",
@@ -355,22 +367,10 @@ function runRunnerCommand(
   });
 }
 
-/** Pulls the Runner's image unless it is here, showing the progress. */
-function pullRunnerImage(version: string) {
-  return Effect.gen(function* () {
-    const file = yield* writeTemporaryComposeFile({
-      name: PROJECT,
-      services: { runner: { image: runnerImage(version) } },
-    });
-    yield* compose(["pull", "--policy", "missing", "runner"], { file });
-  });
-}
-
 /**
  * Starts a job's sandbox in a temporary Runner container under `apparmor`, as the Runner does when
- * it starts. Returns what was printed and the exit code: 0 when it started, `SANDBOX_REFUSED` when
- * it did not, and Docker's own when Docker could not run the container, such as for a profile the
- * machine has not loaded.
+ * it starts. Returns what was printed and the exit code: 0 when it started, `NO_SANDBOX` when it
+ * did not, and any other when that could not be found out.
  */
 function checkSandbox(version: string, apparmor: State["apparmor"]) {
   return Effect.gen(function* () {
@@ -396,22 +396,26 @@ function checkSandbox(version: string, apparmor: State["apparmor"]) {
 }
 
 /**
- * Finds the AppArmor profile under which jobs' sandboxes start on Docker's machine, or fails saying
- * what to do. Trying is the only check that holds for every distribution and for a Docker on
- * another machine. `unconfined` goes first: Docker refuses a profile that is not loaded, and most
- * machines need none.
+ * Finds the AppArmor profile under which jobs' sandboxes start on Docker's machine, trying `first`
+ * first, or fails saying what to do. Trying is the only check that holds for every distribution and
+ * for a Docker on another machine.
  */
-function findApparmorProfile(version: string) {
+function findApparmorProfile(state: State, version: string, first: State["apparmor"]) {
   return Effect.gen(function* () {
-    const unconfined = yield* checkSandbox(version, "unconfined");
-    if (unconfined.exitCode === 0) return "unconfined";
-    if (unconfined.exitCode !== SANDBOX_REFUSED) {
-      return yield* Effect.fail(new Error(unconfined.printed));
+    if (first === RUNNER_PROFILE) {
+      const { exitCode } = yield* checkSandbox(version, RUNNER_PROFILE);
+      if (exitCode === 0) return RUNNER_PROFILE;
     }
+    const unconfined = yield* checkSandbox(version, "unconfined");
+    // Without an answer, as from an image older than the check, the Runner starts as it did before
+    // there was one, and Docker's own failures come up there.
+    if (unconfined.exitCode !== NO_SANDBOX) return "unconfined";
     const profiled = yield* checkSandbox(version, RUNNER_PROFILE);
     if (profiled.exitCode === 0) return RUNNER_PROFILE;
-    if (profiled.exitCode === SANDBOX_REFUSED)
-      return yield* Effect.fail(new Error(profiled.printed));
+    // The Runner reads the setting: with it, jobs may run without a sandbox where none starts.
+    if (state.env.includes("RUNNER_RUN_WITHOUT_SANDBOX")) return "unconfined";
+    if (profiled.exitCode === NO_SANDBOX) return yield* Effect.fail(new Error(profiled.printed));
+    // Docker does not start a container whose profile is not loaded.
     return yield* Effect.fail(
       new Error(
         `${unconfined.printed}
@@ -425,11 +429,8 @@ On Ubuntu 24.04 or later, install the Runner's AppArmor profile once, on the mac
   });
 }
 
-/**
- * The Runner's exit code when it refuses. Docker's own vary: a profile that is not loaded gives 127
- * rather than the 125 it documents for its errors (Docker 29.1.3).
- */
-const SANDBOX_REFUSED = 1;
+/** The exit code of the Runner's `sandbox-check` where no sandbox starts. */
+const NO_SANDBOX = 3;
 
 const NodeServices = NodeChildProcessSpawner.layer.pipe(
   Layer.provideMerge(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer)),
@@ -811,15 +812,15 @@ function start(version: string, flags: StartFlags) {
       runner === undefined ||
       flags.env !== undefined ||
       runner.configuration !== runnerConfiguration(proposed, images);
+    if (needsReplacing(state)) yield* requireForwardedEnvironment(state.env);
     // Before any sign-in, which would be for nothing where no sandbox starts. A stopped Runner is
-    // checked again, as the machine may have changed since it last ran. A Runner given leave to
-    // run jobs without a sandbox starts whatever the check would say.
-    if (
-      (needsReplacing(state) || !runner?.running) &&
-      !state.env.includes("RUNNER_RUN_WITHOUT_SANDBOX")
-    ) {
+    // checked again, as the machine may have changed since it last ran, and keeps its profile while
+    // that works: a change would create it again, which needs its forwarded variables. A new Runner
+    // tries without the profile first, so it is no longer used once it is not needed.
+    if (needsReplacing(state) || !runner?.running) {
       yield* pullRunnerImage(images);
-      state = { ...state, apparmor: yield* findApparmorProfile(images) };
+      const first = needsReplacing(state) ? "unconfined" : state.apparmor;
+      state = { ...state, apparmor: yield* findApparmorProfile(state, images, first) };
     }
     const replaceRunner = needsReplacing(state);
     const interactive = process.stdin.isTTY && process.stdout.isTTY;

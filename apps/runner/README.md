@@ -156,7 +156,7 @@ To search with SearXNG or Firecrawl you run yourself, make it reachable at the R
 
 ### Ubuntu
 
-From 24.04, Ubuntu's AppArmor rules stop the sandboxes the Runner starts for its jobs. The Runner's image carries an AppArmor profile that lets them start and leaves Ubuntu's rules on for every other program. Install it once on the machine Docker runs on; it is loaded again at each boot:
+From 24.04, Ubuntu's AppArmor rules stop the sandboxes the Runner starts for its jobs. The Runner's image carries an AppArmor profile that lets them start, so Ubuntu's rules can stay on for the rest of the machine. Install it once on the machine Docker runs on; it is loaded again at each boot:
 
 <!-- x-release-please-start-version -->
 
@@ -174,9 +174,19 @@ Then have Docker use it:
 - **`compose.yaml`**: set `RUNNER_APPARMOR_PROFILE=elflodge-runner` in `.env`.
 - **`docker run`**: give `--security-opt apparmor=elflodge-runner` in place of `apparmor=unconfined`.
 
-Name the profile only where it is installed: Docker does not start a container whose profile is not loaded.
+Name the profile only where it is installed: Docker does not start a container whose profile is not loaded. To check that sandboxes start with it:
 
-**Outside Docker**, a Runner on Ubuntu 24.04 needs `kernel.apparmor_restrict_unprivileged_userns=0` (`sudo sysctl -w`, and a file in `/etc/sysctl.d` to keep it), which lifts the rule for every program on the machine. On Ubuntu 26.04 that is not enough, so run the Runner in Docker there. `vp run start sandbox-check` says whether a sandbox starts.
+<!-- x-release-please-start-version -->
+
+```sh
+docker run --rm --security-opt seccomp=unconfined --security-opt systempaths=unconfined \
+  --security-opt apparmor=elflodge-runner \
+  ghcr.io/elflodge/elflodge-runner:0.12.2 node dist/main.mjs sandbox-check
+```
+
+<!-- x-release-please-end -->
+
+**Outside Docker**, a Runner on Ubuntu 24.04 needs `kernel.apparmor_restrict_unprivileged_userns=0` (`sudo sysctl -w`, and a file in `/etc/sysctl.d` to keep it), which lifts the rule for every program on the machine. From Ubuntu 26.04 that is not enough, so run the Runner in Docker there. `vp run start sandbox-check` says whether a sandbox starts.
 
 The Runner proves the sandbox works when it starts, and refuses to start, naming what is missing, if it does not.
 

@@ -157,7 +157,22 @@ function Instructions(
     <>
       <DialogTitle class="wrap-anywhere">Add Runner</DialogTitle>
       <div class="dialog-b">
-        <p>Run this on the machine that will run jobs. It needs Docker.</p>
+        <p>
+          Run this on the machine that will run jobs. It needs Docker. On Ubuntu 24.04 and later,
+          first{" "}
+          <SdkButton
+            disabled={props.pending}
+            render={(link) => (
+              <a
+                {...link}
+                href={`https://github.com/elflodge/elflodge/blob/v${version}/apps/runner/README.md#ubuntu`}
+              />
+            )}
+          >
+            install the Runner's AppArmor profile
+          </SdkButton>
+          , and put <code>apparmor=elflodge-runner</code> in the command.
+        </p>
         <Show
           when={key()}
           fallback={

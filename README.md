@@ -71,7 +71,7 @@ $ wc -l notes.txt
 3 notes.txt
 ```
 
-The same chore, done by an agent in a sandbox on your machine. The answer is known in advance, so you can check the run yourself. You need Docker, Node and `jq` (versions, and a step for Ubuntu 24.04, in [the host notes](#host-notes)).
+The same chore, done by an agent in a sandbox on your machine. The answer is known in advance, so you can check the run yourself. You need Docker, Node and `jq` (versions, and a step for Ubuntu 24.04 and later, in [the host notes](#host-notes)).
 
 ```sh
 npx elflodge stack start

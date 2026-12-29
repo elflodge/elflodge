@@ -20,7 +20,11 @@
 # - `allow all`: 24.04's parser makes it a rule that denies Unix sockets.
 #
 # It is attached to no program's path: any local user could then run that program with code of their
-# own and get what Ubuntu denies them. ADR 0027 says when this file can go.
+# own and get what Ubuntu denies them. By name, 26.04 lets only privileged processes such as Docker's
+# daemon use it. 24.04 lets any process, as it does with the permissive profiles Ubuntu ships there,
+# such as `chrome`, so this one adds no way that is not there already.
+#
+# CI runs it on 26.04 only: try a change to it on 24.04 too. ADR 0027 says when this file can go.
 
 abi <abi/4.0>,
 include <tunables/global>

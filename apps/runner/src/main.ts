@@ -427,8 +427,21 @@ const authCheck = (offerLogin: boolean) =>
     if (problem) yield* refuse(problem.message);
   }).pipe(Effect.scoped);
 
+/** No sandbox starts here, as `sandbox-check` told the operator. */
+class NoSandbox extends Data.TaggedError("NoSandbox") {
+  readonly [Runtime.errorReported] = false;
+  // Its own code, so `elflodge stack start` can tell this answer from Docker's failures and from
+  // images without the command.
+  readonly [Runtime.errorExitCode] = 3;
+}
+
 const sandboxCheck = checkSandbox(DEFAULT_SANDBOX_SETTINGS).pipe(
-  Effect.catchTag("SandboxUnavailable", (error) => refuse(error.message)),
+  Effect.andThen(Effect.sync(() => console.log("Jobs can run in a sandbox here."))),
+  Effect.catchTag("SandboxUnavailable", (error) =>
+    Effect.sync(() => console.error(error.message)).pipe(
+      Effect.andThen(Effect.fail(new NoSandbox())),
+    ),
+  ),
 );
 
 const run = (options: { register: boolean; healthcheck: boolean }) =>

@@ -27,6 +27,7 @@ import { Data, Effect, Equal, FileSystem, Layer, Predicate, Record, Schema, Stre
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import ensureError from "ensure-error";
 
+import runnerPackage from "../package.json" with { type: "json" };
 import {
   DEFAULT_NETWORK_SETTINGS,
   describeNetwork,
@@ -340,7 +341,7 @@ function initializeSandboxRuntime(network: NetworkSettings): Promise<void> {
 }
 
 /** How to let the Runner start sandboxes on Ubuntu. */
-const UBUNTU_SETUP = "https://github.com/elflodge/elflodge/blob/main/apps/runner/README.md#ubuntu";
+const UBUNTU_SETUP = `https://github.com/elflodge/elflodge/blob/v${runnerPackage.version}/apps/runner/README.md#ubuntu`;
 
 /**
  * Sets up sandbox-runtime and runs a sandboxed command to prove it works. Returns why jobs cannot
@@ -389,12 +390,10 @@ function setUpSandboxRuntime(
     if (failure === undefined) return undefined;
     // Only Ubuntu's kernels have this setting. Its value does not matter: 26.04's profile for
     // bubblewrap stops the sandbox even with the setting off.
-    const ubuntu =
-      process.platform === "linux" &&
-      (yield* FileSystem.FileSystem.use((fs) =>
-        fs.exists("/proc/sys/kernel/apparmor_restrict_unprivileged_userns"),
-      ));
-    return `a sandboxed command failed: ${failure}${ubuntu ? `. Ubuntu's AppArmor rules stop sandboxes until the Runner has a profile of its own (${UBUNTU_SETUP})` : ""}`;
+    const ubuntu = yield* FileSystem.FileSystem.use((fs) =>
+      fs.exists("/proc/sys/kernel/apparmor_restrict_unprivileged_userns"),
+    );
+    return `a sandboxed command failed: ${failure}${ubuntu ? `. On Ubuntu, the Runner needs an AppArmor profile of its own (${UBUNTU_SETUP})` : ""}`;
   }).pipe(
     Effect.scoped,
     Effect.catch((error) => Effect.succeed(`the sandbox could not be set up: ${error.message}`)),

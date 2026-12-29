@@ -130,8 +130,11 @@ jobs:
         with:
           cache: true
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      # As an operator installs it (apps/runner/README.md#ubuntu).
+      # Ubuntu's own restrictions, on whatever GitHub's image does with them, then the profile as an
+      # operator installs it (apps/runner/README.md#ubuntu).
       - run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
           sudo cp apps/runner/apparmor/elflodge-runner /etc/apparmor.d/elflodge-runner
           sudo apparmor_parser -r /etc/apparmor.d/elflodge-runner
       # Builds the hub's and the Runner's Docker images, starts the hub on a fresh database (ADR 0014)
