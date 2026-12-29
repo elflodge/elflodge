@@ -28,7 +28,7 @@ import { NativeSelect } from "~/components/ui/native-select";
 import { HubReadError, hubFailureMessage } from "../../../api-client.ts";
 import { Field } from "../../../components/Field.tsx";
 import { Notice } from "../../../components/Notice.tsx";
-import { SpendLimit, spendLimitOptions } from "../../../components/SpendLimit.tsx";
+import { SpendLimit } from "../../../components/SpendLimit.tsx";
 import { fieldText, formRefusal } from "../../../form.ts";
 import { UTC_MONTH } from "../../../format.ts";
 import { memberPageHead } from "../../../page-title.ts";
@@ -136,11 +136,8 @@ function GrantedUsage() {
     report.dataUpdatedAt ? latest(() => deep(report.data)) : undefined,
   );
   const problem = () => problemOf(report.error);
-  const limit = useQuery(() => ({ ...spendLimitOptions(), enabled: false }));
-  const denial = () =>
-    [report.error, limit.error].find((error) => problemOf(error)?.status === 403);
   createEffect(
-    () => denial() !== undefined,
+    () => problem()?.status === 403,
     (lost) => {
       if (lost) void router.invalidate({ filter: (match) => match.routeId === "/_signed-in" });
     },
@@ -151,17 +148,19 @@ function GrantedUsage() {
   });
   return (
     <Show
-      when={!denial()}
+      when={problem()?.status !== 403}
       fallback={
         <>
           <PageHeader title="Usage" />
-          <Notice role="alert">{hubFailureMessage(denial())}</Notice>
+          <Notice role="alert">{hubFailureMessage(report.error)}</Notice>
         </>
       }
     >
       <div hidden={failed()}>
         <PageHeader title="Usage" />
-        <SpendLimit />
+      </div>
+      <SpendLimit />
+      <div hidden={failed()}>
         <ReportForm
           report={shownReport()}
           error={problem()?.status === 400 ? report.error : undefined}

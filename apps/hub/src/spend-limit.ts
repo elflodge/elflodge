@@ -25,9 +25,8 @@ export function startOfNextMonth() {
 
 /**
  * What the Organization has spent this month: its Usage records', and what unfinished jobs have cost
- * since their last record. A job last heard of in an earlier month, such as one paused since, spent
- * nothing in this one; its cost counts again once it carries on, and in the month its end is
- * recorded.
+ * since their last record. A job paused since an earlier month spent nothing in this one. Its cost
+ * counts again from its resume, as the month its end is recorded in takes it whole.
  */
 export function spentThisMonth() {
   const eb = expressionBuilder<Database>();
@@ -53,9 +52,11 @@ export function spentThisMonth() {
         .where("unfinished.status", "in", ["queued", "running", "paused"])
         // A job no Runner has held has cost nothing.
         .where("unfinished.runnerId", "is not", null)
-        // Null from a resume until the new run's first report.
+        // Null from a resume until the new run's first report, so also for a job paused again before
+        // that, which then counts until it ends.
         .where((job) =>
           job.or([
+            job("unfinished.status", "!=", "paused"),
             job("jobProgress.lastReportedAt", "is", null),
             job("jobProgress.lastReportedAt", ">=", startOfMonth()),
           ]),

@@ -34,7 +34,7 @@ test("the oldest jobs that fit in what the limit leaves start, and the others wa
   system.model.setResponses([untilAborted, untilAborted, untilAborted, untilAborted]);
   const first = await submit(owner, 1);
   const large = await submit(owner, 2);
-  // It fits, so the older job that does not holds it back no more than any other.
+  // The job before it does not fit, and does not hold this one back.
   const second = await submit(owner, 1);
   const third = await submit(owner, 1);
   await untilStatus(owner, first.id, "running");

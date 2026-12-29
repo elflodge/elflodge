@@ -4,7 +4,7 @@ import { FieldControl } from "@ui-sdk/solid/field";
 import type { SpendLimit as Limit } from "contract";
 import { Show, createMemo, deep, flush, latest } from "solid-js";
 
-import { buttonVariants } from "~/components/ui/button";
+import { Button, buttonVariants } from "~/components/ui/button";
 import { inputClass } from "~/components/ui/input";
 
 import { hubFailureDetail } from "../api-client.ts";
@@ -23,7 +23,7 @@ import { Field } from "./Field.tsx";
 import { FormDialog } from "./FormDialog.tsx";
 import { Instant } from "./Instant.tsx";
 
-export function spendLimitOptions() {
+function spendLimitOptions() {
   return orpc.usage.getSpendLimit.queryOptions({ input: {} });
 }
 
@@ -51,8 +51,10 @@ export function SpendLimit() {
       <Show
         when={limit()}
         fallback={
-          <Show when={!query.isError}>
-            <p role="status">Loading the spend limit</p>
+          <Show when={query.isError} fallback={<p role="status">Loading the spend limit</p>}>
+            <Button variant="outline" onClick={() => query.refetch()}>
+              Try again
+            </Button>
           </Show>
         }
       >
@@ -99,11 +101,8 @@ function ShownLimit(props: { limit: Limit }) {
           {formatCount(props.limit.jobsWaiting)}{" "}
           {plural(props.limit.jobsWaiting, "job waits", "jobs wait")} because{" "}
           {plural(props.limit.jobsWaiting, "its model budget does", "their model budgets do")} not
-          fit in what is left.
-          <Show when={props.limit.spentUsd < (props.limit.monthlyUsd ?? 0) / 2}>
-            {" "}
-            Little is spent yet, so a lower model budget would let more jobs run at once.
-          </Show>
+          fit in what is left. A higher limit lets them start sooner, and a lower model budget lets
+          more new jobs run at once.
         </p>
       </Show>
       <DialogTrigger

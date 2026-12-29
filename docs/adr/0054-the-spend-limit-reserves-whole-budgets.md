@@ -4,7 +4,7 @@ An Organization can set a monthly spend limit. A job is placed on a Runner only 
 
 ## Why
 
-The limit is for work nobody is watching, so it must hold without anybody acting, and also while a Runner is disconnected. Once a job is placed, its Runner alone keeps it to its budget, and the hub may hear nothing from it for hours. Counting the whole budget at placement is what the hub can guarantee by itself. A month passes its limit only by the last model call of each running job, which a job's budget lets through too.
+The limit is for work nobody is watching, so it must hold without anybody acting, and also while a Runner is disconnected. Once a job is placed, its Runner alone keeps it to its budget, and the hub may hear nothing from it for hours. Counting the whole budget at placement is what the hub can guarantee by itself. What a running job spends past its own budget, usually its last model call, passes the limit too.
 
 - **Counting only what is already spent** was ruled out: with 8 slots and jobs of 10 USD, a Runner could start 80 USD of work with a cent left.
 - **Stopping running jobs at the limit** was ruled out: it loses work already paid for, and cannot reach a disconnected Runner.
@@ -15,19 +15,19 @@ Removing a Runner ends its jobs and frees what was set aside for them, although 
 
 ## The month
 
-The month is a calendar month in UTC. A Usage record counts in the month it was recorded, by the database's clock that dates it (ADR 0044). What unfinished jobs have cost since their last record counts in the current month, so a run that crosses into a new month counts there whole when it ends. A job last heard of in an earlier month, such as one paused since, counts nothing until it carries on. A budget with no reset would stop regular use until somebody added to it.
+The month is a calendar month in UTC. A Usage record counts in the month it was recorded, by the database's clock that dates it (ADR 0044). What unfinished jobs have cost since their last record counts in the current month, so a run that crosses into a new month counts there whole when it ends. A job paused since an earlier month counts nothing until it is resumed or ends, when its earlier cost counts too: the month's figure can then pass the limit, though what was spent in the month did not. A budget with no reset would stop regular use until somebody added to it.
 
 ## Order
 
 The oldest job that fits goes first. One that does not fit waits and holds back nobody. With equal budgets this is the plain order of the queue. Slurm does the same with jobs blocked by an association's limit unless [`assoc_limit_stop`][slurm] is set, and so does Kueue's default, [`BestEffortFIFO`][kueue].
 
-The cost is that a job with a large budget can wait behind a stream of small ones, at worst until the month ends, the limit is raised or the small ones are paused.
+The cost is that a job with a large budget can wait behind a stream of small ones, until fewer of them run, the small ones are paused or the limit is raised. A job whose budget is above the whole limit waits until the limit is raised.
 
 **Holding back every job behind the first that does not fit** was ruled out. A resumed job runs only on the Runner that has its journal, so other Runners would either overtake it or, while that Runner is away, all wait for it. A job that needs more than the month can still free would stop the queue until the next one. And the reason a job waits would be another job, where now it is always its own budget.
 
 ## In the database
 
-- `organizationSettings` holds the limit in a table of the hub's own, apart from Better Auth's `organization`. Placement locks this row. A lock on the `organization` row would hold up every new Batch, whose foreign key locks it.
+- `organizationSettings` holds the limit in a table of the hub's own, apart from Better Auth's `organization`. Placement locks this row, which nothing else but a change of the settings does.
 - The lock is taken in a statement before the one that places. Two Runners that sync at once would otherwise each count the same room, and a lock inside the placing statement would leave it reading the snapshot from before its wait. Without a limit, no lock is taken, so jobs being placed at the moment one is first set may go uncounted by a placement beside them.
 - What the month has cost is summed from its Usage records when a placement or a waiting job needs it, rather than kept as a running total that could disagree with them. The index on `recordedAt` makes that about 2 ms for 10,000 job ends a month and 20 ms for 100,000.
 

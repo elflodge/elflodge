@@ -214,3 +214,18 @@ test("an owner sets the monthly spend limit, sees what counts against it, and re
   await expect.element(page.getByText("No monthly spend limit.")).toHaveFocus();
   expect(hub.usage.setSpendLimit.calls.at(-1)).toEqual({ monthlyUsd: null });
 });
+
+test("the spend limit and the report each stay when the other cannot be read", async ({
+  hub,
+  open,
+}) => {
+  hub.usage.get.rateLimits();
+  hub.usage.getSpendLimit.rateLimits();
+  const page = await open("usage?period=7d");
+  const limit = page.getByRole("region", { name: "Monthly spend limit" });
+  await expect.element(limit.getByRole("alert")).toBeVisible();
+  hub.usage.getSpendLimit.answers(NO_SPEND_LIMIT);
+  await limit.getByRole("button", { name: "Try again" }).click();
+  await expect.element(page.getByText("No monthly spend limit.")).toBeVisible();
+  await expect.element(page.getByText(/^Usage could not be read/)).toBeVisible();
+});
