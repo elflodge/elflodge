@@ -33,6 +33,7 @@ const BLOCKED_WORDS = new Map(
     batchPausedByCaller: "Blocked: Batch paused",
     batchPausedByBreaker: "Blocked: failure breaker",
     batchCanary: "Waiting for Canary",
+    spendLimit: "Waiting for the spend limit",
   } satisfies Record<BlockedBy, string>),
 );
 

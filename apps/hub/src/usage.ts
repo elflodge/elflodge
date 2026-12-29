@@ -5,6 +5,7 @@ import {
   parseUsagePeriod,
   USAGE_PERIOD_ERROR,
   rankedUsageSchema,
+  type SpendLimit,
   type UsageGroupBy,
   type UsageReport,
 } from "contract";
@@ -24,9 +25,10 @@ import * as z from "zod/mini";
 
 import { requireRolePermission } from "./auth/auth.ts";
 import { Db } from "./db/database.ts";
-import type { Database, JobStatus, RunnerId, SubmitterKind } from "./db/types.ts";
+import type { Database, JobStatus, OrganizationId, RunnerId, SubmitterKind } from "./db/types.ts";
 import { InvalidInput } from "./invalid-input.ts";
-import { batchIdOf } from "./jobs.ts";
+import { batchIdOf, blockedByOf } from "./jobs.ts";
+import { reservedForPlaced, spentThisMonth, startOfMonth } from "./spend-limit.ts";
 
 // The Organization's usage, added up from its Usage records: each records what one job used up to
 // one of its ends, since its previous end, and stays when the job is deleted. A record counts on
@@ -73,6 +75,74 @@ export function readUsage(role: string, query: UsageQuery) {
     );
     return { ...report, today: DateTime.formatIsoDateUtc(today), readAt: DateTime.toDateUtc(now) };
   });
+}
+
+/** The Organization's monthly spend limit and what counts against it, read under the member's role. */
+export function readSpendLimit(role: string) {
+  return Effect.gen(function* () {
+    yield* requireRolePermission(role, { usage: ["read"] });
+    return yield* Db.use((database) => database.query(selectSpendLimit));
+  });
+}
+
+/** Sets the Organization's monthly spend limit, or removes it with null, under the member's role. */
+export function setSpendLimit(
+  role: string,
+  organizationId: OrganizationId,
+  monthlySpendLimitUsd: number | null,
+) {
+  return Effect.gen(function* () {
+    yield* requireRolePermission(role, { usage: ["limit"] });
+    return yield* Db.use((database) =>
+      database.query(async (db) => {
+        await db
+          .insertInto("organizationSettings")
+          .values({ organizationId, monthlySpendLimitUsd })
+          .onConflict((conflict) =>
+            conflict.column("organizationId").doUpdateSet({ monthlySpendLimitUsd }),
+          )
+          .execute();
+        return await selectSpendLimit(db);
+      }),
+    );
+  });
+}
+
+function selectSpendLimit(db: Kysely<Database>): Promise<SpendLimit> {
+  return db
+    .selectNoFrom((eb) => [
+      eb
+        .selectFrom("organizationSettings")
+        .select("monthlySpendLimitUsd")
+        .$asScalar()
+        .as("monthlyUsd"),
+      spentThisMonth().as("spentUsd"),
+      reservedForPlaced().as("reservedUsd"),
+      eb
+        .selectFrom("job as j")
+        .innerJoin("jobProgress as p", "p.jobId", "j.id")
+        .select((agg) => agg.fn.countAll<number>().as("jobsWaiting"))
+        .where("j.status", "=", "queued")
+        .where((job) =>
+          job(
+            blockedByOf({
+              status: job.ref("j.status"),
+              placedAt: job.ref("j.placedAt"),
+              batchUid: job.ref("j.batchUid"),
+              inCanary: job.ref("j.inCanary"),
+              modelBudgetUsd: job.ref("j.modelBudgetUsd"),
+              costUsd: job.ref("p.costUsd"),
+            }),
+            "=",
+            "spendLimit",
+          ),
+        )
+        .$asScalar()
+        .$notNull()
+        .as("jobsWaiting"),
+      sql<Date>`date_add(${startOfMonth}, interval '1 month', 'UTC')`.as("resetsAt"),
+    ])
+    .executeTakeFirstOrThrow();
 }
 
 /** A window of whole UTC days, from `from` to `to`, both included, as `YYYY-MM-DD`. */

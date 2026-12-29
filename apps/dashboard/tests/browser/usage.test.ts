@@ -1,6 +1,6 @@
 import { expect } from "vite-plus/test";
 
-import { aUsageReport, TODAY, usageCount } from "../records.ts";
+import { aUsageReport, NO_SPEND_LIMIT, TODAY, usageCount } from "../records.ts";
 import { focus, mountAgain, test, texts } from "./dashboard.tsx";
 import { byBatch } from "./usage.ts";
 
@@ -177,3 +177,36 @@ test("a member can correct a refused range and leave the end open through today"
 function validationMessage(element: Element) {
   return element instanceof HTMLInputElement ? element.validationMessage : undefined;
 }
+
+test("an owner sets the monthly spend limit, sees what counts against it, and removes it", async ({
+  hub,
+  open,
+}) => {
+  hub.usage.get.answers(byBatch(0.125));
+  const page = await open("usage?period=7d");
+  await expect.element(page.getByText("No monthly spend limit.")).toBeVisible();
+
+  hub.usage.setSpendLimit.answers({
+    ...NO_SPEND_LIMIT,
+    monthlyUsd: 50,
+    spentUsd: 48,
+    reservedUsd: 1.5,
+    jobsWaiting: 2,
+  });
+  await page.getByRole("button", { name: "Set a limit" }).click();
+  await page.getByRole("spinbutton", { name: "Limit for each month USD" }).fill("50");
+  await page.getByRole("button", { name: "Save the limit" }).click();
+  const limit = page.getByText(/Monthly spend limit 50\.00 USD: 48\.00 spent and 1\.50 set aside/);
+  await expect.element(limit).toHaveFocus();
+  await expect.element(page.getByText(/2 jobs wait for the limit/)).toBeVisible();
+  expect(hub.usage.setSpendLimit.calls).toEqual([{ monthlyUsd: 50 }]);
+
+  hub.usage.setSpendLimit.answers(NO_SPEND_LIMIT);
+  await page.getByRole("button", { name: "Change the limit" }).click();
+  const field = page.getByRole("spinbutton", { name: "Limit for each month USD" });
+  await expect.element(field).toHaveValue(50);
+  await field.clear();
+  await page.getByRole("button", { name: "Save the limit" }).click();
+  await expect.element(page.getByText("No monthly spend limit.")).toHaveFocus();
+  expect(hub.usage.setSpendLimit.calls.at(-1)).toEqual({ monthlyUsd: null });
+});

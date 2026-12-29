@@ -46,6 +46,10 @@ A job reaching a final status. A job resumed after it ended can end again. Each 
 The small, lasting record of a job end and its usage (labels, Batch, status, Runner, its submitter, tokens, cost, times), kept after the job's content is deleted. It counts what the job used since its previous end, and what that use went to, by model and by tool.
 _Avoid_: billing record, receipt
 
+**Spend limit**:
+The most the Organization's jobs may cost in a calendar month, in UTC, set by an owner or admin; there is none by default. A job is sent to a Runner only while what it may still cost under its model budget fits, beside what the month has cost and what jobs already sent may still cost. It stops no job already sent.
+_Avoid_: Organization budget (a budget is a job's)
+
 **Tool call**:
 One call of a tool by a job's agent. A job counts its finished calls by tool name, as its Events record them: a call that ran or may have run counts, a call known not to have run, such as one the Runner refused, does not. A count of calls is not what a provider bills: one web search call can run several queries.
 
@@ -70,7 +74,7 @@ The caller's own ID for a job, unique in its Batch. Giving it again with the sam
 _Avoid_: key, idempotency key (a key is an API key)
 
 **Blocked**:
-Kept from being sent to a Runner by its Batch: a queued job whose Batch is paused, by a caller or by its failure breaker, or that waits for its Batch's Canary. It stays queued, so the reason is shown beside its status.
+Kept from being sent to a Runner: a queued job whose Batch is paused, by a caller or by its failure breaker, or that waits for its Batch's Canary or for the Spend limit. It stays queued, so the reason is shown beside its status.
 _Avoid_: held, paused
 
 **Status unknown**:

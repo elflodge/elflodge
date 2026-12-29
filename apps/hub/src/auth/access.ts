@@ -15,8 +15,9 @@ const statements = {
   // signed-in member's permissions when it creates or deletes a key on their behalf.
   apiKey: ["create", "read", "update", "delete"],
   ...KEY_PERMISSIONS,
-  // Reading the Organization's usage, which a member's role grants; no key may be granted it yet.
-  usage: ["read"],
+  // Reading the Organization's usage and setting its spend limit, which a member's role grants. No
+  // key may be granted them: a script that could raise the limit would not be held to it.
+  usage: ["read", "limit"],
 } as const;
 
 export const ac = createAccessControl(statements);
@@ -26,18 +27,19 @@ export const ac = createAccessControl(statements);
  * Better Auth's API key docs. Its key routes let owners do everything anyway; granting it in the role
  * makes a check of the role's permissions, as the hub makes before removing a Runner, decide as they
  * do. Members have none, so keys stay with admins and owners, as Buildkite's agent tokens do. Owners
- * and admins also read the Organization's usage, which shows what every member's work cost.
+ * and admins also read the Organization's usage, which shows what every member's work cost, and set
+ * its spend limit.
  */
 export const roles = {
   owner: ac.newRole({
     ...ownerAc.statements,
     apiKey: ["create", "read", "update", "delete"],
-    usage: ["read"],
+    usage: ["read", "limit"],
   }),
   admin: ac.newRole({
     ...adminAc.statements,
     apiKey: ["create", "read", "update", "delete"],
-    usage: ["read"],
+    usage: ["read", "limit"],
   }),
   member: memberAc,
 };

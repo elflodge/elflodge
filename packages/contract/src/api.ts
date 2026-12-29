@@ -118,6 +118,7 @@ export const blockedBySchema = z.enum([
   "batchPausedByCaller",
   "batchPausedByBreaker",
   "batchCanary",
+  "spendLimit",
 ]);
 
 export type BlockedBy = z.infer<typeof blockedBySchema>;
@@ -135,7 +136,7 @@ function openEnum<E extends Record<string, string>, B extends string>(
 
 const openBlockedBySchema = openEnum(blockedBySchema, "UnknownBlockedBy").check(
   z.describe(
-    "What blocks a queued job. `batchPausedByCaller` means a caller paused its Batch. `batchPausedByBreaker` means the failure breaker paused its Batch. `batchCanary` means at least one job in its Batch's Canary has not finished. New values may be added. Show an unfamiliar value as unknown to this client version.",
+    "What blocks a queued job. `batchPausedByCaller` means a caller paused its Batch. `batchPausedByBreaker` means the failure breaker paused its Batch. `batchCanary` means at least one job in its Batch's Canary has not finished. `spendLimit` means the Organization's monthly spend limit leaves less than the job may still cost under its model budget. New values may be added. Show an unfamiliar value as unknown to this client version.",
   ),
 );
 export type OpenBlockedBy = z.infer<typeof openBlockedBySchema>;
@@ -290,7 +291,8 @@ const jobBaseSchema = z.object({
   /**
    * What blocks a queued job. `batchPausedByCaller` means a caller paused its Batch.
    * `batchPausedByBreaker` means the failure breaker paused its Batch. `batchCanary` means at
-   * least one job in its Batch's Canary has not finished. This applies before the job is sent,
+   * least one job in its Batch's Canary has not finished. `spendLimit` means the Organization's
+   * monthly spend limit leaves less than the job may still cost. This applies before the job is sent,
    * including after a resume. The job stays `queued` and is sent once nothing
    * blocks it and a Runner has room. New values may be added. Show an unfamiliar value as unknown
    * to this client version.
@@ -818,6 +820,25 @@ export const usageReportSchema = z.union([
     }),
 ]);
 export type UsageReport = z.infer<typeof usageReportSchema>;
+
+export const spendLimitSchema = z
+  .object({
+    /** The most the Organization's jobs may cost in a UTC month, in US dollars; null for no limit. */
+    monthlyUsd: z.nullable(z.number()),
+    /** What this month has cost so far, unfinished jobs included. */
+    spentUsd: z.number(),
+    /** What jobs already sent to a Runner may still cost under their model budgets. */
+    reservedUsd: z.number(),
+    /** How many jobs show `blockedBy: "spendLimit"`. */
+    jobsWaiting: z.int(),
+    /** When the next UTC month begins, and what is spent starts again from zero. */
+    resetsAt: z.date(),
+  })
+  .register(z.globalRegistry, {
+    id: "SpendLimit",
+    description: "The Organization's monthly spend limit and what counts against it now.",
+  });
+export type SpendLimit = z.infer<typeof spendLimitSchema>;
 
 /** A name a person gives, such as the Organization's or a member's. */
 export const nameSchema = textSchema.check(z.trim(), z.minLength(1));
@@ -1539,5 +1560,39 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
         }),
       )
       .output(usageReportSchema),
+    getSpendLimit: forMembers
+      .meta(
+        openapi({
+          method: "GET",
+          path: "/usage/spend-limit",
+          description:
+            "Reads the Organization's monthly spend limit and what counts against it now. Only owners and admins may read it. A queued job is sent to a Runner only while its whole remaining model budget fits under the limit, beside what the month has cost and what jobs already sent may still cost. Jobs already sent are never stopped by it. Costs are the Runner's estimates from model prices, so a provider's bill can differ. `spentUsd` counts unfinished jobs, which the usage report counts only once they end.",
+        }),
+        ...byMember,
+      )
+      .input(noQueryParametersSchema)
+      .output(spendLimitSchema),
+    setSpendLimit: forMembers
+      .meta(
+        openapi({
+          method: "PUT",
+          path: "/usage/spend-limit",
+          description:
+            "Sets or, with null, removes the Organization's monthly spend limit. Only owners and admins may set it. A limit below what is spent and reserved stops no job, and no further job is sent until enough is free again.",
+        }),
+        ...byMember,
+      )
+      .input(
+        z.strictObject({
+          monthlyUsd: z
+            .nullable(z.number().check(z.positive("Must be above 0")))
+            .check(
+              z.describe(
+                "The most the Organization's jobs may cost in a UTC month, in US dollars, or null for no limit.",
+              ),
+            ),
+        }),
+      )
+      .output(spendLimitSchema),
   },
 });

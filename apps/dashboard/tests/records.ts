@@ -14,6 +14,7 @@ import {
   type rankedUsageSchema,
   type Runner,
   type UsageReport,
+  type SpendLimit,
 } from "contract";
 import { v5 as uuidv5 } from "uuid";
 import type * as z from "zod/mini";
@@ -360,6 +361,15 @@ export function jobsCounted(counts: Partial<Batch["jobCounts"]>): Batch["jobCoun
 export const JOB_LIMITS = {
   runTimeoutSeconds: { default: 3_600, max: 86_400 },
   modelBudgetUsd: { default: 1, max: 5 },
+};
+
+/** What the hub answers for the monthly spend limit until one is set. */
+export const NO_SPEND_LIMIT: SpendLimit = {
+  monthlyUsd: null,
+  spentUsd: 0,
+  reservedUsd: 0,
+  jobsWaiting: 0,
+  resetsAt: new Date("2026-12-01T00:00:00Z"),
 };
 
 /** Job ends and what they used, as a usage report counts them for a day, a group or its window. */

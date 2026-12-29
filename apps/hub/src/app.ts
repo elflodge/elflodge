@@ -77,7 +77,7 @@ import { findRunnerByKey, registerRunner, removeRunner } from "./runner-registra
 import { hintConnectedRunners, listRunners } from "./runners.ts";
 import { JobLimitSettings } from "./settings.ts";
 import { createOwnerAndOrganization } from "./setup.ts";
-import { readUsage } from "./usage.ts";
+import { readSpendLimit, readUsage, setSpendLimit } from "./usage.ts";
 
 interface ApiContext extends WithEffectContext<HubServices> {
   headers: Headers;
@@ -389,6 +389,17 @@ const router = implement<typeof hubContract, ApiContext>(hubContract)
             Effect.fail(invalidInput(errors, input, problems)),
           ),
         );
+      }),
+      getSpendLimit: os.usage.getSpendLimit.effect(function* ({ context }) {
+        const member = yield* callerMember(context.caller);
+        return yield* readSpendLimit(member.role);
+      }),
+      setSpendLimit: os.usage.setSpendLimit.effect(function* ({ input, context }) {
+        const member = yield* callerMember(context.caller);
+        const limit = yield* setSpendLimit(member.role, member.organization.id, input.monthlyUsd);
+        // A higher limit, or none, may let waiting jobs start.
+        yield* hintRunners("live");
+        return limit;
       }),
     },
     runnerProtocol: {

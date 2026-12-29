@@ -182,6 +182,8 @@ Two postings you can watch. Five hundred you count. With five hundred, this happ
 
 The hub records every job's events (what the agent did), activity, usage in tokens and cost, and output. Owners and admins can read `GET /usage` for job ends, tokens and cost over a window and on every UTC day in it, including empty days. With `groupBy`, the same read ranks groups over the whole window and adds up the rest as `other`. Each end counts on the day the hub recorded it, including a resumed job's next end and ends of deleted jobs.
 
+Owners and admins can set a monthly spend limit on the dashboard's Usage page. A job starts only while its whole model budget still fits under it. Running jobs finish, and queued ones wait until a job gives back what it did not spend, you raise the limit, or a new month (UTC) begins. Costs are estimates from the model's list prices, so leave the limit off for a model you use through a subscription, and set a limit at your provider too: only the provider knows the real bill.
+
 A Batch counts its jobs by status, and jobs can be listed by status, label, Batch and custom ID:
 
 ```sh

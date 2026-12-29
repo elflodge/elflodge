@@ -57,6 +57,7 @@ import {
   SEEN_WRITE_INTERVAL_MS,
   SYNC_INTERVAL_MS,
 } from "./runners.ts";
+import { budgetLeft, exceedsLimitLeft, exceedsWholeLimit } from "./spend-limit.ts";
 
 // The hub's side of the Runner protocol's socket (ADR 0026), shared by both hubs: each answers a
 // Runner's message by calling `handleRunnerMessage` with the Runner's identity and a database. A sync or a
@@ -719,6 +720,29 @@ const RUN_COLUMNS = [
 ] as const;
 
 /**
+ * Places and reads as `placeAndReadIn` does. With a monthly spend limit, it first locks the
+ * settings' row, in a statement of its own: two Runners' placements at once would each count what
+ * the limit leaves without the other's jobs, and one that waited for the lock in the placing
+ * statement would still read the snapshot from before its wait.
+ */
+function placeAndRead(runnerId: RunnerId, load: Load) {
+  return Db.use((database) =>
+    database.query(async (db) => {
+      const limited = db
+        .selectFrom("organizationSettings")
+        .select("organizationId")
+        .where("monthlySpendLimitUsd", "is not", null);
+      if (load.free === 0 || !(await limited.executeTakeFirst()))
+        return await placeAndReadIn(db, runnerId, load);
+      return await db.transaction().execute(async (trx) => {
+        await trx.selectFrom("organizationSettings").select("organizationId").forUpdate().execute();
+        return await placeAndReadIn(trx, runnerId, load);
+      });
+    }),
+  );
+}
+
+/**
  * Places queued jobs on the Runner's free slots and reads its desired state: every queued or running
  * job placed on it, under the intent its pending control gives, with the content of those the
  * Runner does not hold and is to run, and the deleted jobs whose files it owes the deletion of.
@@ -734,229 +758,258 @@ const RUN_COLUMNS = [
  * that it does not hold are subtracted first: it starts them on this answer, as a restarted Runner
  * does with every job it ran. kube-scheduler likewise counts every pod assigned to a node, running or not.
  */
-function placeAndRead(runnerId: RunnerId, load: Load) {
+async function placeAndReadIn(
+  db: Kysely<Database>,
+  runnerId: RunnerId,
+  load: Load,
+): Promise<DesiredState> {
   const now = new Date();
-  return Db.use((database) =>
-    database.query(async (db): Promise<DesiredState> => {
-      const rows = await db
-        .with("held", (qb) =>
+  const rows = await db
+    .with("held", (qb) =>
+      qb
+        .selectFrom((eb) => jsonRows(eb, load.held))
+        .select((eb) => [
+          eb.cast<JobId>(eb.ref("row.value", "->>").key("jobId"), "uuid").as("jobId"),
+          eb.cast<string>(eb.ref("row.value", "->>").key("runId"), "uuid").as("runId"),
+        ]),
+    )
+    .with("next", (qb) =>
+      qb
+        .selectFrom("job")
+        .select(["id", "modelBudgetUsd"])
+        .where("status", "=", "queued")
+        .where("placedAt", "is", null)
+        .where((runnerEb) =>
+          runnerEb.or([runnerEb("runnerId", "is", null), runnerEb("runnerId", "=", runnerId)]),
+        )
+        // blockedByFrom's rule for an unsent queued job, written as existence predicates so
+        // Postgres can check it while walking the queue in order. The Batch is read without
+        // a lock: a placement already under way when a pause commits may still send the jobs
+        // it took (ADR 0033).
+        .where((batchEb) =>
+          batchEb.not(
+            batchEb.exists(
+              batchEb
+                .selectFrom("batch")
+                .select("batch.uid")
+                .whereRef("batch.uid", "=", "job.batchUid")
+                .where("batch.pausedBy", "is not", null),
+            ),
+          ),
+        )
+        .where((canaryEb) =>
+          canaryEb.or([
+            canaryEb("job.inCanary", "=", true),
+            canaryEb.not(hasUnfinishedCanary(canaryEb.ref("job.batchUid"))),
+          ]),
+        )
+        .where((limitEb) =>
+          limitEb.not(
+            exceedsWholeLimit(limitEb.ref("job.modelBudgetUsd"), costOf(limitEb.ref("job.id"))),
+          ),
+        )
+        // A removed Runner takes no job, though its socket is still open while it closes. Its
+        // row is locked, so a removal waits for this placement and then ends what it placed.
+        .where((runnerEb) =>
+          runnerEb.exists(
+            runnerEb.selectFrom("runner").select("id").where("id", "=", runnerId).forKeyShare(),
+          ),
+        )
+        .orderBy("id")
+        .limit((limitEb) =>
+          greatest(
+            limitEb.lit(0),
+            limitEb(
+              limitEb.val(load.free),
+              "-",
+              limitEb
+                .selectFrom("job as unheld")
+                .select((countEb) => countEb.fn.countAll<number>().as("count"))
+                .where("unheld.runnerId", "=", runnerId)
+                .where("unheld.placedAt", "is not", null)
+                .where("unheld.status", "in", QUEUED_OR_RUNNING)
+                .where((heldEb) =>
+                  heldEb.not(
+                    heldEb.exists(
+                      heldEb
+                        .selectFrom("held")
+                        .select("held.jobId")
+                        .whereRef("held.jobId", "=", "unheld.id")
+                        .whereRef("held.runId", "=", "unheld.runId"),
+                    ),
+                  ),
+                )
+                .$asScalar(),
+            ),
+          ),
+        )
+        .forUpdate("job")
+        .skipLocked(),
+    )
+    // The oldest of them whose budgets together fit under the monthly spend limit: a job that
+    // does not fit yet waits at the head of the queue, so later, cheaper ones cannot starve it.
+    .with("fitting", (qb) =>
+      qb
+        .selectFrom(
           qb
-            .selectFrom((eb) => jsonRows(eb, load.held))
+            .selectFrom("next")
             .select((eb) => [
-              eb.cast<JobId>(eb.ref("row.value", "->>").key("jobId"), "uuid").as("jobId"),
-              eb.cast<string>(eb.ref("row.value", "->>").key("runId"), "uuid").as("runId"),
-            ]),
+              "id",
+              // The cost is looked up here, for the few jobs taken, not for the whole queue above.
+              eb.fn
+                .sum<number>(budgetLeft(eb.ref("modelBudgetUsd"), costOf(eb.ref("next.id"))))
+                .over((over) => over.orderBy("id"))
+                .as("budgetsLeft"),
+            ])
+            .as("next"),
         )
-        .with("placed", (qb) =>
-          qb
-            .updateTable("job")
-            .set((eb) => ({
-              runnerId,
-              // A new job's first run; a resume has already minted its own, for the Runner that
-              // holds the journal.
-              runId: eb
-                .case()
-                .when("runnerId", "is", null)
-                .then(eb.fn<string>("gen_random_uuid", []))
-                .else(eb.ref("runId"))
-                .end(),
-              placedAt: now,
-            }))
-            .where("id", "in", (eb) =>
-              eb
-                .selectFrom("job")
-                .select("id")
-                .where("status", "=", "queued")
-                .where("placedAt", "is", null)
-                .where((runnerEb) =>
-                  runnerEb.or([
-                    runnerEb("runnerId", "is", null),
-                    runnerEb("runnerId", "=", runnerId),
-                  ]),
-                )
-                // blockedByFrom's rule for an unsent queued job, written as existence predicates so
-                // Postgres can check it while walking the queue in order. The Batch is read without
-                // a lock: a placement already under way when a pause commits may still send the jobs
-                // it took (ADR 0033).
-                .where((batchEb) =>
-                  batchEb.not(
-                    batchEb.exists(
-                      batchEb
-                        .selectFrom("batch")
-                        .select("batch.uid")
-                        .whereRef("batch.uid", "=", "job.batchUid")
-                        .where("batch.pausedBy", "is not", null),
-                    ),
+        .select("id")
+        .where((eb) => eb.not(exceedsLimitLeft(eb.ref("budgetsLeft")))),
+    )
+    .with("placed", (qb) =>
+      qb
+        .updateTable("job")
+        .set((eb) => ({
+          runnerId,
+          // A new job's first run; a resume has already minted its own, for the Runner that
+          // holds the journal.
+          runId: eb
+            .case()
+            .when("runnerId", "is", null)
+            .then(eb.fn<string>("gen_random_uuid", []))
+            .else(eb.ref("runId"))
+            .end(),
+          placedAt: now,
+        }))
+        .where("id", "in", (eb) => eb.selectFrom("fitting").select("id"))
+        .returning(RUN_COLUMNS),
+    )
+    // The run each placed job's reports may write its last report's time for, in step with
+    // the job's `runId`. A resume on the job's Runner set it already; a new job's first run and
+    // a job resumed before it started get theirs here, which no report can hold yet, so this
+    // locks no progress row a report may be waiting on.
+    .with("fenced", (qb) =>
+      qb
+        .updateTable("jobProgress")
+        .from("placed")
+        .set((eb) => ({ runId: eb.ref("placed.runId"), lastReportedAt: null }))
+        .whereRef("jobProgress.jobId", "=", "placed.id")
+        .where((eb) => eb("jobProgress.runId", "is distinct from", eb.ref("placed.runId"))),
+    )
+    .with("wanted", (qb) =>
+      qb
+        .selectFrom("job")
+        .select(RUN_COLUMNS)
+        .where("runnerId", "=", runnerId)
+        .where("placedAt", "is not", null)
+        .where("status", "in", QUEUED_OR_RUNNING)
+        .unionAll(qb.selectFrom("placed").select(RUN_COLUMNS)),
+    )
+    .selectNoFrom((answer) => [
+      jsonArrayFrom(
+        answer
+          .selectFrom("wanted")
+          .innerJoin("jobProgress", "jobProgress.jobId", "wanted.id")
+          .innerJoin("batch", "batch.uid", "wanted.batchUid")
+          .select((eb) => [
+            "wanted.id",
+            "wanted.runId",
+            eb.fn
+              .coalesce(eb.cast<string>("wanted.pendingControl", "text"), eb.val("run"))
+              .as("intent"),
+            "jobProgress.position",
+            "wanted.runTimeoutSeconds",
+            "wanted.modelBudgetUsd",
+            eb
+              .case()
+              .when(
+                eb.or([
+                  eb("wanted.pendingControl", "is not", null),
+                  eb.exists(
+                    eb
+                      .selectFrom("held")
+                      .select("held.jobId")
+                      .whereRef("held.jobId", "=", "wanted.id")
+                      .whereRef("held.runId", "=", "wanted.runId"),
                   ),
-                )
-                .where((canaryEb) =>
-                  canaryEb.or([
-                    canaryEb("job.inCanary", "=", true),
-                    canaryEb.not(hasUnfinishedCanary(canaryEb.ref("job.batchUid"))),
-                  ]),
-                )
-                // A removed Runner takes no job, though its socket is still open while it closes. Its
-                // row is locked, so a removal waits for this placement and then ends what it placed.
-                .where((runnerEb) =>
-                  runnerEb.exists(
-                    runnerEb
-                      .selectFrom("runner")
-                      .select("id")
-                      .where("id", "=", runnerId)
-                      .forKeyShare(),
-                  ),
-                )
-                .orderBy("id")
-                .limit((limitEb) =>
-                  greatest(
-                    limitEb.lit(0),
-                    limitEb(
-                      limitEb.val(load.free),
-                      "-",
-                      limitEb
-                        .selectFrom("job as unheld")
-                        .select((countEb) => countEb.fn.countAll<number>().as("count"))
-                        .where("unheld.runnerId", "=", runnerId)
-                        .where("unheld.placedAt", "is not", null)
-                        .where("unheld.status", "in", QUEUED_OR_RUNNING)
-                        .where((heldEb) =>
-                          heldEb.not(
-                            heldEb.exists(
-                              heldEb
-                                .selectFrom("held")
-                                .select("held.jobId")
-                                .whereRef("held.jobId", "=", "unheld.id")
-                                .whereRef("held.runId", "=", "unheld.runId"),
-                            ),
-                          ),
-                        )
-                        .$asScalar(),
-                    ),
-                  ),
-                )
-                .forUpdate("job")
-                .skipLocked(),
-            )
-            .returning(RUN_COLUMNS),
-        )
-        // The run each placed job's reports may write its last report's time for, in step with
-        // the job's `runId`. A resume on the job's Runner set it already; a new job's first run and
-        // a job resumed before it started get theirs here, which no report can hold yet, so this
-        // locks no progress row a report may be waiting on.
-        .with("fenced", (qb) =>
-          qb
-            .updateTable("jobProgress")
-            .from("placed")
-            .set((eb) => ({ runId: eb.ref("placed.runId"), lastReportedAt: null }))
-            .whereRef("jobProgress.jobId", "=", "placed.id")
-            .where((eb) => eb("jobProgress.runId", "is distinct from", eb.ref("placed.runId"))),
-        )
-        .with("wanted", (qb) =>
-          qb
-            .selectFrom("job")
-            .select(RUN_COLUMNS)
-            .where("runnerId", "=", runnerId)
-            .where("placedAt", "is not", null)
-            .where("status", "in", QUEUED_OR_RUNNING)
-            .unionAll(qb.selectFrom("placed").select(RUN_COLUMNS)),
-        )
-        .selectNoFrom((answer) => [
-          jsonArrayFrom(
-            answer
-              .selectFrom("wanted")
-              .innerJoin("jobProgress", "jobProgress.jobId", "wanted.id")
-              .innerJoin("batch", "batch.uid", "wanted.batchUid")
-              .select((eb) => [
-                "wanted.id",
-                "wanted.runId",
-                eb.fn
-                  .coalesce(eb.cast<string>("wanted.pendingControl", "text"), eb.val("run"))
-                  .as("intent"),
-                "jobProgress.position",
-                "wanted.runTimeoutSeconds",
-                "wanted.modelBudgetUsd",
-                eb
-                  .case()
-                  .when(
-                    eb.or([
-                      eb("wanted.pendingControl", "is not", null),
-                      eb.exists(
-                        eb
-                          .selectFrom("held")
-                          .select("held.jobId")
-                          .whereRef("held.jobId", "=", "wanted.id")
-                          .whereRef("held.runId", "=", "wanted.runId"),
-                      ),
-                    ]),
-                  )
-                  .then(eb.lit(null))
-                  .else(
-                    jsonBuildObject({
-                      instructions: eb.ref("batch.instructions"),
-                      input: eb.ref("wanted.input"),
-                      outputContract: eb.ref("batch.outputContract"),
-                      // The files, the agent's and the job's own, by path, digest, size and chunk
-                      // size, without their bytes, which the Runner downloads a chunk at a time.
-                      files: jsonArrayFrom(
-                        eb
-                          .selectFrom((files) =>
+                ]),
+              )
+              .then(eb.lit(null))
+              .else(
+                jsonBuildObject({
+                  instructions: eb.ref("batch.instructions"),
+                  input: eb.ref("wanted.input"),
+                  outputContract: eb.ref("batch.outputContract"),
+                  // The files, the agent's and the job's own, by path, digest, size and chunk
+                  // size, without their bytes, which the Runner downloads a chunk at a time.
+                  files: jsonArrayFrom(
+                    eb
+                      .selectFrom((files) =>
+                        files
+                          .selectFrom("batchInputFile")
+                          .select(["batchInputFile.path", "batchInputFile.sha256"])
+                          .whereRef("batchInputFile.batchUid", "=", "wanted.batchUid")
+                          .unionAll(
                             files
-                              .selectFrom("batchInputFile")
-                              .select(["batchInputFile.path", "batchInputFile.sha256"])
-                              .whereRef("batchInputFile.batchUid", "=", "wanted.batchUid")
-                              .unionAll(
-                                files
-                                  .selectFrom("inputFile")
-                                  .select(["inputFile.path", "inputFile.sha256"])
-                                  .whereRef("inputFile.jobId", "=", "wanted.id"),
-                              )
-                              .as("file"),
+                              .selectFrom("inputFile")
+                              .select(["inputFile.path", "inputFile.sha256"])
+                              .whereRef("inputFile.jobId", "=", "wanted.id"),
                           )
-                          .innerJoin("blob", "blob.sha256", "file.sha256")
-                          .innerJoin("upload", "upload.sha256", "file.sha256")
-                          .select((fileEb) => [
-                            "file.path",
-                            fileEb(
-                              fileEb.val("sha256:"),
-                              "||",
-                              fileEb.fn<string>("encode", [
-                                fileEb.ref("blob.sha256"),
-                                fileEb.val("hex"),
-                              ]),
-                            ).as("digest"),
-                            "blob.originalSizeBytes",
-                            "upload.chunkBytes",
+                          .as("file"),
+                      )
+                      .innerJoin("blob", "blob.sha256", "file.sha256")
+                      .innerJoin("upload", "upload.sha256", "file.sha256")
+                      .select((fileEb) => [
+                        "file.path",
+                        fileEb(
+                          fileEb.val("sha256:"),
+                          "||",
+                          fileEb.fn<string>("encode", [
+                            fileEb.ref("blob.sha256"),
+                            fileEb.val("hex"),
                           ]),
-                      ),
-                    }),
-                  )
-                  .end()
-                  .as("job"),
-              ])
-              .orderBy("wanted.id")
-              // A job sent to a Runner has its run, minted when it was placed or resumed.
-              .$narrowType<{ runId: string }>(),
-          ).as("runs"),
-          // The deleted jobs whose files the Runner still owes the deletion of.
-          jsonArrayFrom(
-            answer.selectFrom("jobDeletion").select("jobId").where("runnerId", "=", runnerId),
-          ).as("deletions"),
-        ])
-        .executeTakeFirstOrThrow();
-      return {
-        runs: rows.runs.map((row) => ({
-          jobId: row.id,
-          runId: row.runId,
-          intent: z.parse(intentSchema, row.intent),
-          ...(row.job === null ? {} : { job: row.job }),
-          position: row.position,
-          runTimeoutSeconds: row.runTimeoutSeconds,
-          modelBudgetUsd: row.modelBudgetUsd,
-        })),
-        deletions: rows.deletions.map(({ jobId }) => jobId),
-      };
-    }),
-  );
+                        ).as("digest"),
+                        "blob.originalSizeBytes",
+                        "upload.chunkBytes",
+                      ]),
+                  ),
+                }),
+              )
+              .end()
+              .as("job"),
+          ])
+          .orderBy("wanted.id")
+          // A job sent to a Runner has its run, minted when it was placed or resumed.
+          .$narrowType<{ runId: string }>(),
+      ).as("runs"),
+      // The deleted jobs whose files the Runner still owes the deletion of.
+      jsonArrayFrom(
+        answer.selectFrom("jobDeletion").select("jobId").where("runnerId", "=", runnerId),
+      ).as("deletions"),
+    ])
+    .executeTakeFirstOrThrow();
+  return {
+    runs: rows.runs.map((row) => ({
+      jobId: row.id,
+      runId: row.runId,
+      intent: z.parse(intentSchema, row.intent),
+      ...(row.job === null ? {} : { job: row.job }),
+      position: row.position,
+      runTimeoutSeconds: row.runTimeoutSeconds,
+      modelBudgetUsd: row.modelBudgetUsd,
+    })),
+    deletions: rows.deletions.map(({ jobId }) => jobId),
+  };
+}
+
+/** What the job `jobId` has cost, looked up apart so the queue is still read in order. */
+function costOf(jobId: Expression<JobId>) {
+  return expressionBuilder<Database>()
+    .selectFrom("jobProgress")
+    .select("costUsd")
+    .whereRef("jobProgress.jobId", "=", jobId)
+    .$asScalar()
+    .$notNull();
 }
 
 /** Answers a Runner's message: the text to send back, if any. */

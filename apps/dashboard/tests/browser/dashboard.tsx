@@ -9,7 +9,7 @@ import { DASHBOARD_BASE } from "../../../hub/src/dashboard.ts";
 import { getRouter } from "../../src/router.tsx";
 import type { Dropped } from "../../vite.config.ts";
 import { createHub } from "../hub.ts";
-import { NO_JOBS, NOW, signedIn } from "../records.ts";
+import { NO_JOBS, NO_SPEND_LIMIT, NOW, signedIn } from "../records.ts";
 
 declare module "vite-plus/test/browser" {
   interface BrowserCommands {
@@ -63,6 +63,7 @@ export const test = base
     standIn.hub.session.answers(signedIn("owner"));
     standIn.hub.runners.list.answers([]);
     standIn.hub.jobs.counts.answers(NO_JOBS);
+    standIn.hub.usage.getSpendLimit.answers(NO_SPEND_LIMIT);
     return standIn;
   })
   .extend("hub", async ({ standIn }) => standIn.hub)
