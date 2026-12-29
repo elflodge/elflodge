@@ -610,17 +610,17 @@ export function addJobs(batchId: string, jobs: readonly JobSubmission[], submitt
 
 /** A refusal must reject Kysely's callback so it rolls back even a Batch just inserted. */
 function submissionTransaction<A>(work: (trx: Transaction<Database>) => Promise<A>) {
-  return Db.use((database) => database.query((db) => db.transaction().execute(work))).pipe(
-    Effect.mapError((error) => {
-      const { cause } = error;
-      // Only these submission refusals belong to the create/add contracts. An unexpected
-      // exception from the database or a different operation must remain a server error.
-      return cause instanceof InvalidInput ||
-        cause instanceof IdReused ||
-        cause instanceof ControlRefused
-        ? cause
-        : error;
-    }),
+  return Db.use((database) =>
+    database.query(
+      (db) => db.transaction().execute(work),
+      // Only these submission refusals belong to the create/add contracts.
+      (thrown) =>
+        thrown instanceof InvalidInput ||
+        thrown instanceof IdReused ||
+        thrown instanceof ControlRefused
+          ? thrown
+          : undefined,
+    ),
   );
 }
 

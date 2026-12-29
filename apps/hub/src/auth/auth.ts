@@ -1,4 +1,4 @@
-import { ORPCError, type ORPCErrorCode } from "@orpc/server";
+import { ORPCError } from "@orpc/server";
 import { betterAuth } from "better-auth";
 import { isAPIError } from "better-auth/api";
 // The server's permission evaluator needs a Better Auth endpoint context. This export checks the
@@ -13,10 +13,10 @@ import {
   permissionNames,
   Unauthorized,
 } from "contract";
-import { Cause, Context, Effect, Layer, type Types } from "effect";
-import ensureError from "ensure-error";
+import { Context, Effect, Layer, type Types } from "effect";
 import { type InflightQueryAbortStrategy, type Kysely, sql } from "kysely";
 
+import { attempt } from "../attempt.ts";
 import { Db, openScopedDatabase } from "../db/database.ts";
 import { ApikeyId, type Database, OrganizationId } from "../db/types.ts";
 import { ac, roles } from "./access.ts";
@@ -30,11 +30,11 @@ export class Auth extends Context.Service<
   Auth,
   {
     /**
-     * Calls Better Auth. Its refusals become oRPC's errors (`fromBetterAuth`).
+     * Calls Better Auth. What it throws is a defect: its refusals too, as they can carry any status,
+     * which no contract declares. A refusal becomes oRPC's error (`betterAuthRefusal`), so the call
+     * still answers with its status.
      */
-    readonly call: <A>(
-      run: (betterAuth: BetterAuth) => Promise<A>,
-    ) => Effect.Effect<A, ORPCError<ORPCErrorCode, unknown> | Cause.UnknownError>;
+    readonly call: <A>(run: (betterAuth: BetterAuth) => Promise<A>) => Effect.Effect<A>;
   }
 >()("hub/Auth", {
   /** Better Auth for the hub, on the database `db`. */
@@ -42,17 +42,19 @@ export class Auth extends Context.Service<
     Effect.sync(() => {
       const instance = betterAuth(authOptions({ ...settings, db }));
       return {
-        call: (run) => Effect.tryPromise({ try: () => run(instance), catch: fromBetterAuth }),
+        call: (run) => attempt(() => run(instance), betterAuthRefusal).pipe(Effect.orDie),
       };
     }),
 }) {}
 
-/** Preserve the HTTP status and message of a Better Auth refusal. */
-export function fromBetterAuth(caught: unknown) {
-  const error = ensureError(caught);
-  return isAPIError(error)
-    ? new ORPCError(errorCodeOf(error.statusCode), { message: error.body?.message, cause: error })
-    : new Cause.UnknownError(error);
+/** A Better Auth refusal with its HTTP status and message, if that is what was `thrown`. */
+export function betterAuthRefusal(thrown: unknown) {
+  return isAPIError(thrown)
+    ? new ORPCError(errorCodeOf(thrown.statusCode), {
+        message: thrown.body?.message,
+        cause: thrown,
+      })
+    : undefined;
 }
 
 /**

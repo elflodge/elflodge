@@ -16,7 +16,7 @@ import {
   runnerHttpContract,
   selectProtocolVersion,
 } from "contract";
-import { type Context, Effect, Struct } from "effect";
+import { Cause, type Context, Effect, Struct } from "effect";
 import { type Context as HonoContext, Hono } from "hono";
 import { problemDetails, problemDetailsHandler } from "hono-problem-details";
 import { except } from "hono/combine";
@@ -27,12 +27,12 @@ import { listServiceKeys } from "./api-keys.ts";
 import {
   Auth,
   authenticate,
+  betterAuthRefusal,
   type Caller,
   callerKey,
   callerMember,
   callerOrganizationId,
   findOrganization,
-  fromBetterAuth,
   type KeyMetadata,
   requireKey,
 } from "./auth/auth.ts";
@@ -155,10 +155,11 @@ const router = implement<typeof hubContract, ApiContext>(hubContract)
       complete: os.setup.complete.effect(function* ({ input, errors }) {
         const { organizationName, token, ...owner } = input;
         const result = yield* Db.use((database) =>
-          database.query((db) =>
-            createOwnerAndOrganization(db, { name: organizationName, owner }, token),
+          database.query(
+            (db) => createOwnerAndOrganization(db, { name: organizationName, owner }, token),
+            betterAuthRefusal,
           ),
-        ).pipe(Effect.mapError((error) => fromBetterAuth(error.cause)));
+        ).pipe(Effect.orDie);
         if (result !== "created") {
           yield* Effect.fail(result === "linkRefused" ? errors.FORBIDDEN() : errors.CONFLICT());
         }
@@ -307,7 +308,12 @@ const router = implement<typeof hubContract, ApiContext>(hubContract)
         return batch;
       }),
       cancel: os.batches.cancel.effect(function* ({ input }) {
-        const { batch, hints } = yield* cancelBatch(input.id);
+        // A cancel holds in any state, so its contract declares no refusal; one is a hub defect.
+        const { batch, hints } = yield* catchORPCErrorCode(
+          cancelBatch(input.id),
+          "CONFLICT",
+          Effect.die,
+        );
         yield* Effect.forEach(hints, hintRunners, { discard: true });
         return batch;
       }),
@@ -348,8 +354,13 @@ const router = implement<typeof hubContract, ApiContext>(hubContract)
         return yield* controlJobAndHint(JobId(input.id), "resume", given);
       }),
       cancel: os.jobs.cancel.effect(function* ({ input }) {
+        // Never refused, as a Batch's cancel.
         // The ID enters the hub here.
-        return yield* controlJobAndHint(JobId(input.id), "cancel");
+        return yield* catchORPCErrorCode(
+          controlJobAndHint(JobId(input.id), "cancel"),
+          "CONFLICT",
+          Effect.die,
+        );
       }),
       delete: os.jobs.delete.effect(function* ({ input }) {
         // The ID enters the hub here.
@@ -518,7 +529,11 @@ function authenticateRunner(headers: Headers) {
     // A key the hub could check and does not know; a hub that cannot reach its database tells the
     // Runner to retry.
     catchORPCErrorCode("UNAUTHORIZED", () => Effect.succeed(runnerNotFound())),
-    Effect.catchTag("UnknownError", () => Effect.succeed(new Response(null, { status: 503 }))),
+    Effect.catchDefect((defect) =>
+      Cause.isUnknownError(defect)
+        ? Effect.succeed(new Response(null, { status: 503 }))
+        : Effect.die(defect),
+    ),
   );
 }
 
