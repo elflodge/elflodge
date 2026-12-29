@@ -10,7 +10,7 @@ The repository is a pnpm workspace run with Vite+ (`vp`). From a clone:
 
 - `vp install` installs the dependencies.
 - `vp run ready` checks everything is ready.
-- `vp run -r test` runs the tests.
+- `vp run -r test` runs the tests, except those of the Docker images. `CONTAINER_TESTS=true vp test --project node --tags-filter=container` in `apps/hub` runs those; it needs Docker.
 - `vp run -r build` builds the monorepo.
 - `vp run dev` in `apps/hub` runs the hub's development server; in `apps/runner` or `packages/cli` it rebuilds the package on every change.
 - `vp dev` in `apps/dashboard` serves the dashboard with hot reloading and passes every other path to the hub's development server at `http://127.0.0.1:8787`, or at `DEV_HUB_URL`. For that hub to sign members in, its `HUB_URL` is the dashboard server's origin, such as `http://localhost:5173`.
