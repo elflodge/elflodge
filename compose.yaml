@@ -72,8 +72,11 @@ services:
       - seccomp=unconfined
       # Docker masks paths under /proc, so bubblewrap cannot give a job a /proc of its own.
       - systempaths=unconfined
-      # On hosts with AppArmor: Docker's profile denies mounts.
-      - apparmor=unconfined
+      # On hosts with AppArmor: Docker's profile denies mounts. On Ubuntu 24.04 and later, install
+      # the Runner's own profile (apps/runner/README.md#ubuntu) and set
+      # `RUNNER_APPARMOR_PROFILE=elflodge-runner` in `.env`; only Compose reads it. It is not the
+      # default because Docker refuses a profile that the host has not loaded.
+      - apparmor=${RUNNER_APPARMOR_PROFILE:-unconfined}
     # A container has no user systemd, so its jobs have no memory cap of their own: this caps the
     # Runner and its jobs together, at its default 8 jobs of 1G, and one job can take all of it. At
     # the cap the kernel kills a job's process rather than the Runner, unless the Runner holds most

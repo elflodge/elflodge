@@ -65,6 +65,8 @@ const STATE_DIR = path.join(envPaths("elflodge").data, "stack");
 const STATE_FILE = path.join(STATE_DIR, "state.json");
 const COMPOSE_FILE = path.join(STATE_DIR, "compose.json");
 const RUNNER_CONFIG_LABEL = "com.elflodge.runner-config";
+/** The AppArmor profile the Runner's image carries for Ubuntu, as its file explains. */
+const RUNNER_PROFILE = "elflodge-runner";
 
 /** The model the Runner runs every job on, as the Runner's settings name it. */
 const modelSchema = z.object({
@@ -90,6 +92,8 @@ const stateSchema = z.object({
    * default, at first.
    */
   search: z._default(z.array(z.string()), []),
+  /** The AppArmor profile the Runner's jobs' sandboxes last started under. */
+  apparmor: z._default(z.enum(["unconfined", RUNNER_PROFILE]), "unconfined"),
   /** The key Runners register with, which the Runner uses on its first start only. */
   registrationKey: z.optional(z.string()),
   /** The key for submitting and controlling jobs, which other commands use when no other is set. */
@@ -193,13 +197,18 @@ function runnerImage(version: string) {
   return `ghcr.io/elflodge/elflodge-runner:${version}`;
 }
 
+/** What each job's sandbox needs in the Runner's container, as `compose.yaml` explains. */
+function securityOptions(apparmor: State["apparmor"]) {
+  return ["seccomp=unconfined", "systempaths=unconfined", `apparmor=${apparmor}`];
+}
+
 /** The Runner declaration contains forwarding names, never their external values. */
 function runnerService(state: State, version: string) {
   return {
     image: runnerImage(version),
     // The image's healthcheck reports the Runner healthy once it has finished starting.
     depends_on: { hub: { condition: "service_healthy" } },
-    security_opt: ["seccomp=unconfined", "systempaths=unconfined", "apparmor=unconfined"],
+    security_opt: securityOptions(state.apparmor),
     mem_limit: "8g",
     environment: {
       ...Object.fromEntries(state.env.map((name) => [name, null])),
@@ -302,6 +311,20 @@ function writeTemporaryComposeFile(declaration: object) {
   });
 }
 
+/**
+ * Pulls the Runner's image unless it is here, showing the progress: `checkSandbox` captures what
+ * Docker prints, and before 5.7 `compose run` printed each line anew (docker/compose@72f134f).
+ */
+function pullRunnerImage(version: string) {
+  return Effect.gen(function* () {
+    const file = yield* writeTemporaryComposeFile({
+      name: PROJECT,
+      services: { runner: { image: runnerImage(version) } },
+    });
+    yield* compose(["pull", "--policy", "missing", "runner"], { file });
+  });
+}
+
 /** Runs only the Runner command, sharing its data volume without starting the hub. */
 function runRunnerCommand(
   state: State,
@@ -326,9 +349,7 @@ function runRunnerCommand(
       },
       volumes: { "runner-data": {} },
     });
-    // Before Compose 5.7, `compose run` printed each line of a first pull's progress anew
-    // (docker/compose@72f134f); `compose pull` redraws it in place. Remove once 5.7 is the minimum.
-    yield* compose(["pull", "--policy", "missing", "runner"], { file });
+    yield* pullRunnerImage(version);
     yield* compose(
       [
         "run",
@@ -344,6 +365,69 @@ function runRunnerCommand(
     );
   });
 }
+
+/**
+ * Starts a job's sandbox in a temporary Runner container under `apparmor`, as the Runner does when
+ * it starts. Returns what was printed and the exit code: 0 when it started, `NO_SANDBOX` when it
+ * did not, and any other when that could not be found out.
+ */
+function checkSandbox(version: string, apparmor: State["apparmor"]) {
+  return Effect.gen(function* () {
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const handle = yield* spawner.spawn(
+      ChildProcess.make("docker", [
+        "run",
+        "--rm",
+        "--network=none",
+        ...securityOptions(apparmor).map((option) => `--security-opt=${option}`),
+        runnerImage(version),
+        "node",
+        "dist/main.mjs",
+        "sandbox-check",
+      ]),
+    );
+    const [printed, exitCode] = yield* Effect.all(
+      [Stream.mkString(Stream.decodeText(handle.all)), handle.exitCode],
+      { concurrency: "unbounded" },
+    );
+    return { printed: printed.trim(), exitCode };
+  }).pipe(Effect.scoped, Effect.mapError(ensureError));
+}
+
+/**
+ * Finds the AppArmor profile under which jobs' sandboxes start on Docker's machine, or fails saying
+ * what to do. Trying is the only check that holds for every distribution and for a Docker on
+ * another machine (ADR 0027).
+ */
+function findApparmorProfile(state: State, version: string) {
+  return Effect.gen(function* () {
+    const unconfined = yield* checkSandbox(version, "unconfined");
+    if (unconfined.exitCode === 0) return "unconfined";
+    // No answer, as from an image older than the check: starting the Runner shows what is wrong.
+    if (unconfined.exitCode !== NO_SANDBOX) return state.apparmor;
+    const profiled = yield* checkSandbox(version, RUNNER_PROFILE);
+    if (profiled.exitCode === 0) return RUNNER_PROFILE;
+    const problem =
+      profiled.exitCode === NO_SANDBOX
+        ? profiled.printed
+        : // Docker does not start a container whose profile is not loaded.
+          `${unconfined.printed}
+
+On Ubuntu 24.04 or later, install the Runner's AppArmor profile once, on the machine Docker runs on, then run elflodge stack stop and elflodge stack start:
+
+  docker run --rm ${runnerImage(version)} cat /app/apparmor/${RUNNER_PROFILE} | sudo tee /etc/apparmor.d/${RUNNER_PROFILE} >/dev/null
+  sudo apparmor_parser -r /etc/apparmor.d/${RUNNER_PROFILE}`;
+    if (!state.env.includes("RUNNER_RUN_WITHOUT_SANDBOX")) {
+      return yield* Effect.fail(new Error(problem));
+    }
+    // The Runner reads the setting's value and decides whether jobs run without a sandbox.
+    yield* say(problem);
+    return "unconfined";
+  });
+}
+
+/** The exit code of the Runner's `sandbox-check` where no sandbox starts. */
+const NO_SANDBOX = 3;
 
 const NodeServices = NodeChildProcessSpawner.layer.pipe(
   Layer.provideMerge(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer)),
@@ -632,6 +716,7 @@ function stateForStart(flags: StartFlags, saved: State | undefined) {
       model,
       env: [],
       search: [],
+      apparmor: "unconfined",
     };
     const env = flags.clearEnv ? [] : (flags.env ?? state.env);
     const search = flags.resetSearch ? [] : (flags.search ?? state.search);
@@ -720,10 +805,17 @@ function start(version: string, flags: StartFlags) {
     // volume. An existing deployment's settings stay authoritative until its hub is healthy.
     if (saved === undefined) yield* writeState(state);
     const runner = yield* existingRunner();
-    const replaceRunner =
+    const needsReplacing = (proposed: State) =>
       runner === undefined ||
       flags.env !== undefined ||
-      runner.configuration !== runnerConfiguration(state, images);
+      runner.configuration !== runnerConfiguration(proposed, images);
+    // Before any sign-in, which would be for nothing where no sandbox starts. A stopped Runner is
+    // checked again, as the machine may have changed since it last ran.
+    if (needsReplacing(state) || !runner?.running) {
+      yield* pullRunnerImage(images);
+      state = { ...state, apparmor: yield* findApparmorProfile(state, images) };
+    }
+    const replaceRunner = needsReplacing(state);
     const interactive = process.stdin.isTTY && process.stdout.isTTY;
     if (replaceRunner) yield* requireForwardedEnvironment(state.env);
     // Temporary preflight is valid only when it has the same authentication inputs as the Runner

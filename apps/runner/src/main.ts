@@ -40,6 +40,7 @@ import { fileCredentialStore } from "./credentials.ts";
 import { DEFAULT_NETWORK_SETTINGS, DEFAULT_SANDBOX_SETTINGS, runRunner } from "./index.ts";
 import { acquireJobModels, acquireModelRuntime } from "./models.ts";
 import { formatException, NETWORK_MODES, NetworkException, parseException } from "./network.ts";
+import { checkSandbox } from "./sandbox.ts";
 
 // Runs a Runner from the environment; `register` discards its own key and registers it again, and
 // `login` signs in to the model's provider. A stop signal interrupts
@@ -205,14 +206,17 @@ const runnerSettings = Config.all({
  * The Runner refused to start, having told the operator why. It fails the program, so Effect's
  * `runMain` ends the process with a failing exit code, even with sandbox-runtime's proxies running.
  */
-class Refused extends Data.TaggedError("Refused") {
+class Refused extends Data.TaggedError("Refused")<{ readonly exitCode: number }> {
   // Told already, in the operator's words, so `runMain` does not log it again.
   readonly [Runtime.errorReported] = false;
+  readonly [Runtime.errorExitCode] = this.exitCode;
 }
 
 /** Tells the operator why the Runner cannot start, and ends it with a failing exit code. */
-function refuse(message: string) {
-  return Effect.sync(() => console.error(message)).pipe(Effect.andThen(Effect.fail(new Refused())));
+function refuse(message: string, exitCode = 1) {
+  return Effect.sync(() => console.error(message)).pipe(
+    Effect.andThen(Effect.fail(new Refused({ exitCode }))),
+  );
 }
 
 /**
@@ -426,6 +430,17 @@ const authCheck = (offerLogin: boolean) =>
     if (problem) yield* refuse(problem.message);
   }).pipe(Effect.scoped);
 
+/**
+ * `sandbox-check`'s own exit code for a refusal, so `elflodge stack start` can tell it from Docker's
+ * failures and from images without the command.
+ */
+const NO_SANDBOX_EXIT_CODE = 3;
+
+const sandboxCheck = checkSandbox(DEFAULT_SANDBOX_SETTINGS).pipe(
+  Effect.andThen(Effect.sync(() => console.log("Jobs can run in a sandbox here."))),
+  Effect.catchTag("SandboxUnavailable", (error) => refuse(error.message, NO_SANDBOX_EXIT_CODE)),
+);
+
 const run = (options: { register: boolean; healthcheck: boolean }) =>
   Effect.gen(function* () {
     const settings = yield* runnerSettings;
@@ -544,6 +559,11 @@ const runner = Command.make("runner", { healthcheck }, (flags) =>
     ).pipe(
       Command.withDescription(
         "Resolve the model's authentication as startup does, without starting the Runner.",
+      ),
+    ),
+    Command.make("sandbox-check", {}, () => sandboxCheck).pipe(
+      Command.withDescription(
+        "Start a sandbox as startup does, without starting the Runner, and say why if it fails.",
       ),
     ),
     Command.make("auth-status", {}, () => authStatus).pipe(

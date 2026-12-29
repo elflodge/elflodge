@@ -27,6 +27,7 @@ import { Data, Effect, Equal, FileSystem, Layer, Predicate, Record, Schema, Stre
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import ensureError from "ensure-error";
 
+import runnerPackage from "../package.json" with { type: "json" };
 import {
   DEFAULT_NETWORK_SETTINGS,
   describeNetwork,
@@ -273,6 +274,15 @@ export function prepareJobEnvironments(
   }).pipe(Effect.provide(NodeServices));
 }
 
+/** Fails as a starting Runner does when jobs cannot run in a sandbox here. */
+export function checkSandbox(settings: SandboxSettings): Effect.Effect<void, SandboxUnavailable> {
+  return prepareJobEnvironments(settings, DEFAULT_NETWORK_SETTINGS).pipe(
+    // sandbox-runtime otherwise keeps the process from ending.
+    Effect.ensuring(Effect.promise(() => SandboxManager.reset())),
+    Effect.asVoid,
+  );
+}
+
 /**
  * The URL of the HTTP proxy sandbox-runtime started, which listens on the host's loopback and asks
  * for its token as the password; any user name will do. It is up once a sandbox has started.
@@ -327,6 +337,9 @@ function initializeSandboxRuntime(network: NetworkSettings): Promise<void> {
   return initialized;
 }
 
+/** How to let the Runner start sandboxes on Ubuntu. */
+const UBUNTU_SETUP = `https://github.com/elflodge/elflodge/blob/v${runnerPackage.version}/apps/runner/README.md#ubuntu`;
+
 /**
  * Sets up sandbox-runtime and runs a sandboxed command to prove it works. Returns why jobs cannot
  * run in a sandbox here, or `undefined` when the command ran.
@@ -371,7 +384,13 @@ function setUpSandboxRuntime(
         env: { ...keptEnvironment(), ELFLODGE_DAEMON: daemon },
       }),
     );
-    return failure === undefined ? undefined : `a sandboxed command failed: ${failure}`;
+    if (failure === undefined) return undefined;
+    // Only Ubuntu's kernels have this setting. Its value does not matter: 26.04's profile for
+    // bubblewrap stops the sandbox even with the setting off.
+    const ubuntu = yield* FileSystem.FileSystem.use((fs) =>
+      fs.exists("/proc/sys/kernel/apparmor_restrict_unprivileged_userns"),
+    );
+    return `a sandboxed command failed: ${failure}${ubuntu ? `. On Ubuntu, the Runner needs an AppArmor profile of its own (${UBUNTU_SETUP})` : ""}`;
   }).pipe(
     Effect.scoped,
     Effect.catch((error) => Effect.succeed(`the sandbox could not be set up: ${error.message}`)),

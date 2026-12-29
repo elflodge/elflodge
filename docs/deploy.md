@@ -6,7 +6,7 @@ The README starts one machine with `npx elflodge stack start`. This guide covers
 
 Docker Engine 29 or later with Compose 5 or later, Node 22.19 or later, and `jq` for the README's examples. Use current patch releases of [Docker Engine](https://docs.docker.com/engine/install/) and [Compose](https://docs.docker.com/compose/install/).
 
-On Ubuntu 24.04, let the Runner's job sandboxes create user namespaces before starting it: `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`, plus a file in `/etc/sysctl.d` to keep the setting across reboots. On Ubuntu 25.04 and later, jobs cannot run in a sandbox yet. [The Runner's README](../apps/runner/README.md) explains both, and covers running a Runner outside Docker.
+On Ubuntu 24.04 and later, install the Runner's AppArmor profile before starting it, so its job sandboxes can start: [two commands, once per machine](../apps/runner/README.md#ubuntu). `elflodge stack start` then uses it by itself; for `compose.yaml` and `docker run`, the same section says what to set. [The Runner's README](../apps/runner/README.md) also covers running a Runner outside Docker.
 
 ## One machine: the local stack
 
@@ -21,7 +21,7 @@ On Ubuntu 24.04, let the Runner's job sandboxes create user namespaces before st
 
 ## Several machines: Docker Compose
 
-The hub and a Runner from their published images on one machine, as a deployment that other machines' Runners and callers can reach once the hub is opened to them, as [Runners on other machines](#runners-on-other-machines) shows. It needs Docker Engine 29 or later and Compose 5 or later, `curl`, `jq` and `openssl`, and on Ubuntu 24.04 the host setting in [Host requirements](#host-requirements). Use current patch releases of [Docker Engine](https://docs.docker.com/engine/install/) and [Compose](https://docs.docker.com/compose/install/).
+The hub and a Runner from their published images on one machine, as a deployment that other machines' Runners and callers can reach once the hub is opened to them, as [Runners on other machines](#runners-on-other-machines) shows. It needs Docker Engine 29 or later and Compose 5 or later, `curl`, `jq` and `openssl`, and on Ubuntu 24.04 and later [the Runner's AppArmor profile](../apps/runner/README.md#ubuntu), which step 3 uses. Use current patch releases of [Docker Engine](https://docs.docker.com/engine/install/) and [Compose](https://docs.docker.com/compose/install/).
 
 1. **Start the hub.** It creates its owner from these settings on its first start and serves the API and the dashboard at `http://localhost:8787`. To create the owner in the dashboard instead, leave `ADMIN_EMAIL` and `ADMIN_PASSWORD` out: `docker compose logs hub` then shows a setup link, and step 2 uses the email and password you choose there. For an existing installation, follow [Upgrading the Compose hub](#upgrading-the-compose-hub). Continue to step 2 only after the command succeeds in its new private directory. If the hub fails to start, `docker compose logs hub` shows why.
 
@@ -63,7 +63,7 @@ The hub and a Runner from their published images on one machine, as a deployment
      export ELFLODGE_API_KEY
    ```
 
-3. **Start a Runner** with the model every job runs on and its provider's key; it registers with the key step 2 put in `.env`. In Bash or zsh, run `read -rs MY_KEY` on its own, paste the OpenRouter key, and press Enter. The shell hides the input and leaves it out of history. The command below saves it in the private `.env` so recreating the Runner keeps it. A variable exported in the shell, such as `OPENROUTER_API_KEY`, takes precedence over the same name in `.env`, so unset it before running Compose, including for upgrades.
+3. **Start a Runner** with the model every job runs on and its provider's key; it registers with the key step 2 put in `.env`. On Ubuntu 24.04 and later, first run `echo RUNNER_APPARMOR_PROFILE=elflodge-runner >> .env`. In Bash or zsh, run `read -rs MY_KEY` on its own, paste the OpenRouter key, and press Enter. The shell hides the input and leaves it out of history. The command below saves it in the private `.env` so recreating the Runner keeps it. A variable exported in the shell, such as `OPENROUTER_API_KEY`, takes precedence over the same name in `.env`, so unset it before running Compose, including for upgrades.
 
    ```sh
    (
@@ -187,7 +187,7 @@ Then set `HUB_URL=https://hub.example.com` in `.env` and run `docker compose up 
 
 The new host needs the hub's URL and must meet the [host requirements](#host-requirements). Create a fresh registration key with **Add Runner** in the dashboard; it expires after one day. Registered Runners keep using their own keys.
 
-In Bash or zsh on that machine, run `read -rs MY_KEY` on its own, paste your OpenRouter key, and press Enter. The shell hides the input and leaves it out of history. The following command saves it in the private `runner.env`.
+In Bash or zsh on that machine, run `read -rs MY_KEY` on its own, paste your OpenRouter key, and press Enter. The shell hides the input and leaves it out of history. The following command saves it in the private `runner.env`. On Ubuntu 24.04 and later, first [install the Runner's AppArmor profile](../apps/runner/README.md#ubuntu), and in the command put `apparmor=elflodge-runner` in place of `apparmor=unconfined`.
 
 <!-- Keep the command in step with apps/dashboard/src/components/AddRunner.tsx. -->
 <!-- x-release-please-start-version -->

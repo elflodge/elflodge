@@ -17,6 +17,7 @@
           "jsonpath": "$.version"
         },
         { "type": "json", "path": "skills/.claude-plugin/plugin.json", "jsonpath": "$.version" },
+        { "type": "generic", "path": "apps/runner/README.md" },
         { "type": "generic", "path": "compose.yaml" },
         { "type": "generic", "path": "docs/deploy.md" }
       ]
