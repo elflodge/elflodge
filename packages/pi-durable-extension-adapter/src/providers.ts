@@ -150,8 +150,8 @@ export class ConversationProviders {
   readonly #held = new Set<{ cancel(reason?: unknown): void; unwatch(): void }>();
 
   /**
-   * `settled` is what a request waits for before it reaches the extensions: their `session_compact`
-   * and `session_compact_failed` handlers under way, as a generation's request waits for them.
+   * `settled` is what a request waits for before it reaches the extensions: their handlers of
+   * compactions and run ends under way, as a generation's request waits for them.
    */
   constructor(
     models: Models,
@@ -331,7 +331,7 @@ export class ConversationProviders {
     const live = this.#life.signal;
     const bound = withAbortSignal(live, BACKGROUND_CONTEXT);
     // Any request continues the conversation as its extensions' providers see it, so a provider
-    // that keeps a query open hears of a compaction before a direct caller's request too.
+    // that keeps a query open hears of a compaction, or a run's end, before a direct caller's request too.
     await this.#settled(signal ? withAbortSignal(signal, bound) : bound);
     const run = (await this.#harness.snapshot(LiveDoc, this.#conversation, bound))?.run;
     const submission = run?.inputs[0];
