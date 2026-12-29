@@ -11,12 +11,17 @@
 #   bubblewrap starts, and sandbox-runtime's seccomp helper needs them
 #   (https://github.com/anthropics/sandbox-runtime/issues/429).
 #
-# AppArmor denies what a profile leaves out, so each rule allows the whole of its kind. Without any
-# one of them no sandbox starts, except `ptrace` and `mqueue`, which jobs' debuggers and message
-# queues need. `file` also keeps bubblewrap and what it starts in this profile. bubblewrap needs
-# `attach_disconnected`; without `mediate_deleted` a program whose file was deleted cannot start.
+# AppArmor denies what a profile leaves out, so each rule allows the whole of its kind. The list is
+# what was left of the rules in Ubuntu's own `bwrap` profile after removing each in turn, on 24.04.5
+# (AppArmor 4.0.1) and 26.04.1 (AppArmor 5.0.2), with the same results on both:
 #
-# The shorter forms fail, tested on 24.04.5 (AppArmor 4.0.1) and 26.04.1 (AppArmor 5.0.2):
+# - Without `ptrace` or `mqueue`, jobs' debuggers or message queues fail. Without any other rule no
+#   sandbox starts. `file` also keeps bubblewrap and what it starts in this profile.
+# - Without `attach_disconnected` no sandbox starts. Without `mediate_deleted` a program whose file
+#   was deleted cannot start.
+# - Left out: `unix` and `io_uring`, which changed nothing, and `dbus`, which jobs cannot reach.
+#
+# The shorter forms fail on one or the other:
 #
 # - `flags=(unconfined)`, the usual form, and `flags=(default_allow)`: on 26.04 bubblewrap still
 #   moves to Ubuntu's profile, whatever the rule for it says.
