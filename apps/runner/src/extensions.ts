@@ -23,7 +23,7 @@ import {
   WEB_SEARCH_SETTINGS,
   type JobsNetwork,
   type WebSearchCapability,
-  withNetwork,
+  heldToSandbox,
 } from "./web-search.ts";
 
 // Pi coding-agent extensions in jobs, through `@elflodge/pi-durable-extension-adapter` (ADR 0038):
@@ -69,13 +69,15 @@ const ExtensionsManifest = Schema.fromJsonString(
 const PROXY_TOOLS = new Set(["web_search", "fetch_content", "source_check"]);
 
 /**
- * Refuses a call to pi-web-access's tools that names a proxy, telling the model to leave it out; a
- * proxy the operator configures for the extension still applies. Also refuses a search that asks for
- * a summary (`workflow` other than `none`), which pi-web-access writes with a model through the
- * Runner's credentials, outside the job's budget, and one that names the search provider's model
- * (`model`): the operator's settings choose both, and the model may not spend beyond them. A tool
- * renamed in the extension's settings (`toolNames`) is
- * not recognised.
+ * Refuses calls to pi-web-access's tools that would go past what the Runner holds jobs to, telling
+ * the model what to do instead. A tool renamed in the extension's settings (`toolNames`) is not
+ * recognised.
+ *
+ * - A call that names a proxy; one the operator configures for the extension still applies.
+ * - A search that asks for a summary (`workflow` other than `none`), which pi-web-access writes with
+ *   a model through the Runner's credentials, outside the job's budget, and one that names the search
+ *   provider's model (`model`): the operator's settings choose both, and the model may not spend
+ *   beyond them.
  */
 export const webAccessGuard = hook(ToolTask, {
   beforeTool: (call) => {
@@ -200,7 +202,7 @@ export function prepareRunnerExtensions(
       network,
       installed: names.includes(WEB_SEARCH_EXTENSION),
     });
-    // Given jobs' proxy, pi-web-access sends every request through curl (`withNetwork`), and
+    // Given jobs' proxy, pi-web-access sends every request through curl (`heldToSandbox`), and
     // without it each would fail in the job.
     if (names.includes(WEB_SEARCH_EXTENSION) && network.proxy && network.settings.mode === "open") {
       // `curl --version` fails only when curl is missing, which its error says less plainly.
@@ -263,11 +265,11 @@ const InstalledPackage = Schema.fromJsonString(
 );
 
 /**
- * Applies `planWebSearch` and `access.network` to pi-web-access's settings in the agent directory,
- * logs what web search does and returns what it comes to. Without its settings file there is no
- * search to plan, and `RUNNER_WEB_SEARCH` then has no extension to go through; if the set
- * installs pi-web-access (`access.installed`), the network goes in a file of its own, which
- * pi-web-access completes with its defaults.
+ * Applies `planWebSearch` and what jobs' sandboxes allow (`heldToSandbox`) to pi-web-access's
+ * settings in the agent directory, logs what web search does and returns what it comes to. Without
+ * its settings file there is no search to plan, and `RUNNER_WEB_SEARCH` then has no extension to go
+ * through; if the set installs pi-web-access (`access.installed`), what the sandboxes allow goes in a
+ * file of its own, which pi-web-access completes with its defaults.
  */
 function configureWebSearch(
   agentDir: string,
@@ -283,7 +285,7 @@ function configureWebSearch(
         return yield* new ExtensionsUnavailable({
           message: `RUNNER_WEB_SEARCH is set, but the extensions have no ${WEB_SEARCH_SETTINGS} to search with`,
         });
-      const held = access.installed ? yield* heldToNetwork({}, access.network) : undefined;
+      const held = access.installed ? yield* sandboxedSettings({}, access.network) : undefined;
       if (held) yield* fs.writeFileString(file, JSON.stringify(held, undefined, 2));
       return undefined;
     }
@@ -303,7 +305,7 @@ function configureWebSearch(
     });
     if (Result.isFailure(plan)) return yield* new ExtensionsUnavailable({ message: plan.failure });
     const { settings: planned, capability, message, warning } = plan.success;
-    const written = (yield* heldToNetwork(planned ?? settings, access.network)) ?? planned;
+    const written = (yield* sandboxedSettings(planned ?? settings, access.network)) ?? planned;
     if (written) yield* fs.writeFileString(file, JSON.stringify(written, undefined, 2));
     yield* warning ? Effect.logWarning(message) : Effect.logInfo(message);
     return capability;
@@ -314,9 +316,9 @@ function configureWebSearch(
   );
 }
 
-/** `withNetwork`, failing as the other extension checks do. */
-const heldToNetwork = (settings: Record<string, unknown>, network: JobsNetwork) =>
-  Effect.fromResult(withNetwork(settings, network)).pipe(
+/** `heldToSandbox`, failing as the other extension checks do. */
+const sandboxedSettings = (settings: Record<string, unknown>, network: JobsNetwork) =>
+  Effect.fromResult(heldToSandbox(settings, network)).pipe(
     Effect.mapError((message) => new ExtensionsUnavailable({ message })),
   );
 
@@ -436,7 +438,7 @@ export function startRunnerExtensions(dataDir: string, prepared: PreparedExtensi
         prepared,
         // Extensions are the operator's code, as trusted as the Runner: they see its environment,
         // but for `NO_PROXY` and `GCE_METADATA_HOST`, whose hosts pi-web-access would reach
-        // directly, past jobs' proxy (`withNetwork`).
+        // directly, past jobs' proxy (`heldToSandbox`).
         workerOptions: {
           env: {
             ...Struct.omit(process.env, ["NO_PROXY", "no_proxy", "GCE_METADATA_HOST"]),

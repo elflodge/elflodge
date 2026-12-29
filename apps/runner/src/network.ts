@@ -371,12 +371,15 @@ export function namesUnchecked(
 }
 
 /**
- * The sentence the agent is told about its commands' network, made from the settings that make the
+ * What the agent is told about its commands' network, made from the settings that make the
  * policy, so the two cannot disagree; the same for every job of a Runner.
  */
 export function describeNetwork(settings: NetworkSettings): string {
   if (settings.mode === "none") return "Commands have no network access.";
-  return settings.exceptions.length === 0
-    ? "Local and private network addresses are blocked."
-    : `Local and private network addresses are blocked, except ${settings.exceptions.map(formatException).join(", ")}; inside a range, loopback, link-local and cloud metadata addresses stay blocked unless listed alone.`;
+  const blocked =
+    settings.exceptions.length === 0
+      ? "Local and private network addresses are blocked."
+      : `Local and private network addresses are blocked, except ${settings.exceptions.map(formatException).join(", ")}; inside a range, loopback, link-local and cloud metadata addresses stay blocked unless listed alone.`;
+  // pi-web-access reads no PDFs for sandboxed jobs (`heldToSandbox`).
+  return `${blocked} To read a PDF from the web, download it with a command first.`;
 }

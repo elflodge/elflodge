@@ -222,7 +222,7 @@ export interface JobsNetwork {
 
 /**
  * pi-web-access's own User-Agent for pages, `DEFAULT_FETCH_CONTENT_USER_AGENT` in its
- * `ssrf-protection.ts` (0.47.0), which it does not export: through `fetchContent.curl` it sends only
+ * `ssrf-protection.ts`, which it does not export: through `fetchContent.curl` it sends only
  * a configured one, so that curl-impersonate keeps its browser's, and pages would otherwise see
  * curl's.
  */
@@ -230,13 +230,18 @@ const PI_WEB_ACCESS_USER_AGENT = "OpenAI File Downloader, XaiImageApiFetch/1.0";
 
 /**
  * The addresses pi-web-access fetches without its proxy, as `isProxyBypassedUrl` in its `utils.ts`
- * (0.47.0) lists them, `metadata.google.internal` resolving to the last.
+ * lists them, `metadata.google.internal` resolving to the last.
  */
 const PROXY_BYPASSED = ["127.0.0.1/32", "::1/128", "169.254.169.254/32"];
 
 /**
- * `settings` held to jobs' network (ADR 0041), or `undefined` when that changes nothing, or why
+ * `settings` held to what jobs' sandboxes allow, or `undefined` when that changes nothing, or why
  * they cannot be. pi-web-access runs in the Runner's process, outside every sandbox.
+ *
+ * It reads no files for jobs (ADR 0039): it opens local PDFs and videos anywhere on the host, and
+ * `pdf.enabled` and `video.enabled` are its only settings that stop it, whichever tool is given the
+ * path, by the model or by a search result. The first turns off PDFs from the web too, which jobs
+ * download and read in their sandbox. The rest is jobs' network (ADR 0041).
  *
  * In either mode, GitHub cloning and the `gh` lookups of issues and pull requests are off: `git`
  * and `gh` reach GitHub themselves, past any proxy and past the checks below, even for a URL whose
@@ -272,19 +277,24 @@ const PROXY_BYPASSED = ["127.0.0.1/32", "::1/128", "169.254.169.254/32"];
  * operator's own `allowRanges` is refused, as pi-web-access would reach some of them, such as
  * `127.0.0.1`, without jobs' proxy.
  */
-export function withNetwork(
+export function heldToSandbox(
   settings: Settings,
   network: JobsNetwork,
 ): Result.Result<Settings | undefined, string> {
   const { mode, exceptions } = network.settings;
-  // Without a sandbox, jobs' commands reach every address, and the Runner refuses to start with
-  // either network setting, so there is nothing to hold pi-web-access to.
+  // Without a sandbox, jobs' commands reach every file and address, and the Runner refuses to start
+  // with either network setting, so there is nothing to hold pi-web-access to.
   if (network.proxy === undefined) return Result.succeed(undefined);
-  const withoutGitHub = { githubClone: { enabled: false }, githubPrIssue: { enabled: false } };
+  const always = {
+    pdf: { enabled: false },
+    video: { enabled: false },
+    githubClone: { enabled: false },
+    githubPrIssue: { enabled: false },
+  };
   if (mode === "none") {
     return Result.succeed(
       patched(settings, {
-        ...withoutGitHub,
+        ...always,
         tools: { fetchContent: { enabled: false } },
         fetchContent: { domainPolicy: { allow: ["invalid"], deny: ["invalid"] } },
       }),
@@ -310,7 +320,7 @@ export function withNetwork(
     : {};
   return Result.succeed(
     patched(settings, {
-      ...withoutGitHub,
+      ...always,
       proxy: network.proxy,
       lockProxy: true,
       ssrf: { ...allowRanges, trustEnvProxy: true },
