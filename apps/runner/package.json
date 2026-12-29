@@ -14,6 +14,7 @@
     "build": "vp pack",
     "dev": "vp pack --watch",
     "start": "node dist/main.mjs",
+    "test": "vp test",
     "check": "vp check",
     "notices": "generate-license-file --overwrite",
     "pnpm-deploy": "pnpm --filter runner deploy --prod --ignore-scripts"

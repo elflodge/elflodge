@@ -31,7 +31,8 @@ export default defineConfig({
   resolve: { tsconfigPaths: true },
   run: {
     tasks: {
-      // A task, which Vite Task caches, where a `package.json` script would run every time.
+      // Tasks, which Vite Task caches, where `package.json` scripts would run every time.
+      build: { command: "vp build" },
       test: { command: "vp test" },
     },
   },

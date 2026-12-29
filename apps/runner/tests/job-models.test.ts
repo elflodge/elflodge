@@ -174,7 +174,10 @@ const standInHub = (runs: ReturnType<typeof job>[]) =>
       socket.on("error", fail);
       socket.addEventListener("message", ({ data: text }) => {
         assert(typeof text === "string", "the Runner sent a binary message");
-        if (text === HEARTBEAT_PING) return socket.send(HEARTBEAT_PONG);
+        if (text === HEARTBEAT_PING) {
+          socket.send(HEARTBEAT_PONG);
+          return;
+        }
         void answer(text, undefined).then((reply) => reply && socket.send(reply), fail);
       });
     });

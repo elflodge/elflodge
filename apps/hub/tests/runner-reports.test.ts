@@ -59,7 +59,10 @@ async function runAgainstStandIn(
       const connection = ++connections;
       socket.addEventListener("message", ({ data: text }) => {
         assert(typeof text === "string", "the Runner sent a binary message");
-        if (text === HEARTBEAT_PING) return socket.send(HEARTBEAT_PONG);
+        if (text === HEARTBEAT_PING) {
+          socket.send(HEARTBEAT_PONG);
+          return;
+        }
         const request = z.parse(
           z.object({ id: z.number(), method: z.string(), params: z.unknown() }),
           JSON.parse(text),
@@ -67,17 +70,22 @@ async function runAgainstStandIn(
         const reply = (result: unknown) =>
           socket.send(JSON.stringify({ jsonrpc: "2.0", id: request.id, result }));
         if (request.method === "hello") {
-          return reply({ syncIntervalMs: 200, reportIntervalMs: 50 });
+          reply({ syncIntervalMs: 200, reportIntervalMs: 50 });
+          return;
         }
         if (request.method === "sync") {
-          return reply({ runs: [{ ...RUN, position: position() }], deletions: [] });
+          reply({ runs: [{ ...RUN, position: position() }], deletions: [] });
+          return;
         }
         if (request.method !== "report") return;
         const jobs = z
           .parse(runnerRequests.report.params, request.params)
           .jobs.map((job) => z.parse(jobReportSchema, job));
         const desired = answer(jobs, connection);
-        if (!desired) return socket.terminate();
+        if (!desired) {
+          socket.terminate();
+          return;
+        }
         reply({ ...desired, refused: [] });
         if (done()) resolve();
       });

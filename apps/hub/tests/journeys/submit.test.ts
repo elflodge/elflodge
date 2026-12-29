@@ -122,7 +122,10 @@ test("after a lost answer, the Batch's link opens the Batch the hub made in a ta
   await page.getByRole("button", { name: "Add a job" }).click();
   await page.getByLabel("Input of job 1").fill("Receipt 3: 4.20 EUR.");
   await page.route("**/batches", async (route) => {
-    if (route.request().method() !== "POST") return route.continue();
+    if (route.request().method() !== "POST") {
+      await route.continue();
+      return;
+    }
     // The hub makes the Batch; its answer never reaches the page. The browser alone resolves the
     // hub's name, so the request goes to the hub's address.
     await route.fetch({ url: route.request().url().replace(system.origin, system.url().origin) });
@@ -156,7 +159,10 @@ test("after a lost answer the Custom ID field holds the ID sent: an edit cannot 
   await page.getByLabel("Value of Label 1").fill("Harbor & Pine");
   let firstStatus: number | undefined;
   await page.route("**/batches", async (route) => {
-    if (route.request().method() !== "POST") return route.continue();
+    if (route.request().method() !== "POST") {
+      await route.continue();
+      return;
+    }
     // The hub makes the job; its answer never reaches the page. The browser alone resolves the
     // hub's name, so the request goes to the hub's address.
     const answer = await route.fetch({
