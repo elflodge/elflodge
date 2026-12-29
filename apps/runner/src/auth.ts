@@ -19,6 +19,15 @@ import ensureError from "ensure-error";
 const SIGN_IN_WITH_BASE_URL =
   "RUNNER_MODEL_BASE_URL takes a provider API key, not a subscription sign-in. Unset it, or use logout and then login with an API key; unset ANTHROPIC_OAUTH_TOKEN if supplied.";
 
+/**
+ * Pi's coding agent signs in to the Google AI Ultra plan, and renews the sign-in, with an OAuth
+ * client Google approved for Pi only (`PI_GOOGLE_AI_ULTRA_CLIENT`), which `ModelRuntime.create`
+ * always uses; other apps must register their own. Elflodge has none, so the Runner neither signs in
+ * to the plan nor starts on it. `logout` still removes a credential saved for it.
+ */
+const GOOGLE_AI_ULTRA_PROVIDER = "google-ai-ultra";
+const GOOGLE_AI_ULTRA_REFUSED = `The Runner cannot use provider "${GOOGLE_AI_ULTRA_PROVIDER}": Pi signs in to it with an OAuth client Google approved for Pi only. Set RUNNER_MODEL_PROVIDER to another provider.`;
+
 export interface ModelAuthSettings {
   provider: string;
   modelId: string;
@@ -57,7 +66,9 @@ export function createRunnerAuth(models: Models, credentials: CredentialStore) {
       try: (signal) => models.getAvailable(undefined, { signal }),
       catch: ensureError,
     });
-    const available = modelsWithAuth.map((model) => `${model.provider} ${model.id}`);
+    const available = modelsWithAuth
+      .filter((model) => model.provider !== GOOGLE_AI_ULTRA_PROVIDER)
+      .map((model) => `${model.provider} ${model.id}`);
     return available.length > 0
       ? `${message}. Models with configured authentication: ${available.join(", ")}`
       : `${message}. No provider has configured authentication.`;
@@ -75,6 +86,9 @@ export function createRunnerAuth(models: Models, credentials: CredentialStore) {
         modelId,
         baseUrl,
       }: ModelAuthSettings): Effect.fn.Return<AuthProblem | undefined, Error> {
+        if (provider === GOOGLE_AI_ULTRA_PROVIDER) {
+          return { kind: "invalid", message: GOOGLE_AI_ULTRA_REFUSED };
+        }
         if (!models.getModel(provider, modelId)) {
           return {
             kind: "invalid",
@@ -161,6 +175,9 @@ export function createRunnerAuth(models: Models, credentials: CredentialStore) {
       yield* Effect.try({ try: () => interaction.signal?.throwIfAborted(), catch: ensureError });
       const definition = models.getProvider(provider);
       if (!definition) return yield* Effect.fail(new Error(`Unknown provider "${provider}".`));
+      if (provider === GOOGLE_AI_ULTRA_PROVIDER) {
+        return yield* Effect.fail(new Error(GOOGLE_AI_ULTRA_REFUSED));
+      }
       const methods: { id: AuthType; label: string }[] = [];
       if (definition.auth.oauth && !options.baseUrl) {
         methods.push({

@@ -192,6 +192,7 @@ export const unsupportedProviderFields = [
   "images",
   "classifiers",
   "refreshModels",
+  "getDefaultModelId",
 ] as const;
 
 /** Pi composes these provider settings on the host. Executable implementations stay in the worker. */

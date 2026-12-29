@@ -1481,8 +1481,8 @@ class AttachedConversation {
   }
 
   /**
-   * `agent_end` with the run's messages, then `agent_settled`, as Pi ends a run; pi-durable has no
-   * hook for a run that fails or aborts.
+   * `agent_end` with the run's messages, then `agent_settled`, as Pi ends a run. Called from
+   * pi-durable's `afterRun`, which a run that fails or aborts does not reach.
    */
   async agentEnd(run: RunSummary, api: HookApi, context: Context) {
     // A truncated answer's `session_compact_failed` is queued from the start, so requests from now
@@ -2203,6 +2203,7 @@ class AttachedConversation {
         name: tool.name,
         description: tool.description,
         parameters: tool.parameters,
+        ...(tool.structuredOutputSchema && { outputSchema: tool.structuredOutputSchema }),
         exposure: "direct",
         sourceInfo: {
           path: "<pi-durable>",
