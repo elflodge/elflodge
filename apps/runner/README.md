@@ -170,7 +170,7 @@ sudo apparmor_parser -r /etc/apparmor.d/elflodge-runner
 
 Then have Docker use it:
 
-- **`elflodge stack start`** finds it by itself when it creates or starts the Runner. It leaves a running one as it is, so run `elflodge stack stop` first, also when you go back from `kernel.apparmor_restrict_unprivileged_userns=0` to Ubuntu's own setting. Changing the profile creates the Runner again, so variables you forwarded with `--env` must be set in the shell.
+- **`elflodge stack start`** finds it by itself when it creates or starts the Runner. It leaves a running one as it is, so run `elflodge stack stop` first, also when you go back from `kernel.apparmor_restrict_unprivileged_userns=0` to Ubuntu's own setting.
 - **`compose.yaml`**: set `RUNNER_APPARMOR_PROFILE=elflodge-runner` in `.env`.
 - **`docker run`**: give `--security-opt apparmor=elflodge-runner` in place of `apparmor=unconfined`.
 

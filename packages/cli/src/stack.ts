@@ -65,9 +65,8 @@ const STATE_DIR = path.join(envPaths("elflodge").data, "stack");
 const STATE_FILE = path.join(STATE_DIR, "state.json");
 const COMPOSE_FILE = path.join(STATE_DIR, "compose.json");
 const RUNNER_CONFIG_LABEL = "com.elflodge.runner-config";
-/** The AppArmor profile the Runner's image carries for Ubuntu, and where, as its file explains. */
+/** The AppArmor profile the Runner's image carries for Ubuntu, as its file explains. */
 const RUNNER_PROFILE = "elflodge-runner";
-const RUNNER_PROFILE_FILE = "/app/apparmor/elflodge-runner";
 
 /** The model the Runner runs every job on, as the Runner's settings name it. */
 const modelSchema = z.object({
@@ -313,8 +312,8 @@ function writeTemporaryComposeFile(declaration: object) {
 }
 
 /**
- * Pulls the Runner's image unless it is here, showing the progress, which `docker run` prints only
- * as text and, before 5.7, `compose run` printed anew line by line (docker/compose@72f134f).
+ * Pulls the Runner's image unless it is here, showing the progress: `checkSandbox` captures what
+ * Docker prints, and before 5.7 `compose run` printed each line anew (docker/compose@72f134f).
  */
 function pullRunnerImage(version: string) {
   return Effect.gen(function* () {
@@ -414,9 +413,9 @@ function findApparmorProfile(state: State, version: string) {
         : // Docker does not start a container whose profile is not loaded.
           `${unconfined.printed}
 
-On Ubuntu 24.04 or later, install the Runner's AppArmor profile once, on the machine Docker runs on, then run elflodge stack start again:
+On Ubuntu 24.04 or later, install the Runner's AppArmor profile once, on the machine Docker runs on, then run elflodge stack stop and elflodge stack start:
 
-  docker run --rm ${runnerImage(version)} cat ${RUNNER_PROFILE_FILE} | sudo tee /etc/apparmor.d/${RUNNER_PROFILE} >/dev/null
+  docker run --rm ${runnerImage(version)} cat /app/apparmor/${RUNNER_PROFILE} | sudo tee /etc/apparmor.d/${RUNNER_PROFILE} >/dev/null
   sudo apparmor_parser -r /etc/apparmor.d/${RUNNER_PROFILE}`;
     if (!state.env.includes("RUNNER_RUN_WITHOUT_SANDBOX")) {
       return yield* Effect.fail(new Error(problem));

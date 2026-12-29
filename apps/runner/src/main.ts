@@ -430,8 +430,10 @@ const authCheck = (offerLogin: boolean) =>
     if (problem) yield* refuse(problem.message);
   }).pipe(Effect.scoped);
 
-/** `sandbox-check`'s own exit code for a refusal, so `elflodge stack start` can tell it from Docker's
- * failures and from images without the command. */
+/**
+ * `sandbox-check`'s own exit code for a refusal, so `elflodge stack start` can tell it from Docker's
+ * failures and from images without the command.
+ */
 const NO_SANDBOX_EXIT_CODE = 3;
 
 const sandboxCheck = checkSandbox(DEFAULT_SANDBOX_SETTINGS).pipe(
