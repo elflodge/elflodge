@@ -4,6 +4,8 @@ The hub and runners write their own logic with Effect 4: a runner's job lifecycl
 
 Effect 4 is a long-term support release with at least three years of fixes. Modules tagged `@stability unstable` or `experimental`, such as its WebSocket and Node runtime, are used where they fit and followed through their changes on upgrade. Effect's own HTTP, RPC, SQL, Schema and workflow modules are not: they would replace libraries chosen for reasons of their own, such as Kysely checking queries against the database's types at compile time (ADR 0020). On Workers nothing outlives a request: runtimes and resources are scoped to the request or the Durable Object.
 
+A hub call's failures are the refusals its contract declares, which oRPC's adapter checks at compile time. Everything else, such as a query failing while the database is unreachable, is a defect, raised where the hub calls the database or Better Auth: no handler can act on it, and converting it in each handler would also hide a refusal missing from the contract. Better Auth's refusals are defects too, as they can carry any status; they answer with that status all the same, but the compiler cannot check them against the contract. Code that must carry on past a failed query, as the hourly sweep does, handles its defect.
+
 ## Considered options
 
 - Effect throughout, with its HTTP API, RPC, SQL and Schema modules: they replace established libraries, and Effect's SQL types results by schemas checked at runtime rather than by the compiler against the database.

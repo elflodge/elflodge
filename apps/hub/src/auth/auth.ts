@@ -1,4 +1,4 @@
-import { ORPCError, type ORPCErrorCode } from "@orpc/server";
+import { ORPCError } from "@orpc/server";
 import { betterAuth } from "better-auth";
 import { isAPIError } from "better-auth/api";
 // The server's permission evaluator needs a Better Auth endpoint context. This export checks the
@@ -30,11 +30,10 @@ export class Auth extends Context.Service<
   Auth,
   {
     /**
-     * Calls Better Auth. Its refusals become oRPC's errors (`fromBetterAuth`).
+     * Calls Better Auth. What it throws is a defect, its refusals too, as they can carry any status.
+     * A refusal becomes oRPC's error (`fromBetterAuth`), so the call still answers with its status.
      */
-    readonly call: <A>(
-      run: (betterAuth: BetterAuth) => Promise<A>,
-    ) => Effect.Effect<A, ORPCError<ORPCErrorCode, unknown> | Cause.UnknownError>;
+    readonly call: <A>(run: (betterAuth: BetterAuth) => Promise<A>) => Effect.Effect<A>;
   }
 >()("hub/Auth", {
   /** Better Auth for the hub, on the database `db`. */
@@ -42,7 +41,8 @@ export class Auth extends Context.Service<
     Effect.sync(() => {
       const instance = betterAuth(authOptions({ ...settings, db }));
       return {
-        call: (run) => Effect.tryPromise({ try: () => run(instance), catch: fromBetterAuth }),
+        call: (run) =>
+          Effect.orDie(Effect.tryPromise({ try: () => run(instance), catch: fromBetterAuth })),
       };
     }),
 }) {}
@@ -136,7 +136,7 @@ export function requireKey(headers: Headers, permissions: Record<string, string[
       // it answers an unknown key. Only a hub that reaches its database calls a key unknown;
       // otherwise the call fails as one the hub could not serve, and its caller may retry. Drop
       // this probe once better-auth/better-auth#11665 ships, which makes such a check fail; the
-      // Runner's upgrade (`authenticateRunner`) must then answer that failure, an
+      // Runner's upgrade (`authenticateRunner`) must then answer that defect, an
       // `INTERNAL_SERVER_ERROR` here, with its 503.
       yield* Db.use((database) => database.query((db) => sql`select 1`.execute(db)));
       return yield* Effect.fail(new Unauthorized());

@@ -46,9 +46,13 @@ function workersLayer(env: Env) {
     jobLimitSettingsLayer(settings),
     Layer.succeed(RunnerConnections, {
       drop: (runnerId) =>
-        Effect.tryPromise(() => env.RUNNER_CONNECTION.getByName(runnerId).dropConnections()),
+        Effect.orDie(
+          Effect.tryPromise(() => env.RUNNER_CONNECTION.getByName(runnerId).dropConnections()),
+        ),
       hint: (runnerId) =>
-        Effect.tryPromise(() => env.RUNNER_CONNECTION.getByName(runnerId).requestSync()),
+        Effect.orDie(
+          Effect.tryPromise(() => env.RUNNER_CONNECTION.getByName(runnerId).requestSync()),
+        ),
     }),
   );
 }

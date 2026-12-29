@@ -1,4 +1,4 @@
-import { type Cause, Context, Duration, Effect, Layer } from "effect";
+import { Context, Duration, Effect, Layer } from "effect";
 import ensureError from "ensure-error";
 import {
   type AbortableQueryOptions,
@@ -59,23 +59,36 @@ export function greatest<T>(...values: Expression<T | null>[]): RawBuilder<T | n
 export class Db extends Context.Service<
   Db,
   {
-    /** Runs one Kysely call on the hub's database, naming its schema in every statement. */
-    readonly query: <A>(
+    /**
+     * Runs one Kysely call on the hub's database, naming its schema in every statement. What the
+     * call throws is a defect, except what `refusal` picks out, as a transaction refuses by
+     * throwing, which rolls it back.
+     */
+    readonly query: <A, E = never>(
       run: (db: Kysely<Database>) => Promise<A>,
-    ) => Effect.Effect<A, Cause.UnknownError>;
+      refusal?: (thrown: unknown) => E | undefined,
+    ) => Effect.Effect<A, E>;
     /** Passes the fiber's abort signal to reads that support cancellation. */
     readonly cancellableQuery: <A>(
       run: (db: Kysely<Database>, options: AbortableQueryOptions) => Promise<A>,
-    ) => Effect.Effect<A, Cause.UnknownError>;
+    ) => Effect.Effect<A>;
   }
 >()("hub/Db", {
   /** The service on `db`, a Kysely instance that does not name the schema itself. */
   make: (db: Kysely<Database>, inflightQueryAbortStrategy?: InflightQueryAbortStrategy) => {
     const inSchema = db.withSchema(DB_SCHEMA);
     return Effect.succeed({
-      query: (run) => Effect.tryPromise(() => run(inSchema)),
+      query: (run, refusal) =>
+        Effect.tryPromise(() => run(inSchema)).pipe(
+          Effect.catch((error) => {
+            const refused = refusal?.(error.cause);
+            return refused === undefined ? Effect.die(error) : Effect.fail(refused);
+          }),
+        ),
       cancellableQuery: (run) =>
-        Effect.tryPromise((signal) => run(inSchema, { signal, inflightQueryAbortStrategy })),
+        Effect.orDie(
+          Effect.tryPromise((signal) => run(inSchema, { signal, inflightQueryAbortStrategy })),
+        ),
     });
   },
 }) {}

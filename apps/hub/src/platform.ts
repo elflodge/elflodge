@@ -1,4 +1,4 @@
-import { type Cause, Context, type Effect } from "effect";
+import { Context, type Effect } from "effect";
 
 import type { Auth } from "./auth/auth.ts";
 import type { Db } from "./db/database.ts";
@@ -16,12 +16,12 @@ export class RunnerConnections extends Context.Service<
   RunnerConnections,
   {
     /** Closes the Runner's sockets, for a Runner the hub has removed. */
-    readonly drop: (runnerId: RunnerId) => Effect.Effect<void, Cause.UnknownError>;
+    readonly drop: (runnerId: RunnerId) => Effect.Effect<void>;
     /**
      * Tells the Runner to sync now, such as for a new job or a control on one of its jobs. A Runner
      * that is not connected misses nothing: its next sync finds the same.
      */
-    readonly hint: (runnerId: RunnerId) => Effect.Effect<void, Cause.UnknownError>;
+    readonly hint: (runnerId: RunnerId) => Effect.Effect<void>;
   }
 >()("hub/RunnerConnections") {}
 

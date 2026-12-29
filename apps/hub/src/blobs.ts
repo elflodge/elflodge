@@ -303,7 +303,7 @@ export function uploadBlob(
               .where("sha256", "is", null)
               .execute(),
           )
-          .pipe(Effect.ignore),
+          .pipe(Effect.ignoreCause),
       ),
     );
     return { digest, sizeBytes };
@@ -325,6 +325,8 @@ function writeChunks(uploadId: UploadId, body: ReadableStream<Uint8Array>) {
       chunkFromAsync(body, CHUNK_BYTES),
       (error) => new Cause.UnknownError(error),
     ).pipe(
+      // No refusal describes a body that fails partway, mostly as its caller went away.
+      Stream.orDie,
       Stream.map((bytes) => {
         hash.update(bytes);
         sizeBytes += bytes.byteLength;

@@ -610,17 +610,17 @@ export function addJobs(batchId: string, jobs: readonly JobSubmission[], submitt
 
 /** A refusal must reject Kysely's callback so it rolls back even a Batch just inserted. */
 function submissionTransaction<A>(work: (trx: Transaction<Database>) => Promise<A>) {
-  return Db.use((database) => database.query((db) => db.transaction().execute(work))).pipe(
-    Effect.mapError((error) => {
-      const { cause } = error;
-      // Only these submission refusals belong to the create/add contracts. An unexpected
-      // exception from the database or a different operation must remain a server error.
-      return cause instanceof InvalidInput ||
-        cause instanceof IdReused ||
-        cause instanceof ControlRefused
-        ? cause
-        : error;
-    }),
+  return Db.use((database) =>
+    database.query(
+      (db) => db.transaction().execute(work),
+      // Only these submission refusals belong to the create/add contracts.
+      (thrown) =>
+        thrown instanceof InvalidInput ||
+        thrown instanceof IdReused ||
+        thrown instanceof ControlRefused
+          ? thrown
+          : undefined,
+    ),
   );
 }
 
@@ -960,7 +960,12 @@ export function controlBatch(id: string, control: "pause" | "resume") {
         return { decision, batch: await readBatch(trx, ["uid", uid]) };
       }),
     );
-    return yield* settle(controlled);
+    if (!controlled?.batch) return yield* Effect.fail(new NotFound());
+    const { decision, batch } = controlled;
+    if (decision.kind === "refused") {
+      return yield* Effect.fail(new ControlRefused({ message: decision.why }));
+    }
+    return { batch, hints: decision.kind === "changed" ? decision.hints : [] };
   });
 }
 
@@ -990,7 +995,7 @@ export function cancelBatch(id: string) {
         const { uid } = batch;
         if (batch.cancelledAt !== null) {
           return {
-            decision: { kind: "unchanged" } as const,
+            hints: [],
             batch: await readBatch(trx, ["uid", uid]),
           };
         }
@@ -1079,24 +1084,13 @@ export function cancelBatch(id: string) {
           .execute();
         const hints = Array.dedupe(waiting.map(({ runnerId }) => runnerId));
         return {
-          decision: { kind: "changed", hints } as const,
+          hints,
           batch: await readBatch(trx, ["uid", uid]),
         };
       }),
     );
-    return yield* settle(controlled);
-  });
-}
-
-/** A Batch control's outcome as its caller gets it: the Batch and the Runners to hint, or an error. */
-function settle(controlled: { decision: BatchDecision; batch: Batch | undefined } | undefined) {
-  return Effect.gen(function* () {
     if (!controlled?.batch) return yield* Effect.fail(new NotFound());
-    const { decision, batch } = controlled;
-    if (decision.kind === "refused") {
-      return yield* Effect.fail(new ControlRefused({ message: decision.why }));
-    }
-    return { batch, hints: decision.kind === "changed" ? decision.hints : [] };
+    return { batch: controlled.batch, hints: controlled.hints };
   });
 }
 
