@@ -17,7 +17,7 @@
 #
 # - `flags=(unconfined)`, the usual form, and `flags=(default_allow)`: on 26.04 bubblewrap still
 #   moves to Ubuntu's profile, whatever the rule for it says.
-# - `allow all`: 24.04's parser makes it a rule that denies Unix sockets.
+# - `allow all`: on 24.04 it denies bubblewrap a mount it needs, and Unix sockets.
 #
 # It is attached to no program's path: any local user could then run that program with code of their
 # own and get what Ubuntu denies them. By name, 26.04 lets only privileged processes such as Docker's

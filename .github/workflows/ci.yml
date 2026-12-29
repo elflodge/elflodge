@@ -121,8 +121,8 @@ jobs:
 
   hub-image:
     if: github.event_name == 'merge_group'
-    # The Ubuntu with the most restrictions on sandboxes, left on, to test the Runner's profile
-    # against them (ADR 0027).
+    # The Ubuntu with the most restrictions on sandboxes, to test the Runner's profile against them
+    # (ADR 0027).
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

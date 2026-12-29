@@ -407,25 +407,30 @@ function findApparmorProfile(state: State, version: string, first: State["apparm
       if (exitCode === 0) return RUNNER_PROFILE;
     }
     const unconfined = yield* checkSandbox(version, "unconfined");
-    // Without an answer, as from an image older than the check, the Runner starts as it did before
-    // there was one, and Docker's own failures come up there.
-    if (unconfined.exitCode !== NO_SANDBOX) return "unconfined";
+    // Without an answer, as from an image older than the check, the Runner starts with the profile it
+    // had, and Docker's own failures come up there.
+    if (unconfined.exitCode !== NO_SANDBOX) return state.apparmor;
     const profiled = yield* checkSandbox(version, RUNNER_PROFILE);
     if (profiled.exitCode === 0) return RUNNER_PROFILE;
-    // The Runner reads the setting: with it, jobs may run without a sandbox where none starts.
-    if (state.env.includes("RUNNER_RUN_WITHOUT_SANDBOX")) return "unconfined";
-    if (profiled.exitCode === NO_SANDBOX) return yield* Effect.fail(new Error(profiled.printed));
-    // Docker does not start a container whose profile is not loaded.
-    return yield* Effect.fail(
-      new Error(
-        `${unconfined.printed}
+    const problem =
+      profiled.exitCode === NO_SANDBOX
+        ? profiled.printed
+        : // Docker does not start a container whose profile is not loaded.
+          `${unconfined.printed}
 
 On Ubuntu 24.04 or later, install the Runner's AppArmor profile once, on the machine Docker runs on, then run elflodge stack start again:
 
   docker run --rm ${runnerImage(version)} cat ${RUNNER_PROFILE_FILE} | sudo tee /etc/apparmor.d/${RUNNER_PROFILE} >/dev/null
-  sudo apparmor_parser -r /etc/apparmor.d/${RUNNER_PROFILE}`,
-      ),
-    );
+  sudo apparmor_parser -r /etc/apparmor.d/${RUNNER_PROFILE}`;
+    // The setting may let jobs run without a sandbox where none starts. The Runner reads its value
+    // and decides, so the start goes on.
+    if (state.env.includes("RUNNER_RUN_WITHOUT_SANDBOX")) {
+      yield* say(`${problem}
+
+If the Runner starts without a sandbox now, run elflodge stack stop before starting it again.`);
+      return "unconfined";
+    }
+    return yield* Effect.fail(new Error(problem));
   });
 }
 

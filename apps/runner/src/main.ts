@@ -206,14 +206,17 @@ const runnerSettings = Config.all({
  * The Runner refused to start, having told the operator why. It fails the program, so Effect's
  * `runMain` ends the process with a failing exit code, even with sandbox-runtime's proxies running.
  */
-class Refused extends Data.TaggedError("Refused") {
+class Refused extends Data.TaggedError("Refused")<{ readonly exitCode: number }> {
   // Told already, in the operator's words, so `runMain` does not log it again.
   readonly [Runtime.errorReported] = false;
+  readonly [Runtime.errorExitCode] = this.exitCode;
 }
 
 /** Tells the operator why the Runner cannot start, and ends it with a failing exit code. */
-function refuse(message: string) {
-  return Effect.sync(() => console.error(message)).pipe(Effect.andThen(Effect.fail(new Refused())));
+function refuse(message: string, exitCode = 1) {
+  return Effect.sync(() => console.error(message)).pipe(
+    Effect.andThen(Effect.fail(new Refused({ exitCode }))),
+  );
 }
 
 /**
@@ -427,21 +430,13 @@ const authCheck = (offerLogin: boolean) =>
     if (problem) yield* refuse(problem.message);
   }).pipe(Effect.scoped);
 
-/** No sandbox starts here, as `sandbox-check` told the operator. */
-class NoSandbox extends Data.TaggedError("NoSandbox") {
-  readonly [Runtime.errorReported] = false;
-  // Its own code, so `elflodge stack start` can tell this answer from Docker's failures and from
-  // images without the command.
-  readonly [Runtime.errorExitCode] = 3;
-}
+/** `sandbox-check`'s own exit code for a refusal, so `elflodge stack start` can tell it from Docker's
+ * failures and from images without the command. */
+const NO_SANDBOX_EXIT_CODE = 3;
 
 const sandboxCheck = checkSandbox(DEFAULT_SANDBOX_SETTINGS).pipe(
   Effect.andThen(Effect.sync(() => console.log("Jobs can run in a sandbox here."))),
-  Effect.catchTag("SandboxUnavailable", (error) =>
-    Effect.sync(() => console.error(error.message)).pipe(
-      Effect.andThen(Effect.fail(new NoSandbox())),
-    ),
-  ),
+  Effect.catchTag("SandboxUnavailable", (error) => refuse(error.message, NO_SANDBOX_EXIT_CODE)),
 );
 
 const run = (options: { register: boolean; healthcheck: boolean }) =>

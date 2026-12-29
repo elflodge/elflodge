@@ -171,7 +171,8 @@ function Instructions(
           >
             install the Runner's AppArmor profile
           </SdkButton>
-          , and put <code>apparmor=elflodge-runner</code> in the command.
+          , and in the command put <code>apparmor=elflodge-runner</code> in place of{" "}
+          <code>apparmor=unconfined</code>.
         </p>
         <Show
           when={key()}
