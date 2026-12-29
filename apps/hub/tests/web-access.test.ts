@@ -1,6 +1,5 @@
 import path from "node:path";
 
-import type { JsonObject } from "@earendil-works/pi-ai";
 import { afterAll, beforeAll, expect, test, vi } from "vite-plus/test";
 
 import { startSystem, submitJob } from "./harness.ts";
@@ -29,10 +28,10 @@ afterAll(async () => {
   vi.unstubAllEnvs();
 });
 
-/** Runs a job whose agent calls `fetch_content` with `args`, and expects its result to say `refusal`. */
-async function expectRefusal(args: JsonObject, refusal: string) {
+// A fetch that took any route around the proxy would fail to connect instead of being refused.
+test("fetch_content is refused what jobs' commands are refused", async () => {
   system.model.setResponses([
-    callTool("fetch_content", args),
+    callTool("fetch_content", { url: `http://${REFUSED}/`, mode: "raw" }),
     (context) =>
       callTool("submit_output", { value: { fetched: lastToolResult(context.messages).text } }),
   ]);
@@ -52,27 +51,6 @@ async function expectRefusal(args: JsonObject, refusal: string) {
     .toMatch(/^(succeeded|failed)$/);
   expect(await client.jobs.get({ id })).toMatchObject({
     status: "succeeded",
-    output: { fetched: expect.stringContaining(refusal) },
+    output: { fetched: expect.stringContaining("Documentation addresses are blocked for jobs") },
   });
-}
-
-// A fetch that took any route around the proxy would fail to connect instead of being refused. The
-// blank is filler, as some models send, which pi-web-access skips.
-test("fetch_content is refused what jobs' commands are refused", async () => {
-  await expectRefusal(
-    { url: " ", urls: [`http://${REFUSED}/`], mode: "raw" },
-    "Documentation addresses are blocked for jobs",
-  );
 }, 90_000);
-
-// Its errors would tell a job which files exist outside its sandbox.
-test.each<JsonObject>([
-  { url: "/etc/hostname.pdf" },
-  { urls: [`http://${REFUSED}/`, "file:///etc/hostname.pdf"] },
-])(
-  "fetch_content is refused paths outside the job's sandbox: %j",
-  async (args) => {
-    await expectRefusal(args, "only http and https URLs");
-  },
-  90_000,
-);

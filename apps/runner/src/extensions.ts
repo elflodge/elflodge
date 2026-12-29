@@ -14,7 +14,6 @@ import { ChildProcess } from "effect/process";
 import ensureError from "ensure-error";
 import { hashElement } from "folder-hash";
 
-import { HttpUrl } from "./network.ts";
 import { NodeServices, runCommand } from "./sandbox.ts";
 import {
   CHATGPT_PROVIDER,
@@ -69,23 +68,12 @@ const ExtensionsManifest = Schema.fromJsonString(
  */
 const PROXY_TOOLS = new Set(["web_search", "fetch_content", "source_check"]);
 
-/** What a `fetch_content` call may name. pi-web-access skips a blank, which models send as filler. */
-const FetchTarget = Schema.Trim.pipe(Schema.decodeTo(Schema.Union([Schema.Literal(""), HttpUrl])));
-const decodeFetchTargets = Schema.decodeUnknownOption(
-  Schema.Struct({
-    url: Schema.optional(FetchTarget),
-    urls: Schema.optional(Schema.Array(FetchTarget)),
-  }),
-);
-
 /**
  * Refuses calls to pi-web-access's tools that would go past what the Runner holds jobs to, telling
  * the model what to do instead. A tool renamed in the extension's settings (`toolNames`) is not
  * recognised.
  *
  * - A call that names a proxy; one the operator configures for the extension still applies.
- * - A `fetch_content` of anything but web URLs. `heldToSandbox` keeps pi-web-access from reading
- *   local files, but its errors would still say which paths exist outside the job's sandbox.
  * - A search that asks for a summary (`workflow` other than `none`), which pi-web-access writes with
  *   a model through the Runner's credentials, outside the job's budget, and one that names the search
  *   provider's model (`model`): the operator's settings choose both, and the model may not spend
@@ -95,11 +83,6 @@ export const webAccessGuard = hook(ToolTask, {
   beforeTool: (call) => {
     if (PROXY_TOOLS.has(call.name) && call.arguments["proxy"] !== undefined)
       return { block: "Choosing a proxy is not allowed here: call the tool without `proxy`." };
-    if (call.name === "fetch_content" && Option.isNone(decodeFetchTargets(call.arguments)))
-      return {
-        block:
-          "fetch_content fetches only http and https URLs here: read local files with commands.",
-      };
     const workflow = call.arguments["workflow"];
     if (call.name === "web_search" && workflow !== undefined && workflow !== "none")
       return { block: "Search summaries are not allowed here: call the tool without `workflow`." };
@@ -282,11 +265,11 @@ const InstalledPackage = Schema.fromJsonString(
 );
 
 /**
- * Applies `planWebSearch` and `access.network` to pi-web-access's settings in the agent directory,
- * logs what web search does and returns what it comes to. Without its settings file there is no
- * search to plan, and `RUNNER_WEB_SEARCH` then has no extension to go through; if the set
- * installs pi-web-access (`access.installed`), the network goes in a file of its own, which
- * pi-web-access completes with its defaults.
+ * Applies `planWebSearch` and what jobs' sandboxes allow (`heldToSandbox`) to pi-web-access's
+ * settings in the agent directory, logs what web search does and returns what it comes to. Without
+ * its settings file there is no search to plan, and `RUNNER_WEB_SEARCH` then has no extension to go
+ * through; if the set installs pi-web-access (`access.installed`), what the sandboxes allow goes in a
+ * file of its own, which pi-web-access completes with its defaults.
  */
 function configureWebSearch(
   agentDir: string,
@@ -302,7 +285,7 @@ function configureWebSearch(
         return yield* new ExtensionsUnavailable({
           message: `RUNNER_WEB_SEARCH is set, but the extensions have no ${WEB_SEARCH_SETTINGS} to search with`,
         });
-      const held = access.installed ? yield* applySandbox({}, access.network) : undefined;
+      const held = access.installed ? yield* sandboxedSettings({}, access.network) : undefined;
       if (held) yield* fs.writeFileString(file, JSON.stringify(held, undefined, 2));
       return undefined;
     }
@@ -322,7 +305,7 @@ function configureWebSearch(
     });
     if (Result.isFailure(plan)) return yield* new ExtensionsUnavailable({ message: plan.failure });
     const { settings: planned, capability, message, warning } = plan.success;
-    const written = (yield* applySandbox(planned ?? settings, access.network)) ?? planned;
+    const written = (yield* sandboxedSettings(planned ?? settings, access.network)) ?? planned;
     if (written) yield* fs.writeFileString(file, JSON.stringify(written, undefined, 2));
     yield* warning ? Effect.logWarning(message) : Effect.logInfo(message);
     return capability;
@@ -334,7 +317,7 @@ function configureWebSearch(
 }
 
 /** `heldToSandbox`, failing as the other extension checks do. */
-const applySandbox = (settings: Record<string, unknown>, network: JobsNetwork) =>
+const sandboxedSettings = (settings: Record<string, unknown>, network: JobsNetwork) =>
   Effect.fromResult(heldToSandbox(settings, network)).pipe(
     Effect.mapError((message) => new ExtensionsUnavailable({ message })),
   );
