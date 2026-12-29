@@ -1,0 +1,43 @@
+# Lets the Runner's container start its jobs' sandboxes on Ubuntu 24.04 and later, whose AppArmor
+# rules otherwise stop them. Docker applies it by name, with `--security-opt apparmor=elflodge-runner`.
+# How to install it: https://github.com/elflodge/elflodge/blob/main/apps/runner/README.md#ubuntu
+#
+# It restricts nothing: like `apparmor=unconfined`, which it replaces, it leaves the Runner to
+# Docker and each job to its sandbox. What it changes is what Ubuntu does to a sandbox as it starts:
+#
+# - 24.04 takes the capabilities from user namespaces that unconfined programs create
+#   (`kernel.apparmor_restrict_unprivileged_userns`), and bubblewrap needs them.
+# - 26.04 also has a profile for bubblewrap, `bwrap-userns-restrict`, that takes them from whatever
+#   bubblewrap starts, and sandbox-runtime's seccomp helper needs them
+#   (https://github.com/anthropics/sandbox-runtime/issues/429).
+#
+# The rules are those of Ubuntu's own `bwrap` profile, except the last: `ix` keeps bubblewrap and
+# what it starts in this profile. The shorter forms fail, tested on 24.04.5 (AppArmor 4.0.1) and
+# 26.04.1 (AppArmor 5.0.2):
+#
+# - `flags=(unconfined)`, the usual form, and `flags=(default_allow)`: on 26.04 bubblewrap still
+#   moves to Ubuntu's profile, whatever the rule for it says.
+# - `allow all`: 24.04's parser makes it a rule that denies Unix sockets.
+#
+# It is attached to no program's path: any local user could then run that program with code of their
+# own and get what Ubuntu denies them. ADR 0027 says when this file can go.
+
+abi <abi/4.0>,
+include <tunables/global>
+
+profile elflodge-runner flags=(attach_disconnected,mediate_deleted) {
+  allow capability,
+  allow file rwlkm /{**,},
+  allow network,
+  allow unix,
+  allow ptrace,
+  allow signal,
+  allow mqueue,
+  allow io_uring,
+  allow userns,
+  allow mount,
+  allow umount,
+  allow pivot_root,
+  allow dbus,
+  allow ix /**,
+}

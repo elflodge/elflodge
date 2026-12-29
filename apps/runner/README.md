@@ -136,7 +136,7 @@ To search with SearXNG or Firecrawl you run yourself, make it reachable at the R
 
 ## What a host needs
 
-- **Linux**: `bwrap` (bubblewrap), `socat` and `rg` (ripgrep) on `PATH`, poppler's `pdftotext` and `pdftoppm`, which the agent is told it can use to read PDFs, and `curl`, through which pi-web-access's requests go, for example `sudo apt install bubblewrap socat ripgrep poppler-utils curl`, and util-linux's `choom`, which most distributions install with the system. On Ubuntu 24.04, AppArmor strips the capabilities from the user namespaces that bubblewrap and sandbox-runtime's seccomp helper create, so the host needs `kernel.apparmor_restrict_unprivileged_userns=0` (`sudo sysctl -w`, and a file in `/etc/sysctl.d` to keep it), as sandbox-runtime documents. Ubuntu 25.04 and later also load a profile for bubblewrap, `bwrap-userns-restrict`, that denies capabilities to everything bubblewrap starts, the helper included, so there jobs cannot run in a sandbox until sandbox-runtime no longer needs one ([anthropics/sandbox-runtime#429](https://github.com/anthropics/sandbox-runtime/issues/429)); loading that profile on 24.04 does the same. The memory limit needs a user systemd manager of systemd 254 or later (Ubuntu 24.04, Debian 13): a desktop session has one; on a server, `loginctl enable-linger <user>` keeps one running for the Runner's user. Without it the Runner logs that jobs run without a memory limit.
+- **Linux**: `bwrap` (bubblewrap), `socat` and `rg` (ripgrep) on `PATH`, poppler's `pdftotext` and `pdftoppm`, which the agent is told it can use to read PDFs, and `curl`, through which pi-web-access's requests go, for example `sudo apt install bubblewrap socat ripgrep poppler-utils curl`, and util-linux's `choom`, which most distributions install with the system. Ubuntu 24.04 and later need [one more step](#ubuntu). The memory limit needs a user systemd manager of systemd 254 or later (Ubuntu 24.04, Debian 13): a desktop session has one; on a server, `loginctl enable-linger <user>` keeps one running for the Runner's user. Without it the Runner logs that jobs run without a memory limit.
 
 - **macOS**: poppler's `pdftotext` and `pdftoppm`, for example `brew install poppler`, and `curl`, which macOS has. The sandbox is Seatbelt, which differs from Linux in three ways:
   - Jobs run without a memory limit.
@@ -152,7 +152,31 @@ To search with SearXNG or Firecrawl you run yourself, make it reachable at the R
     --env ANTHROPIC_API_KEY ghcr.io/elflodge/elflodge-runner
   ```
 
-  `apparmor=unconfined` is needed only on hosts with AppArmor; on Ubuntu 24.04 the host also needs `kernel.apparmor_restrict_unprivileged_userns=0` (in `/etc/sysctl.d`), as BuildKit's rootless image does, and on Ubuntu 25.04 and later its jobs cannot run in a sandbox yet, as on the host. `--hostname` gives the container the host's name, under which the hub lists the Runner, in place of the container's ID. `--restart` starts the Runner again after it stops, as when it could not reach the hub on its first start. `RUNNER_DATA_DIR` is `/data` in the image, so keep it on a volume. A container has no user systemd, so jobs run without a memory limit of their own: `--memory` caps the Runner and its jobs together. Jobs' commands find the programs of Debian's slim image; for more, build an image from this one.
+  `apparmor=unconfined` is needed only on hosts with AppArmor; on Ubuntu 24.04 and later, [name the Runner's own profile](#ubuntu) instead. `--hostname` gives the container the host's name, under which the hub lists the Runner, in place of the container's ID. `--restart` starts the Runner again after it stops, as when it could not reach the hub on its first start. `RUNNER_DATA_DIR` is `/data` in the image, so keep it on a volume. A container has no user systemd, so jobs run without a memory limit of their own: `--memory` caps the Runner and its jobs together. Jobs' commands find the programs of Debian's slim image; for more, build an image from this one.
+
+### Ubuntu
+
+From 24.04, Ubuntu's AppArmor rules stop the sandboxes the Runner starts for its jobs. The Runner's image carries an AppArmor profile that lets them start and leaves Ubuntu's rules on for every other program. Install it once on the machine Docker runs on; it is loaded again at each boot:
+
+<!-- x-release-please-start-version -->
+
+```sh
+docker run --rm ghcr.io/elflodge/elflodge-runner:0.12.2 cat /app/apparmor/elflodge-runner \
+  | sudo tee /etc/apparmor.d/elflodge-runner >/dev/null
+sudo apparmor_parser -r /etc/apparmor.d/elflodge-runner
+```
+
+<!-- x-release-please-end -->
+
+Then have Docker use it:
+
+- **`elflodge stack start`** finds it by itself.
+- **`compose.yaml`**: set `RUNNER_APPARMOR_PROFILE=elflodge-runner` in `.env`.
+- **`docker run`**: give `--security-opt apparmor=elflodge-runner` in place of `apparmor=unconfined`.
+
+Name the profile only where it is installed: Docker does not start a container whose profile is not loaded.
+
+**Outside Docker**, a Runner on Ubuntu 24.04 needs `kernel.apparmor_restrict_unprivileged_userns=0` (`sudo sysctl -w`, and a file in `/etc/sysctl.d` to keep it), which lifts the rule for every program on the machine. On Ubuntu 26.04 that is not enough, so run the Runner in Docker there. `vp run start sandbox-check` says whether a sandbox starts.
 
 The Runner proves the sandbox works when it starts, and refuses to start, naming what is missing, if it does not.
 

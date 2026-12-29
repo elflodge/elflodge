@@ -237,7 +237,7 @@ Full list: [docs/release-scope.md](https://github.com/elflodge/elflodge/blob/mai
 
 ## Host notes
 
-Elflodge needs Docker Engine 29+ with Compose 5+, and Node 22.19+. If you add yourself to the `docker` group to run Docker without `sudo`, log out and back in first, or `stack start` cannot reach Docker. On Ubuntu 24.04, run `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` before `stack start`, so the sandboxes can start, and add a file in `/etc/sysctl.d` to keep it. Ubuntu 25.04 and later are not supported yet. Logins, status, logs and upgrading: [docs/deploy.md](https://github.com/elflodge/elflodge/blob/main/docs/deploy.md).
+Elflodge needs Docker Engine 29+ with Compose 5+, and Node 22.19+. If you add yourself to the `docker` group to run Docker without `sudo`, log out and back in first, or `stack start` cannot reach Docker. On Ubuntu 24.04 and later, `stack start` first asks you to install an AppArmor profile, once, so the sandboxes can start; it prints the two commands. Logins, status, logs and upgrading: [docs/deploy.md](https://github.com/elflodge/elflodge/blob/main/docs/deploy.md).
 
 ## More than one machine
 

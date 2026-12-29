@@ -81,7 +81,8 @@ RUN vp run -t runner#build && vp run runner#notices \
 # voidzero-dev/vite-plus#3219). It runs as a named user with a home and the data directory, as
 # Node's official image runs as its `node` user, uid 1000; `nobody` has neither. The container needs
 # `--security-opt seccomp=unconfined --security-opt systempaths=unconfined`, and
-# `apparmor=unconfined` where the host has AppArmor, as BuildKit's rootless image does ---
+# `apparmor=unconfined` where the host has AppArmor, as BuildKit's rootless image does; on Ubuntu,
+# the profile in /app/apparmor instead (ADR 0027) ---
 FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS runner
 RUN apt-get update \
   && apt-get install -y --no-install-recommends bubblewrap socat ripgrep poppler-utils poppler-data curl ca-certificates libatomic1 \

@@ -140,7 +140,11 @@ describe.skipIf(inject("hub") !== "node")("the Docker images", () => {
     // The Runner registers only once a sandboxed command has run: without one it refuses to start.
     await using runner = await new UnmaskedProcContainer("elflodge-runner:test")
       .withNetwork(network)
-      .withSecurityOpt("seccomp=unconfined", "apparmor=unconfined")
+      // The profile is the machine's choice, as in `compose.yaml`.
+      .withSecurityOpt(
+        "seccomp=unconfined",
+        `apparmor=${process.env["RUNNER_APPARMOR_PROFILE"] ?? "unconfined"}`,
+      )
       .withEnvironment({
         HUB_URL: "http://hub:8787",
         RUNNER_REGISTRATION_KEY: key,

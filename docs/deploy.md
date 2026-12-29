@@ -6,7 +6,7 @@ The README starts one machine with `npx elflodge stack start`. This guide covers
 
 Docker Engine 29 or later with Compose 5 or later, Node 22.19 or later, and `jq` for the README's examples. Use current patch releases of [Docker Engine](https://docs.docker.com/engine/install/) and [Compose](https://docs.docker.com/compose/install/).
 
-On Ubuntu 24.04, let the Runner's job sandboxes create user namespaces before starting it: `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`, plus a file in `/etc/sysctl.d` to keep the setting across reboots. On Ubuntu 25.04 and later, jobs cannot run in a sandbox yet. [The Runner's README](../apps/runner/README.md) explains both, and covers running a Runner outside Docker.
+On Ubuntu 24.04 and later, install the Runner's AppArmor profile before starting it, so its job sandboxes can start: [two commands, once per machine](../apps/runner/README.md#ubuntu). `elflodge stack start` then uses it by itself; for `compose.yaml` and `docker run`, the same section says what to set. [The Runner's README](../apps/runner/README.md) also covers running a Runner outside Docker.
 
 ## One machine: the local stack
 

@@ -40,6 +40,7 @@ import { fileCredentialStore } from "./credentials.ts";
 import { DEFAULT_NETWORK_SETTINGS, DEFAULT_SANDBOX_SETTINGS, runRunner } from "./index.ts";
 import { acquireJobModels, acquireModelRuntime } from "./models.ts";
 import { formatException, NETWORK_MODES, NetworkException, parseException } from "./network.ts";
+import { checkSandbox } from "./sandbox.ts";
 
 // Runs a Runner from the environment; `register` discards its own key and registers it again, and
 // `login` signs in to the model's provider. A stop signal interrupts
@@ -426,6 +427,10 @@ const authCheck = (offerLogin: boolean) =>
     if (problem) yield* refuse(problem.message);
   }).pipe(Effect.scoped);
 
+const sandboxCheck = checkSandbox(DEFAULT_SANDBOX_SETTINGS).pipe(
+  Effect.catchTag("SandboxUnavailable", (error) => refuse(error.message)),
+);
+
 const run = (options: { register: boolean; healthcheck: boolean }) =>
   Effect.gen(function* () {
     const settings = yield* runnerSettings;
@@ -544,6 +549,11 @@ const runner = Command.make("runner", { healthcheck }, (flags) =>
     ).pipe(
       Command.withDescription(
         "Resolve the model's authentication as startup does, without starting the Runner.",
+      ),
+    ),
+    Command.make("sandbox-check", {}, () => sandboxCheck).pipe(
+      Command.withDescription(
+        "Start a sandbox as startup does, without starting the Runner, and say why if it fails.",
       ),
     ),
     Command.make("auth-status", {}, () => authStatus).pipe(
