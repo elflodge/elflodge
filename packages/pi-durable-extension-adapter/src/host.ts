@@ -1506,25 +1506,28 @@ class AttachedConversation {
       end.kind === "answered"
         ? end.cut === "aborted"
         : end.reason === "aborted" || end.reason === "reset";
-    // Read from now on, and not with the hook's context, which ends as soon as the Harness closes.
+    // All read from now on, as the app may close the Harness next, which also ends the hook's
+    // context; what cannot be read is reported, and the other events still go out.
     const reading = this.#listens("agent_end")
       ? this.#runMessages(end, given, aborted).catch((error: unknown) => {
           this.#reportFailure("agent_end", error);
         })
       : undefined;
+    const checking =
+      recovered && this.#listens("session_compact_failed")
+        ? this.#recoveryApplies(recovered.message, recovered.since, BACKGROUND_CONTEXT).catch(
+            (error: unknown) => {
+              this.#reportFailure("session_compact_failed", error);
+            },
+          )
+        : undefined;
     this.#queueEvents(async (emit) => {
       this.#ending = true;
       try {
         const messages = await reading;
         if (messages) await emit({ type: "agent_end", messages });
-        if (recovered && this.#listens("session_compact_failed")) {
-          const error = await this.#recoveryApplies(
-            recovered.message,
-            recovered.since,
-            BACKGROUND_CONTEXT,
-          );
-          if (error !== undefined) await emit(recoveryFailed(error));
-        }
+        const failure = await checking;
+        if (typeof failure === "string") await emit(recoveryFailed(failure));
       } finally {
         this.#ending = false;
       }
@@ -1535,18 +1538,19 @@ class AttachedConversation {
   /** The messages of a run that ended, from after the entry `given`, as Pi's `agent_end` has them. */
   async #runMessages(end: RunEnd, given: number, aborted: boolean): Promise<Message[]> {
     const { conversation, models } = this.#options;
-    const range =
+    const [range, { model }] = await Promise.all([
       end.first === undefined || end.last === undefined
         ? []
-        : await records(
+        : records(
             conversation,
             { minEntryId: end.first, maxEntryId: end.last },
             BACKGROUND_CONTEXT,
-          );
+          ),
+      conversation.agent(BACKGROUND_CONTEXT),
+    ]);
     // A `continue` has the failed run's first entry, whose messages its own end gave.
     const messages = range.flatMap((record) => (record.id > given && record.model) || []);
     if (end.kind === "unanswered" && !endsInItsFailure(messages, end.reason)) {
-      const { model } = await conversation.agent(BACKGROUND_CONTEXT);
       messages.push(
         failureMessage(
           model && models.getModel(model.provider, model.modelId),

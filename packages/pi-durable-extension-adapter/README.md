@@ -78,7 +78,7 @@ Check what did not load. `prepared.failures` lists the sources that could not be
 
 `extensions.input()` runs the extensions' `input` handlers, which can leave the prompt as it is (`continue`), replace its text and images (`transform`), or answer it themselves (`handled`), in which case you submit nothing.
 
-An attached conversation keeps your process alive until you close its extensions or the host. `host.close()` closes the extensions of every attached conversation and stops the workers.
+An attached conversation keeps your process alive until you close its extensions or the host. Close either before the Harness, which handlers still read and write as they end. `host.close()` closes the extensions of every attached conversation and stops the workers.
 
 After a restart, attach again to the conversations you reopen. Their extensions then start with `session_start` reason `resume` and read the entries they saved before.
 
