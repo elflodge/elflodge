@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.12.1](https://github.com/elflodge/elflodge/compare/v0.12.0...v0.12.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **deps:** update Hono and 16 other dependencies, with security fixes for the hub ([#357](https://github.com/elflodge/elflodge/issues/357)) ([dbce369](https://github.com/elflodge/elflodge/commit/dbce369955b6cdc7b8b98da8d19c18f39350c481))
+* **deps:** update Pi to 1.12.0, whose jobs older Runners cannot finish ([#349](https://github.com/elflodge/elflodge/issues/349)) ([5e74c15](https://github.com/elflodge/elflodge/commit/5e74c158c3557c5b45e482c08d1efc20882b691c))
+* **runner:** `fetch_content` no longer reads PDFs for sandboxed jobs; agents download them and read them with `pdftotext` and `pdftoppm` ([b9b0b65](https://github.com/elflodge/elflodge/commit/b9b0b65348fe97eab9148a99534e1e2809b588b1))
+* **runner:** keep pi-web-access from reading files outside a job's sandbox ([b9b0b65](https://github.com/elflodge/elflodge/commit/b9b0b65348fe97eab9148a99534e1e2809b588b1))
+
 ## [0.12.0](https://github.com/elflodge/elflodge/compare/v0.11.0...v0.12.0) (2026-12-15)
 
 
