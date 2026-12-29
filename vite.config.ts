@@ -60,7 +60,4 @@ export default defineConfig({
       "apps/dashboard/src/routeTree.gen.ts",
     ],
   },
-  run: {
-    cache: true,
-  },
 });

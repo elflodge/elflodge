@@ -54,9 +54,9 @@ jobs:
         working-directory: apps/hub
       - run: vp run -r build
       # The migrations must create everything Better Auth needs.
-      - run: vp run --no-cache hub#db:draft-auth-migration --check
+      - run: vp run hub#db:draft-auth-migration --check
       # The committed database types must be what the migrations produce.
-      - run: vp run --no-cache hub#db:types
+      - run: vp run hub#db:types
       - name: Fail if generated files differ
         run: |
           if [ -n "$(git status --porcelain)" ]; then

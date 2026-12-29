@@ -27,15 +27,14 @@ COPY --chown=vp:vp . .
 # other's build (Docker's multi-stage builds). It builds the dashboard first, whose files it copies
 # beside the hub, with the notices of the packages its browser bundle carries, copies the third-party
 # files the hub loads into `dist/node_modules`, in place of a production-dependencies stage, and
-# writes the notices of every package the hub ships. Vite Task's cache traces each process by
-# preloading a library, which aborts under QEMU, as the arm64 release build runs
-# (voidzero-dev/vite-task#879), so it is off; Docker caches the layers ---
+# writes the notices of every package the hub ships. Vite Task's cache is off, as Docker caches the
+# layers ---
 FROM build AS hub-build
 RUN vp run --no-cache hub#build && vp run --no-cache hub#notices
 
 # --- the hub's runtime: distroless's Node image, which brings the libraries Node needs, libatomic1
-# among them, which the guide's `distroless/cc` tip lacks (voidzero-dev/vite-plus#3219). The hub runs
-# distroless's Node, which Dependabot keeps current, rather than the workspace's exact one ---
+# among them. The hub runs distroless's Node, which Dependabot keeps current, rather than the
+# workspace's exact one ---
 FROM gcr.io/distroless/nodejs26-debian13:nonroot@sha256:98f3e55809fbef854a14bbcfc7a83e70906ff818643b60ff1c997a1c9ff49ac9 AS hub
 WORKDIR /app
 ENV NODE_ENV=production

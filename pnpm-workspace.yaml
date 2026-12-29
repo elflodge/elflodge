@@ -10,11 +10,6 @@ overrides:
   "@better-fetch/fetch@*": "catalog:"
   vite@*: "catalog:"
   vitest@*: "catalog:"
-peerDependencyRules:
-  allowAny:
-    - vitest
-  allowedVersions:
-    vitest: "*"
 minimumReleaseAge: 1440
 allowBuilds:
   # Both download their platform's native binary in postinstall; wrangler needs them.
