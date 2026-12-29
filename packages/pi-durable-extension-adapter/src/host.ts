@@ -1012,9 +1012,11 @@ class AttachedConversation {
    * failed recovery at the run's end, as Pi does.
    */
   #recovered: { taskId: TaskId; message: AssistantMessage; since: EntryId | undefined } | undefined;
-  /** The latest run end told, by its generation, and its last entry: a `continue` goes on from it. */
-  #runEnded: { taskId: TaskId; last: EntryId | undefined } | undefined;
-  /** Whether `agent_end` handlers run, to which the conversation is not idle yet, as in Pi. */
+  /** The generation whose run's end was told last. */
+  #runEnded: TaskId | undefined;
+  /** The last entry before the run under way, when that run continues a failed one. */
+  #continuedAfter: number | undefined;
+  /** Whether a run's end is told, up to `agent_settled`: the conversation is not idle yet, as in Pi. */
   #ending = false;
   /** Whether `close` has stopped waiting for queued events, which no longer go out from then on. */
   #drained = false;
@@ -1326,7 +1328,10 @@ class AttachedConversation {
   ): Promise<RunStart | undefined> {
     const memo = "pi-durable-extension-adapter.agentStart";
     const done = await api.memo<JsonValue>(memo, context);
-    if (done === null) return undefined;
+    if (typeof done === "number") {
+      this.#continuedAfter = done;
+      return undefined;
+    }
     if (done !== undefined) {
       Value.Assert(RunStart, done);
       return done;
@@ -1335,8 +1340,12 @@ class AttachedConversation {
     if (!trigger) return undefined;
     if (trigger === "continue") {
       // As Pi's agent goes on from a failure: `agent_start` alone, and the failed run's sections stay.
+      // Once for the run: an `onYield` continuation of it, in a generation of its own, comes here too.
+      if (this.#continuedAfter !== undefined) return undefined;
+      const { items } = await api.entries({ order: "descending" }, 1, undefined, context);
+      this.#continuedAfter = items[0]?.id ?? 0;
       await this.#rpc.emit(this.#route, { type: "agent_start" });
-      await api.memo<JsonValue>(memo, null, context);
+      await api.memo<JsonValue>(memo, this.#continuedAfter, context);
       return undefined;
     }
     const { conversation, cwd } = this.#options;
@@ -1492,9 +1501,10 @@ class AttachedConversation {
    */
   runEnd(end: RunEnd, context: Context) {
     // Told already by a `close` that did not wait for the app's `afterRun` tasks.
-    if (this.#runEnded?.taskId === end.taskId) return;
-    const before = this.#runEnded?.last;
-    this.#runEnded = { taskId: end.taskId, last: end.last };
+    if (this.#runEnded === end.taskId) return;
+    this.#runEnded = end.taskId;
+    const after = this.#continuedAfter ?? 0;
+    this.#continuedAfter = undefined;
     const recovered = this.#recovered?.taskId === end.taskId ? this.#recovered : undefined;
     this.#recovered = undefined;
     // Pi aborts a run before it replaces the session, which a reset stands for.
@@ -1504,34 +1514,37 @@ class AttachedConversation {
         : end.reason === "aborted" || end.reason === "reset";
     const { conversation, models } = this.#options;
     this.#queueEvents(async (emit) => {
-      if (this.#listens("agent_end")) {
-        const range =
-          end.first === undefined || end.last === undefined
-            ? []
-            : await records(conversation, { minEntryId: end.first, maxEntryId: end.last }, context);
-        // A `continue` has the failed run's first entry, whose messages its own end told.
-        const told = range.findIndex((record) => record.id === before);
-        const messages = range.slice(told + 1).flatMap((record) => record.model ?? []);
-        if (end.kind === "unanswered" && !endsWith(messages, end.reason)) {
-          const { model } = await conversation.agent(context);
-          messages.push(
-            failureMessage(
-              model && models.getModel(model.provider, model.modelId),
-              aborted ? "aborted" : "error",
-              end.detail ?? end.reason,
-            ),
-          );
-        }
-        this.#ending = true;
-        try {
+      this.#ending = true;
+      try {
+        if (this.#listens("agent_end")) {
+          const range =
+            end.first === undefined || end.last === undefined
+              ? []
+              : await records(
+                  conversation,
+                  { minEntryId: end.first, maxEntryId: end.last },
+                  context,
+                );
+          // pi-durable gives a `continue` the failed run's first entry.
+          const messages = range.flatMap((record) => (record.id > after && record.model) || []);
+          if (end.kind === "unanswered" && !endsWith(messages, end.reason)) {
+            const { model } = await conversation.agent(context);
+            messages.push(
+              failureMessage(
+                model && models.getModel(model.provider, model.modelId),
+                aborted ? "aborted" : "error",
+                end.detail ?? end.reason,
+              ),
+            );
+          }
           await emit({ type: "agent_end", messages });
-        } finally {
-          this.#ending = false;
         }
-      }
-      if (recovered && this.#listens("session_compact_failed")) {
-        const error = await this.#recoveryApplies(recovered.message, recovered.since, context);
-        if (error !== undefined) await emit(recoveryFailed(error));
+        if (recovered && this.#listens("session_compact_failed")) {
+          const error = await this.#recoveryApplies(recovered.message, recovered.since, context);
+          if (error !== undefined) await emit(recoveryFailed(error));
+        }
+      } finally {
+        this.#ending = false;
       }
       if (this.#listens("agent_settled")) await emit({ type: "agent_settled", aborted });
     });
@@ -2537,6 +2550,9 @@ const ContentPart = Type.Union([
 const isContentPart = (value: unknown): value is Static<typeof ContentPart> =>
   Value.Check(ContentPart, value);
 
+/** Why a run ends at an aborted response: a provider can also abort one itself, a `model_error`. */
+const ENDED_ABORTED = new Set<RunFailureReason>(["aborted", "reset", "model_error"]);
+
 /**
  * Whether a run's messages already end in the response that ended it without an answer, rather than
  * in an attempt that failed before, such as one whose retry was then aborted.
@@ -2544,8 +2560,8 @@ const isContentPart = (value: unknown): value is Static<typeof ContentPart> =>
 function endsWith(messages: readonly Message[], reason: RunFailureReason) {
   const last = messages.at(-1);
   if (last?.role !== "assistant") return false;
-  if (reason === "model_error") return last.stopReason === "error";
-  return (reason === "aborted" || reason === "reset") && last.stopReason === "aborted";
+  if (reason === "model_error" && last.stopReason === "error") return true;
+  return last.stopReason === "aborted" && ENDED_ABORTED.has(reason);
 }
 
 /**

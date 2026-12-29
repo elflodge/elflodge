@@ -857,7 +857,15 @@ test("a run that fails or is aborted ends for the extensions with its error, and
     },
   ]);
   const registry = createRegistry();
-  const harness = await Harness.open(new MemoryStorage(), { models, registry, settings }, context);
+  const harness = await Harness.open(
+    new MemoryStorage(),
+    {
+      models,
+      registry,
+      settings: { ...settings, retry: { enabled: true, maxRetries: 3, baseDelayMs: 0 } },
+    },
+    context,
+  );
   onTestFinished(() => harness.close(context));
   const conversation = await harness.root(context, {
     agent: { model: { provider: model.provider, modelId: model.id } },
