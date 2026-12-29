@@ -546,16 +546,16 @@ export function createApp<Bindings extends object>(platform: HubPlatform<Binding
     }
   });
 
-  // A member's requests carry their session cookie, which a browser also sends with a request another
-  // site makes it send. Hono's CSRF check refuses an unsafe request that a page on another site can
-  // send without asking, a form's or one with no content type, unless the browser says it comes from
-  // the hub's own origin, by `Sec-Fetch-Site` or `Origin`. A JSON request from another site needs a
-  // CORS preflight, which the hub never answers, so the check lets JSON through: a permissive CORS
-  // policy would open the hub to it. A request carrying an API key is not checked: no browser sends
-  // a key by itself, and callers with one, such as Runners, send no `Origin` and often no body. Nor
-  // is one without cookies, which cannot act as a member, so that it gets the hub's own answer, such
-  // as a 401 that says how to authenticate; signing in, which needs no cookie, has Better Auth's own
-  // check of where it comes from.
+  // A member's requests carry their session cookie, which a browser also sends with a request
+  // another site makes it send. Hono's CSRF check refuses an unsafe request that a page on another
+  // site can send without asking, a form's, a link's `ping` or one with no content type, unless the
+  // browser says it comes from the hub's own origin, by `Sec-Fetch-Site` or `Origin`. A JSON
+  // request from another site needs a CORS preflight, which the hub never answers, so the check
+  // lets JSON through: a permissive CORS policy would open the hub to it. A request carrying an API
+  // key is not checked: no browser sends a key by itself, and callers with one, such as Runners,
+  // send no `Origin` and often no body. Nor is one without cookies, which cannot act as a member,
+  // so that it gets the hub's own answer, such as a 401 that says how to authenticate; signing in,
+  // which needs no cookie, has Better Auth's own check of where it comes from.
   app.use(
     except(
       (c) => c.req.header("x-api-key") !== undefined || c.req.header("cookie") === undefined,

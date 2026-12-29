@@ -124,7 +124,11 @@ test("a Batch and its job show the key that submitted them after revocation", as
 
 test("a member's session submits as a key does: Blobs, a Batch and its jobs, shown as the member's", async () => {
   const name = "Sam Submitter";
-  const { client: member, userId } = await system.addMember({
+  const {
+    client: member,
+    cookie,
+    userId,
+  } = await system.addMember({
     email: "submitter@example.com",
     name,
   });
@@ -135,15 +139,13 @@ test("a member's session submits as a key does: Blobs, a Batch and its jobs, sho
   expect((await member.blobs.check({ files: [ref] })).files).toMatchObject([
     { ...ref, stored: false },
   ]);
-  // A file, as the dashboard uploads one from a browser.
-  const upload = new File([report], "q4.md", { type: "text/markdown" });
-  expect(
-    await member.blobs.upload({
-      params: { digest: ref.digest },
-      headers: { "content-length": upload.size },
-      body: upload,
-    }),
-  ).toEqual(ref);
+  // A file, as the dashboard uploads one from a browser: `fetch` sends its type and size itself.
+  const upload = await system.hub.fetch(`/blobs/${ref.digest}`, {
+    method: "PUT",
+    headers: { cookie, origin: system.origin },
+    body: new File([report], "q4.md", { type: "text/markdown" }),
+  });
+  expect(await upload.json()).toEqual(ref);
   expect((await member.blobs.check({ files: [ref] })).files).toEqual([{ ...ref, stored: true }]);
 
   const batch = await member.batches.create({ agent: AGENT });
