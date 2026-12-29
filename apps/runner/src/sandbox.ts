@@ -180,7 +180,10 @@ export interface JobDirs {
 export interface JobEnvironment {
   /** Each of its operations ends as soon as the context it is given is aborted (`endingOnAbort`). */
   env: ExecutionEnv;
-  /** Stops the job's daemon, which stops every process it started, and releases its sandbox. */
+  /**
+   * Tells the job's daemon to stop, which stops every process it started. Resolves without waiting
+   * for it; its sandbox is released once it is gone.
+   */
   close(): Promise<void>;
 }
 

@@ -66,7 +66,9 @@ export function createRunnerAuth(models: Models, credentials: CredentialStore) {
       try: (signal) => models.getAvailable(undefined, { signal }),
       catch: ensureError,
     });
-    const available = modelsWithAuth.map((model) => `${model.provider} ${model.id}`);
+    const available = modelsWithAuth
+      .filter((model) => model.provider !== GOOGLE_AI_ULTRA_PROVIDER)
+      .map((model) => `${model.provider} ${model.id}`);
     return available.length > 0
       ? `${message}. Models with configured authentication: ${available.join(", ")}`
       : `${message}. No provider has configured authentication.`;
