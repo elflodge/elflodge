@@ -319,11 +319,18 @@ test("a caller reads back what a job was given, and a browser is shown only file
   expect(await client.jobs.inputs({ id })).toEqual({
     input: SUBMISSION.input,
     files: [
-      { path: "claims/façade #2.PDF", ...blobRef(binary), mediaType: "application/pdf" },
+      { path: "claims/façade #2.PDF", ...blobRef(binary), inlineMediaType: "application/pdf" },
       { path: "drawing.svg", ...blobRef(page) },
-      { path: "page.html", ...blobRef(page), mediaType: "text/plain; charset=utf-8" },
+      { path: "page.html", ...blobRef(page), inlineMediaType: "text/plain; charset=utf-8" },
     ],
   });
+
+  // What was left out reads as left out, so an agent read back creates another Batch.
+  const { id: bare } = await client.batches.create({
+    agent: { outputContract: SUBMISSION.outputContract },
+  });
+  const agent = await client.batches.agent({ id: bare });
+  await client.batches.create({ agent });
 
   const open = async (name: string) =>
     await system.hub.fetch(

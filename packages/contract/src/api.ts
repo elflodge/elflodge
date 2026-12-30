@@ -400,11 +400,14 @@ export const agentSchema = z
   .register(z.globalRegistry, { id: "Agent" });
 export type Agent = z.infer<typeof agentSchema>;
 
-/** A Batch's agent as the hub reports it: as the creation gave it, with the limits it left out. */
+/**
+ * A Batch's agent as the hub reports it: as the creation gave it, with the limits it left out, so
+ * that it can be the `agent` of another creation.
+ */
 const batchAgentSchema = z
   .object({
-    /** What the agent is told for every job; null when the creation gave none. */
-    instructions: z.nullable(instructionsSchema),
+    /** What the agent is told for every job; absent when the creation gave none. */
+    instructions: z.optional(instructionsSchema),
     outputContract: outputContractSchema,
     /** The timeout and model budget each job took when it was added; a job's resume may give it others. */
     runTimeoutSeconds: runTimeoutSecondsSchema,
@@ -427,17 +430,18 @@ const inputFileDownloadSchema = z.extend(artifactDownloadSchema, {
 /** What a job gave its Batch's agent to work on, as it was added. */
 const jobInputsSchema = z
   .object({
-    /** The job's input text; null when it gave none, only files. */
-    input: z.nullable(inputSchema),
+    /** The job's input text; absent when it gave none, only files. */
+    input: z.optional(inputSchema),
     /** The job's Input files, by path; `GET /jobs/{id}/inputs/{path}` downloads one. */
     files: z.array(
       z.extend(blobRefSchema, {
         path: filePathSchema,
         /**
-         * The media type the file is served as, for a browser to show: present only for a PDF, a
-         * common image or text, by the file's name. Any other file is served as a download.
+         * The media type the file is served as, for a browser to show, not what the file is: present
+         * only for a PDF, a common image or text, by the file's name, and `text/plain` for any text.
+         * Any other file is served as a download.
          */
-        mediaType: z.optional(z.string()),
+        inlineMediaType: z.optional(z.string()),
       }),
     ),
   })
@@ -1275,7 +1279,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           method: "GET",
           path: "/batches/{id}/agent",
           description:
-            "Reads the agent a Batch was created with, which never changes: its instructions, its Output contract and the limits its jobs take.",
+            "Reads the agent a Batch was created with, which never changes: its instructions, its Output contract and the limits its jobs take. The model and tools are the Runner's, and not in it.",
         }),
         ...byKeyOrMember({ job: ["read"] }),
       )
@@ -1352,7 +1356,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           outputStructure: "detailed",
           responseBodyHint: "octet-stream",
           description:
-            "Downloads one of a job's Input files, as it was uploaded, by its path in the job's `inputs`. A browser shows a file whose entry there has a `mediaType`, text always as plain text, and saves any other. Not found once the job is deleted.",
+            "Downloads one of a job's Input files, as it was uploaded, by its path in the job's `inputs`. A browser shows a file whose entry there has an `inlineMediaType`, text always as plain text, and saves any other. Not found once the job is deleted.",
         }),
         ...byKeyOrMember({ job: ["read"] }),
       )

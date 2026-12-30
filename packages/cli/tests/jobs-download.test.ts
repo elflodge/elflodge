@@ -61,7 +61,7 @@ test("jobs download --input-files saves the files a job was given, whatever its 
         } else if (request.url?.endsWith("/inputs")) {
           response
             .writeHead(200, { "content-type": "application/json" })
-            .end(JSON.stringify({ input: null, files }));
+            .end(JSON.stringify({ files }));
         } else response.writeHead(404).end();
       },
     },

@@ -59,7 +59,7 @@ elflodge jobs --help
   - When some of the Batch's jobs show their status unknown, as when their Runner has not been heard from for two minutes, it says so on stderr, and again once every status is known, whether or not stderr is a terminal: it is a warning, not progress. It keeps waiting, as those jobs may still be running.
 - `jobs wait` reads the job until it ends, every 10 seconds; a read that got no answer or a server error is retried as a submission is, and an error that remains ends the wait. It prints the job and exits with 1 unless it succeeded. A paused job keeps it waiting, as its work is still owed, until the job is resumed and ends or is cancelled. When the job's status turns unknown, it says why on stderr, and again once the status is known, and keeps waiting. Stopping it leaves the job running.
 - `jobs download` saves the files a succeeded job's agent left for you, its artifacts, in `--output-dir`, the current folder by default, and prints the list of them. Each is checked against its digest. A file that already exists is not overwritten, and the command exits with 1. With `--input-files`, it saves the job's Input files instead, whatever the job's status.
-- `jobs inputs` prints what a job was given: its input text and the list of its Input files. `batches agent` prints what its agent was told: the Batch's instructions, Output contract and limits. Both help judge an output against its source, also long after the run.
+- `jobs inputs` prints what a job was given: its input text and the list of its Input files. `batches agent` prints a Batch's instructions, Output contract and limits; the model and tools are set on the Runner. Both help judge an output against its source, also long after the run.
 
 ## Runners
 

@@ -231,7 +231,7 @@ exports[`the commands and their flags 1`] = `
         {
           "arguments": [],
           "commands": [],
-          "description": "Reads the agent a Batch was created with, which never changes: its instructions, its Output contract and the limits its jobs take.",
+          "description": "Reads the agent a Batch was created with, which never changes: its instructions, its Output contract and the limits its jobs take. The model and tools are the Runner's, and not in it.",
           "name": "agent",
           "options": [
             {

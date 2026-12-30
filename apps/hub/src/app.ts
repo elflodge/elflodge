@@ -139,23 +139,23 @@ function hintRunnersForNewJobs({ jobs }: Pick<AddedJobs, "jobs">) {
 
 /**
  * The answer of a download of the stored file at `path`: its `sizeBytes` bytes `body`, shown by a
- * browser that opens it as `mediaType`, or saved without one. The file is served from the origin
- * where members' sessions are, and neither an agent's file nor a caller's is to be trusted there, so
- * a `mediaType` is only one whose content cannot act on that origin: a PDF's own scripts stay in the
- * browser's viewer. The download routes add the security headers.
+ * browser that opens it as `inlineMediaType`, or saved without one. The file is served from the
+ * origin where members' sessions are, and neither an agent's file nor a caller's is to be trusted
+ * there, so `inlineMediaType` is only one whose content cannot act on that origin: a PDF's own
+ * scripts stay in the browser's viewer. The download routes add the security headers.
  */
 function fileDownload(
   path: string,
   sizeBytes: number,
   body: Stream.Stream<Uint8Array>,
-  mediaType?: string,
+  inlineMediaType?: string,
 ) {
   return {
     headers: {
-      "content-type": mediaType ?? "application/octet-stream",
+      "content-type": inlineMediaType ?? "application/octet-stream",
       "content-disposition": generateContentDisposition(
         posix.basename(path),
-        mediaType === undefined ? "attachment" : "inline",
+        inlineMediaType === undefined ? "attachment" : "inline",
       ),
       "content-length": String(sizeBytes),
       "cache-control": "private, no-store",
@@ -416,7 +416,7 @@ const router = implement<typeof hubContract, ApiContext>(hubContract)
       downloadInputFile: os.jobs.downloadInputFile.effect(function* ({ input }) {
         // The IDs enter the hub here.
         const file = yield* readInputFile(JobId(input.id), InputFilePath(input.path));
-        return fileDownload(input.path, file.sizeBytes, file.body, file.mediaType);
+        return fileDownload(input.path, file.sizeBytes, file.body, file.inlineMediaType);
       }),
       downloadArtifact: os.jobs.downloadArtifact.effect(function* ({ input }) {
         // The IDs enter the hub here.

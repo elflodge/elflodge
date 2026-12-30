@@ -198,10 +198,10 @@ export function readJobInputs(jobId: JobId) {
     );
     if (!inputs) return yield* Effect.fail(new NotFound());
     return {
-      input: inputs.input,
+      input: inputs.input ?? undefined,
       files: Array.sortWith(inputs.files, ({ path }) => path, Order.String).map((file) => ({
         ...file,
-        mediaType: getMimeType(file.path, SHOWN_MEDIA_TYPES),
+        inlineMediaType: getMimeType(file.path, SHOWN_MEDIA_TYPES),
       })),
     };
   });
@@ -232,7 +232,7 @@ export function readInputFile(jobId: JobId, path: InputFilePath) {
     if (!file) return yield* Effect.fail(new NotFound());
     return {
       sizeBytes: file.sizeBytes,
-      mediaType: getMimeType(path, SHOWN_MEDIA_TYPES),
+      inlineMediaType: getMimeType(path, SHOWN_MEDIA_TYPES),
       body: readStoredFile(file).pipe(Stream.provideService(Db, database)),
     };
   });

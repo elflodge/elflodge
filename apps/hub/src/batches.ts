@@ -453,7 +453,7 @@ export function getBatchAgent(id: string) {
         .executeTakeFirst(),
     );
     if (!agent) return yield* Effect.fail(new NotFound());
-    return agent;
+    return { ...agent, instructions: agent.instructions ?? undefined };
   });
 }
 
