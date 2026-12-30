@@ -1,10 +1,11 @@
-import { skipToken, useQuery } from "@tanstack/solid-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/solid-query";
 import { Link, createFileRoute, notFound, useRouteContext } from "@tanstack/solid-router";
 import { jobRefSchema, problemOf } from "contract";
 import {
   Match,
   Show,
   Switch,
+  createEffect,
   createMemo,
   createSignal,
   deep,
@@ -13,12 +14,20 @@ import {
   onSettled,
 } from "solid-js";
 
+import { cn } from "~/lib/utils";
+
 import { HubReadError, hubFailureDetail } from "../../../api-client.ts";
 import { FailedReadNotice, ReadErrorPage } from "../../../components/FailedReadNotice.tsx";
 import { FallbackPage } from "../../../components/FallbackPage.tsx";
 import { Instant } from "../../../components/Instant.tsx";
 import { JobActivity } from "../../../components/JobActivity.tsx";
 import { JobControls } from "../../../components/JobControls.tsx";
+import {
+  GivenUnread,
+  JobInput,
+  JobInputFiles,
+  JobInstructions,
+} from "../../../components/JobGiven.tsx";
 import {
   JobArtifacts,
   JobFacts,
@@ -31,7 +40,7 @@ import { JobTimeline } from "../../../components/JobTimeline.tsx";
 import { RecordCrumbs } from "../../../components/RecordCrumbs.tsx";
 import { LoadingRecord, RecordHeading } from "../../../components/RecordDetails.tsx";
 import { focusIfLost } from "../../../form.ts";
-import { TIME_ZONED, timeZoneNote } from "../../../format.ts";
+import { TIME_ZONED } from "../../../format.ts";
 import { readJobEvent } from "../../../job-event-record.ts";
 import { useJobEvents } from "../../../job-events.ts";
 import { groupJobEvents } from "../../../job-runs.ts";
@@ -178,6 +187,46 @@ function JobPage() {
     const record = job();
     return record.status === "failed" ? record.failure : undefined;
   };
+  // What the job was given never changes, so each part is read once and not again. It goes with
+  // the job when that is deleted, here or elsewhere, and the page then keeps none of it.
+  const kept = () => member() && !deletedHere() && !job().deletedAt;
+  const inputsRead = useQuery(() =>
+    orpc.jobs.inputs.queryOptions({
+      input: kept() ? { id: job().id } : skipToken,
+      staleTime: "static",
+    }),
+  );
+  const agentRead = useQuery(() => {
+    const id = job().batchId;
+    return orpc.batches.agent.queryOptions({
+      input: id && kept() ? { id } : skipToken,
+      staleTime: "static",
+    });
+  });
+  const queryClient = useQueryClient();
+  createEffect(
+    () => (job().deletedAt ? job().id : undefined),
+    (id) => {
+      if (!id) return;
+      queryClient.removeQueries({ queryKey: orpc.jobs.inputs.key({ input: { id } }) });
+      queryClient.removeQueries({ queryKey: orpc.jobs.downloadInputFile.key({ input: { id } }) });
+    },
+  );
+  // Read only once answered, as `data` would suspend the page before; nothing reads them again, so
+  // the answers need no keeping through a later read.
+  const inputs = createMemo(() => (inputsRead.dataUpdatedAt ? inputsRead.data : undefined));
+  const agent = createMemo(() => (agentRead.dataUpdatedAt ? agentRead.data : undefined));
+  // With an Output, the page is for checking it: the Output leads, beside what it was made from.
+  const compares = () => output() !== undefined && !job().deletedAt;
+  const limits = () => (
+    <Show when={!job().deletedAt || job().startedAt}>
+      <JobLimits
+        job={job()}
+        resumeOffered={resumeOffered()}
+        countFrom={running() && jobEvents.isAtLatest() ? groups().countFrom : undefined}
+      />
+    </Show>
+  );
   return (
     <Show
       when={!(read.isError && problemOf(read.error)?.status === 404)}
@@ -199,7 +248,6 @@ function JobPage() {
       >
         <RunSentence run={groups().sentenceRun} status={job().status} />
       </Show>
-      <p class="note">{timeZoneNote()}</p>
       <Switch>
         <Match when={!online()}>
           <p class="note text-unknown">
@@ -222,8 +270,8 @@ function JobPage() {
           </p>
         </Match>
       </Switch>
-      <div class="record-with-aside">
-        <div class="record-sections">
+      <div class={cn("record-with-aside", compares() && "job-compares")}>
+        <div class="job-head record-sections">
           <div class="notice-flow">
             <JobControls
               job={job()}
@@ -237,23 +285,82 @@ function JobPage() {
           <Show when={running()}>
             <JobActivity job={job()} />
           </Show>
-          <Show when={!job().deletedAt || job().startedAt}>
-            <JobLimits
-              job={job()}
-              resumeOffered={resumeOffered()}
-              countFrom={running() && jobEvents.isAtLatest() ? groups().countFrom : undefined}
-            />
-          </Show>
-          <Show when={output()} keyed>
-            {(text) => <JobOutputOrFailure text={text} />}
-          </Show>
-          <Show when={artifacts().length > 0}>
-            <JobArtifacts jobId={job().id} artifacts={artifacts()} />
-          </Show>
+          <Show when={!compares()}>{limits()}</Show>
           <Show when={failure()?.message} keyed>
             {(message) => <JobOutputOrFailure text={message} failure />}
           </Show>
         </div>
+        {/* What the job was given stays where it is in the document when the job ends, and its
+            elements stay the same ones: the Output arrives before them and the page's styles move
+            them beside it, so the browser keeps a reader's place in them, a file they opened and
+            a text they unfolded. */}
+        <Show when={kept()}>
+          <div class="job-compare">
+            <Show when={compares()}>
+              <div class="job-answer record-sections">
+                <Show when={output()} keyed>
+                  {(text) => <JobOutputOrFailure text={text} />}
+                </Show>
+                <Show when={artifacts().length > 0}>
+                  <JobArtifacts jobId={job().id} artifacts={artifacts()} />
+                </Show>
+              </div>
+            </Show>
+            <div class="job-given record-sections">
+              <Show
+                when={inputs()}
+                keyed
+                fallback={
+                  <GivenUnread
+                    part="input"
+                    failure={inputsRead.isError ? inputsRead.error : undefined}
+                    onRetry={() => void inputsRead.refetch()}
+                  />
+                }
+              >
+                {(given) => (
+                  <>
+                    <Show when={given.input} keyed>
+                      {(text) => <JobInput text={text} />}
+                    </Show>
+                    <Show when={given.files.length > 0}>
+                      <JobInputFiles
+                        jobId={job().id}
+                        files={given.files}
+                        shownUnasked={compares()}
+                      />
+                    </Show>
+                  </>
+                )}
+              </Show>
+            </div>
+            <Show when={job().batchId}>
+              <div class="job-told record-sections">
+                <Show
+                  when={agent()}
+                  keyed
+                  fallback={
+                    <GivenUnread
+                      part="instructions"
+                      failure={agentRead.isError ? agentRead.error : undefined}
+                      onRetry={() => void agentRead.refetch()}
+                    />
+                  }
+                >
+                  {(told) => (
+                    <JobInstructions
+                      instructions={told.instructions}
+                      outputSchema={told.outputContract.schema}
+                    />
+                  )}
+                </Show>
+              </div>
+            </Show>
+          </div>
+        </Show>
+        <Show when={compares()}>
+          <div class="record-sections">{limits()}</div>
+        </Show>
         <JobFacts job={job()} readAt={read.dataUpdatedAt} />
         <Show when={!job().deletedAt}>
           <JobTimeline job={job()} running={running()} events={jobEvents} groups={groups()} />

@@ -6,9 +6,11 @@ import {
   type ApiKey,
   type apiContract,
   type Batch,
+  type BatchAgent,
   type Job,
   type JobCounts,
   type JobEvent,
+  type JobInputs,
   type ListedJob,
   type OpenFailure,
   type rankedUsageSchema,
@@ -217,6 +219,16 @@ export function sentTo(runner: Runner): NonNullable<Job["runner"]> {
     connected: runner.connected,
   };
 }
+
+/** What `aJob`'s job was given: a line of input and no files. */
+export const AN_INPUT: JobInputs = { input: "Count the invoices.", files: [] };
+
+/** The agent of the Batch `april`: no instructions, and a number for its Output. */
+export const AN_AGENT: BatchAgent = {
+  outputContract: { schema: { type: "integer" } },
+  runTimeoutSeconds: 3600,
+  modelBudgetUsd: 1,
+};
 
 /** A failure for `reason`, as a job reports it. */
 export function failedFor(

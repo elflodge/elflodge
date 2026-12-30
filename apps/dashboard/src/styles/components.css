@@ -133,15 +133,138 @@ meter::-moz-meter-bar {
 .preview {
   --job-preview-lines: 8;
 }
-.preview:not(:has([aria-expanded="true"])) code {
+.written {
+  --job-preview-lines: 6;
+}
+/* Beside the Output it is checked against, more of it shows. */
+.job-compares > .job-compare .written {
+  --job-preview-lines: 20;
+}
+.preview:not(:has([aria-expanded="true"])) :is(code, .preview-text) {
   max-block-size: calc(var(--job-preview-lines) * 1lh);
   overflow-y: clip;
 }
 
+/* What a job was given, and beside it, once the job has one, its Output: the Output and its
+   Batch's instructions on one side, its input and Input files on the other, in the order a narrow
+   page stacks them. The Output joins the same elements, so the browser's scroll anchoring keeps the
+   place of a reader among them, and in the Events below, when a job they watch succeeds. */
+.job-compare {
+  @apply grid min-w-0 gap-4;
+}
+.job-compare > * {
+  @apply content-start;
+}
+/* Laid out the same way before and after the Output arrives: an element whose kind of box changes
+   is built anew by the browser, which then holds no reader's place in it. A file shown there
+   takes the height that is left. */
+.job-given {
+  @apply flex flex-col;
+}
+.job-given > .input-files-section,
+.job-given .file-view-place {
+  @apply flex flex-1 flex-col;
+}
+/* The Output is what the reader came for: it shows whole unless it is long. */
+.job-compares > .job-compare .preview:not(.written) {
+  --job-preview-lines: 30;
+}
+@variant lg {
+  .job-compares > .job-compare {
+    @apply gap-x-8;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    /* The instructions' row takes the height a shown file adds, so nothing parts them from the
+       Output. */
+    grid-template-rows: auto 1fr;
+    grid-template-areas: "answer given" "told given";
+  }
+  .job-compares .job-answer {
+    grid-area: answer;
+  }
+  .job-compares .job-told {
+    grid-area: told;
+  }
+  /* What it was given fills the height of the Output and the instructions, so a file shown there
+     stays in view while they are read. */
+  .job-compares .job-given {
+    grid-area: given;
+  }
+  .job-compares .job-given .file-view {
+    @apply sticky top-4;
+    --file-view-height: min(56rem, calc(100svh - 2rem));
+  }
+  /* Nothing is left to do to such a job but delete it, so its status and that control share a
+     line, and the Output starts higher. */
+  .job-compares > .job-head > .notice-flow {
+    @apply flex flex-wrap items-center gap-x-4 gap-y-2;
+  }
+  .job-compares > .job-head > .notice-flow > .job-controls {
+    @apply mt-0;
+  }
+  .job-compares > .job-head > .notice-flow > [data-slot="alert"] {
+    @apply mb-0 basis-full;
+  }
+  /* The band takes the page's whole width; the facts stand beside the limits and the Events. */
+  .record-with-aside.job-compares > :is(.job-head, .job-compare) {
+    grid-column: 1 / -1;
+  }
+  .record-with-aside.job-compares:has(.tl) > .facts-aside {
+    grid-row: 3 / span 2;
+  }
+}
+
+/* A job's Input files: the name, the size and, for a file the page can show, its button. */
+/* The whole list scrolls in its place, so a file shown under it stays near its row. */
+.input-files {
+  @apply grid max-h-96 gap-x-4 overflow-y-auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+.input-files > li {
+  @apply col-span-full grid min-h-9 grid-cols-subgrid items-center;
+}
+.input-files > li > button {
+  grid-column: 3;
+}
+
+/* A file shown in the page, as tall as the window lets it be read in: a PDF in the browser's
+   viewer, and an image or a text file that scrolls when it is taller. */
+.file-view {
+  @apply mt-2;
+  --file-view-height: min(48rem, 80svh);
+}
+.file-view.framed {
+  @apply overflow-hidden rounded-lg border border-input bg-muted;
+}
+.file-view[data-kind="pdf"] {
+  height: var(--file-view-height);
+}
+.file-view:is([data-kind="image"], [data-kind="text"]) {
+  max-height: var(--file-view-height);
+}
+.file-view[data-kind="image"] {
+  @apply overflow-y-auto;
+}
+.file-view[data-kind="text"] {
+  @apply flex flex-col;
+}
+.file-view > [data-slot="code-block"] {
+  @apply min-h-0;
+}
+.file-view > iframe {
+  @apply block size-full border-0;
+}
+.file-view > img {
+  @apply mx-auto block h-auto max-w-full;
+}
+.file-view > [data-slot="skeleton"] {
+  @apply min-h-64 rounded-none;
+}
+
+/* Beside a job's controls, what it was given and its Events. */
 @variant lg {
   .record-with-aside:has(.tl) > .facts-aside {
     grid-column: 2;
-    grid-row: 1 / span 2;
+    grid-row: 1 / span 3;
   }
 }
 

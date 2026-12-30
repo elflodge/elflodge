@@ -303,7 +303,7 @@ export function JobControls(props: {
             payload="cancel"
             class={buttonVariants({ variant: "destructive" })}
             aria-label="Cancel the job"
-            aria-describedby={waiting() === "cancel" ? "job-status" : "cancel-note"}
+            aria-describedby={waiting() === "cancel" ? "job-status" : undefined}
             disabled={pending() || waiting() === "cancel"}
             focusableWhenDisabled
           >
@@ -316,7 +316,6 @@ export function JobControls(props: {
             payload="delete"
             class={buttonVariants({ variant: "destructive" })}
             aria-label="Delete the job"
-            aria-describedby="delete-note"
             disabled={pending()}
             focusableWhenDisabled
           >
@@ -332,17 +331,6 @@ export function JobControls(props: {
               {spent() ? " " : ""}Resume carries on only once its journal is restored on its Runner.
               Submitting the job again under a new custom ID starts it over.
             </Show>
-          </p>
-        </Show>
-        <Show when={canCancel() && waiting() !== "cancel"}>
-          <p class="control-note" id="cancel-note">
-            {cancelConsequence(props.job)}
-          </p>
-        </Show>
-        <Show when={!canCancel()}>
-          <p class="control-note" id="delete-note">
-            Delete removes its input, Input files, Events, Output and Artifacts for good. Its Usage
-            record stays.
           </p>
         </Show>
       </Show>

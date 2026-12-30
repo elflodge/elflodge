@@ -12,7 +12,14 @@ import { For, Show, createMemo, latest } from "solid-js";
 
 import { duration, spokenDuration } from "../duration.ts";
 import { formatBytes } from "../format-bytes.ts";
-import { DATE_TIME_SECONDS, TIME_SECONDS, USD_BUDGET, formatCount, formatUsd } from "../format.ts";
+import {
+  DATE_TIME_SECONDS,
+  TIME_SECONDS,
+  USD_BUDGET,
+  formatCount,
+  formatUsd,
+  timeZoneNote,
+} from "../format.ts";
 import type { TimedEvent } from "../job-runs.ts";
 import { orpc } from "../query.ts";
 import { shortIds } from "../short-ids.ts";
@@ -137,6 +144,7 @@ export function JobFacts(props: { job: Job; readAt: number }) {
           )}
         </Show>
       </dl>
+      <p class="note mt-2">{timeZoneNote()}</p>
     </aside>
   );
 }
@@ -261,18 +269,20 @@ export function JobOutputOrFailure(props: { text: string; failure?: boolean }) {
         id="output-or-failure-text"
         text={props.text}
         label={title()}
-        wraps={props.failure}
+        wraps
         wholeTextLabel={props.failure ? "Show the whole message" : undefined}
       />
     </section>
   );
 }
 
+/** Where the hub serves one of the job's files, on the page's own origin. */
+export function jobFileAddress(jobId: string, folder: "artifacts" | "inputs", path: string) {
+  return `/jobs/${jobId}/${folder}/${path.split("/").map(encodeURIComponent).join("/")}`;
+}
+
 /** The files a succeeded job's agent left for the caller, each a link that downloads it. */
 export function JobArtifacts(props: { jobId: string; artifacts: readonly Artifact[] }) {
-  // The hub serves the file on the page's own origin, always as an attachment.
-  const address = (path: string) =>
-    `/jobs/${props.jobId}/artifacts/${path.split("/").map(encodeURIComponent).join("/")}`;
   return (
     <section class="record-section" aria-labelledby="artifacts">
       <h2 id="artifacts">Artifacts</h2>
@@ -282,7 +292,8 @@ export function JobArtifacts(props: { jobId: string; artifacts: readonly Artifac
             <li class="flex justify-between gap-3">
               <a
                 class="stands-alone font-mono wrap-anywhere"
-                href={address(artifact().path)}
+                // The hub serves an artifact always as an attachment.
+                href={jobFileAddress(props.jobId, "artifacts", artifact().path)}
                 download
               >
                 {artifact().path}

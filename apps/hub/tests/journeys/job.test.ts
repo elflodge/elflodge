@@ -7,7 +7,14 @@ import { startSystem, submitJob, untilStatus } from "../harness.ts";
 import { callTool, untilAborted } from "../scripted-model.ts";
 
 // What the hub and a Runner take from the job page: a member's Pause stops the job on its Runner,
-// and a Resume carries it on there to its Output.
+// and a Resume carries it on there to its Output. And what the page takes from the hub: a file the
+// job was given, which the browser loads from the hub itself.
+
+/** A PNG image of one pixel. */
+const PIXEL = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+  "base64",
+);
 
 const system = startSystem();
 let browser: Browser;
@@ -21,7 +28,7 @@ afterAll(async () => {
   await system.stop();
 });
 
-test("a member pauses a listed job, finds it paused in its Batch, and resumes it to its Output", async () => {
+test("a member pauses a listed job, finds it paused in its Batch, and resumes it to its Output, beside a file it was given", async () => {
   const client = await system.clientWithNewJobsKey();
   await system.startRunner();
   onTestFinished(() => system.stopRunner());
@@ -30,6 +37,7 @@ test("a member pauses a listed job, finds it paused in its Batch, and resumes it
     customId: "april-invoices",
     input: "Count the invoices.",
     outputContract: { schema: { type: "integer" } },
+    files: [{ path: "scans/april.png", content: PIXEL }],
   });
   await untilStatus(client, job.id, "running");
 
@@ -56,4 +64,8 @@ test("a member pauses a listed job, finds it paused in its Batch, and resumes it
   // The page follows the job's Events every five seconds.
   await page.clock.fastForward(5_000);
   await expectBrowser(page.getByLabel("Output", { exact: true }).locator("code")).toHaveText("17");
+  // With an Output to check, the page shows the file, as the hub serves it to a member's browser.
+  await expectBrowser(
+    page.getByRole("img", { name: "Input file scans/april.png" }),
+  ).toHaveJSProperty("naturalWidth", 1);
 }, 45_000);
