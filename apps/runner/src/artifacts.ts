@@ -56,10 +56,11 @@ export async function uploadArtifacts(
  */
 const SLOWEST_BYTES_PER_SECOND = 64 * 1024;
 
-/** A file in the `artifacts` folder: its path there, and its size when it was listed. */
+/** A file in the `artifacts` folder: its path there, and its size and time when it was listed. */
 interface ListedFile {
   path: string;
   sizeBytes: number;
+  mtimeMs: number;
 }
 
 /** The files in the `artifacts` folder and its folders; throws when they cannot all be delivered. */
@@ -86,7 +87,7 @@ async function listArtifacts(env: ExecutionEnv, context: Context): Promise<Liste
       if (!checked.success) {
         throw new Error(`${shown} cannot be delivered: ${z.prettifyError(checked.error)}`);
       }
-      files.push({ path, sizeBytes: entry.size });
+      files.push({ path, sizeBytes: entry.size, mtimeMs: entry.mtimeMs });
       totalBytes += entry.size;
       if (files.length > MAX_ARTIFACTS || totalBytes > MAX_ARTIFACTS_BYTES) throw overLimit();
     }
@@ -100,7 +101,10 @@ async function entriesOf(env: ExecutionEnv, folder: string, context: Context): P
   if (listed.ok) return listed.value;
   // The agent makes the folder only when it has files for the caller. A link to nothing is there,
   // though, and was meant to deliver something.
-  if (folder === "" && !(await env.fileInfo(ARTIFACTS_FOLDER, context)).ok) return [];
+  if (folder === "") {
+    const itself = await env.fileInfo(ARTIFACTS_FOLDER, context);
+    if (!itself.ok && itself.error.code === "not_found") return [];
+  }
   throw new Error(`Cannot list ${ARTIFACTS_FOLDER}/${folder}: ${listed.error.message}`, {
     cause: listed.error,
   });
@@ -117,7 +121,7 @@ function uploadFile(
   hubHttp: HubHttpClient,
   jobId: string,
   env: ExecutionEnv,
-  { path, sizeBytes }: ListedFile,
+  { path, sizeBytes, mtimeMs }: ListedFile,
   context: Context,
 ): Effect.Effect<Artifact, HubRequestFailed> {
   return requestHub(
@@ -138,10 +142,12 @@ function uploadFile(
           },
           { signal },
         );
-        // One still being written when it was listed was sent only in part.
+        // One written to since it was listed may have been sent in part, or as a mix of both.
         const info = await opened.value.info(context);
         if (!info.ok) throw unreadable(info.error.message, info.error);
-        if (info.value.size !== sizeBytes) throw unreadable(CHANGED);
+        if (info.value.size !== sizeBytes || info.value.mtimeMs !== mtimeMs) {
+          throw unreadable(CHANGED);
+        }
         return { path, ...stored };
       } catch (error) {
         // A file that could not be read breaks off its request, which reports only that.
