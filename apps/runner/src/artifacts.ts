@@ -1,9 +1,7 @@
-import type { ReadableStreamDefaultController } from "node:stream/web";
-
 import type { Context } from "@earendil-works/chord/context";
 import type { BinaryReader, ExecutionEnv, FileInfo } from "@earendil-works/pi-durable/env";
 import { type Artifact, artifactPathSchema, MAX_ARTIFACTS, MAX_ARTIFACTS_BYTES } from "contract";
-import { Duration, Effect } from "effect";
+import { Duration, Effect, Stream } from "effect";
 import * as z from "zod/mini";
 
 import type { HubHttpClient } from "./agent.ts";
@@ -132,13 +130,22 @@ function uploadFile(
         context,
       );
       if (!opened.ok) throw unreadable(opened.error.message, opened.error);
-      const body = fileStream(opened.value, sizeBytes, context);
+      let failure: HubRequestFailed | undefined;
+      const body = Stream.toReadableStream(
+        fileBytes(opened.value, sizeBytes, context).pipe(
+          Stream.tapError((failed) =>
+            Effect.sync(() => {
+              failure = failed;
+            }),
+          ),
+        ),
+      );
       try {
         const stored = await hubHttp.uploadArtifact(
           {
             params: { id: jobId, path },
             headers: { "content-length": sizeBytes },
-            body: body.stream,
+            body,
           },
           { signal },
         );
@@ -151,7 +158,7 @@ function uploadFile(
         return { path, ...stored };
       } catch (error) {
         // A file that could not be read breaks off its request, which reports only that.
-        throw body.failure() ?? error;
+        throw failure ?? error;
       } finally {
         await opened.value.close(context);
       }
@@ -173,30 +180,19 @@ function unreadable(reason: string, cause?: unknown) {
   return new HubRequestFailed({ reason, transient: false, cause });
 }
 
-/** The first `sizeBytes` bytes `reader` reads, as a stream, and why reading them failed, if it did. */
-function fileStream(reader: BinaryReader, sizeBytes: number, context: Context) {
-  let offset = 0;
-  let failure: HubRequestFailed | undefined;
-  const fail = (controller: ReadableStreamDefaultController, failed: HubRequestFailed) => {
-    failure = failed;
-    controller.error(failed);
-  };
-  const stream = new ReadableStream<Uint8Array<ArrayBuffer>>({
-    async pull(controller) {
-      if (offset === sizeBytes) {
-        controller.close();
-        return;
-      }
-      const read = await reader.read(offset, Math.min(READ_BYTES, sizeBytes - offset), context);
-      if (!read.ok) {
-        fail(controller, unreadable(read.error.message, read.error));
-      } else if (read.value.length === 0) {
-        fail(controller, unreadable(CHANGED));
-      } else {
-        offset += read.value.length;
-        controller.enqueue(new Uint8Array(read.value));
-      }
-    },
-  });
-  return { stream, failure: () => failure };
+/** The first `sizeBytes` bytes `reader` reads, each piece read only as it is asked for. */
+function fileBytes(reader: BinaryReader, sizeBytes: number, context: Context) {
+  return Stream.unfold(
+    0,
+    Effect.fnUntraced(function* (offset) {
+      if (offset === sizeBytes) return undefined;
+      const read = yield* Effect.promise(() =>
+        reader.read(offset, Math.min(READ_BYTES, sizeBytes - offset), context),
+      );
+      if (!read.ok) return yield* Effect.fail(unreadable(read.error.message, read.error));
+      // The file has become shorter.
+      if (read.value.length === 0) return yield* Effect.fail(unreadable(CHANGED));
+      return [new Uint8Array(read.value), offset + read.value.length] as const;
+    }),
+  );
 }
