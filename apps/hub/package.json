@@ -27,7 +27,6 @@
     "better-auth": "catalog:",
     "canonicalize": "catalog:",
     "chunk-data": "catalog:",
-    "content-disposition": "catalog:",
     "contract": "workspace:*",
     "crossws": "catalog:",
     "effect": "catalog:",

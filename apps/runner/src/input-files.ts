@@ -22,7 +22,7 @@ export class InputFileFailed extends Data.TaggedError("InputFileFailed")<{ messa
  * Downloads the job `jobId`'s Input files `files` from the hub into its Workspace's `inputs/`,
  * through a temporary file each in its folder's `downloads/`. A file whose download ends in other
  * bytes than the hub listed is downloaded once more, in case it was the transfer; a second
- * mismatch, a file the hub no longer has, or a hub that does not answer for five minutes fails with
+ * mismatch, a file the hub no longer has, or a hub that keeps not answering for minutes fails with
  * `InputFileFailed`.
  */
 export function downloadInputFiles(

@@ -3,7 +3,7 @@ import "@orpc/effect/extensions/effect";
 import { OpenAPIReferenceHandlerPlugin } from "@orpc/openapi/plugins";
 import { implement } from "@orpc/server";
 import { matchesHttpPath } from "@orpc/shared";
-import { create as contentDisposition } from "content-disposition";
+import { generateContentDisposition } from "@standard-server/core";
 import {
   type AddedJobs,
   apiContract,
@@ -383,7 +383,10 @@ const router = implement<typeof hubContract, ApiContext>(hubContract)
           // origin, where members' sessions are.
           headers: {
             "content-type": "application/octet-stream",
-            "content-disposition": contentDisposition(input.path.split("/").at(-1)),
+            "content-disposition": generateContentDisposition(
+              input.path.slice(input.path.lastIndexOf("/") + 1),
+              "attachment",
+            ),
             "content-length": String(sizeBytes),
             "content-security-policy": "default-src 'none'; sandbox",
             "x-content-type-options": "nosniff",

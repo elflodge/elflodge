@@ -10,9 +10,10 @@ import ensureError from "ensure-error";
 export class HubRequestFailed extends Data.TaggedError("HubRequestFailed")<{
   reason: string;
   transient: boolean;
+  cause?: unknown;
 }> {}
 
-/** How long a request is made again while the hub cannot answer, before it fails. */
+/** How long a request is made again while the hub cannot answer, beside the time one may take. */
 const RETRY_DEADLINE = Duration.minutes(5);
 
 /**
@@ -25,21 +26,23 @@ const RETRIES = Schedule.min([
 ]).pipe(Schedule.jittered);
 
 /**
- * Makes `request` until the hub answers it, each time for at most `timeout`, if given, so a hub that
- * stops answering is asked again. `notFound` says what the hub's 404 means, which asking again cannot
+ * Makes `request` until the hub answers it, each time for at most `timeout`, so a hub that stops
+ * answering is asked again. `notFound` says what the hub's 404 means, which asking again cannot
  * change.
  */
 export function requestHub<A>(
   request: (signal: AbortSignal) => Promise<A>,
-  { timeout = RETRY_DEADLINE, notFound }: { timeout?: Duration.Duration; notFound: string },
+  { timeout, notFound }: { timeout: Duration.Duration; notFound: string },
 ): Effect.Effect<A, HubRequestFailed> {
   const unanswered = (after: Duration.Duration, transient: boolean) => () =>
     Effect.fail(
       new HubRequestFailed({
-        reason: `the hub did not answer within ${Duration.format(after)}`,
+        reason: `the hub did not take or answer it within ${Duration.format(after)}`,
         transient,
       }),
     );
+  // One attempt that takes all its time is still made again.
+  const limit = Duration.sum(timeout, RETRY_DEADLINE);
   return Effect.tryPromise({
     try: request,
     catch: (cause) => {
@@ -49,10 +52,12 @@ export function requestHub<A>(
       // the contract's link keeps; an error oRPC raises itself, such as an answer the contract does
       // not allow, has none. Any other failure is the hub not reached, or its answer broken off.
       const status = cause instanceof ORPCError ? (problemOf(cause)?.status ?? 0) : 503;
-      if (status === 404) return new HubRequestFailed({ reason: notFound, transient: false });
+      if (status === 404)
+        return new HubRequestFailed({ reason: notFound, transient: false, cause });
       return new HubRequestFailed({
         reason: ensureError(cause).message,
         transient: status === 429 || status >= 500,
+        cause,
       });
     },
   }).pipe(
@@ -60,9 +65,6 @@ export function requestHub<A>(
     Effect.timeoutOrElse({ duration: timeout, orElse: unanswered(timeout, true) }),
     Effect.retry({ schedule: RETRIES, while: (failed) => failed.transient }),
     // The schedule's limit is checked between attempts, so the last attempt could run past it.
-    Effect.timeoutOrElse({
-      duration: RETRY_DEADLINE,
-      orElse: unanswered(RETRY_DEADLINE, false),
-    }),
+    Effect.timeoutOrElse({ duration: limit, orElse: unanswered(limit, false) }),
   );
 }

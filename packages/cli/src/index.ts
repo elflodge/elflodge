@@ -582,7 +582,13 @@ const saveArtifacts = Effect.fnUntraced(function* (
     const { body } = yield* hubCall((signal) =>
       client.jobs.downloadArtifact({ id, path: artifact.path }, { signal }),
     );
-    yield* fs.makeDirectory(path.dirname(target), { recursive: true });
+    const folder = path.dirname(target);
+    yield* fs.makeDirectory(folder, { recursive: true });
+    // A link already in `dir` can lead the path elsewhere.
+    const [real, realRoot] = [yield* fs.realPath(folder), yield* fs.realPath(root)];
+    if (real !== path.resolve(realRoot, path.relative(root, folder))) {
+      yield* Effect.fail(new Error(`${folder} leads elsewhere by a symbolic link`));
+    }
     const file = yield* fs
       .open(target, { flag: "wx", mode: 0o600 })
       .pipe(

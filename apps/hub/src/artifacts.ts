@@ -9,6 +9,7 @@ import {
   type ArtifactPath,
   type Database,
   type JobId,
+  type JobStatus,
   type RunnerId,
   UploadChunkIndex,
 } from "./db/types.ts";
@@ -55,8 +56,8 @@ export function uploadArtifact(
   });
 }
 
-/** The artifacts of the job `jobId`, which are the caller's to see only once it has succeeded. */
-export function artifactsOf(jobId: Expression<JobId>) {
+/** The artifacts of the job `jobId`, none unless its `status` is succeeded. */
+export function artifactsOf(jobId: Expression<JobId>, status: Expression<JobStatus>) {
   const eb = expressionBuilder<Database>();
   return jsonArrayFrom(
     eb
@@ -73,7 +74,8 @@ export function artifactsOf(jobId: Expression<JobId>) {
           .as("digest"),
         "blob.originalSizeBytes as sizeBytes",
       ])
-      .where((where) => where("artifact.jobId", "=", jobId)),
+      .where((where) => where("artifact.jobId", "=", jobId))
+      .where((where) => where(status, "=", "succeeded")),
   ).$castTo<Artifact[]>();
 }
 

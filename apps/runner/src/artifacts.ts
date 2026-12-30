@@ -1,10 +1,9 @@
 import type { ReadableStreamDefaultController } from "node:stream/web";
 
 import type { Context } from "@earendil-works/chord/context";
-import type { BinaryReader, ExecutionEnv } from "@earendil-works/pi-durable/env";
+import type { BinaryReader, ExecutionEnv, FileInfo } from "@earendil-works/pi-durable/env";
 import { type Artifact, artifactPathSchema, MAX_ARTIFACTS, MAX_ARTIFACTS_BYTES } from "contract";
-import { Effect } from "effect";
-import { sumAll } from "effect/Number";
+import { Duration, Effect } from "effect";
 import * as z from "zod/mini";
 
 import type { HubHttpClient } from "./agent.ts";
@@ -41,12 +40,21 @@ export async function uploadArtifacts(
   const upload = Effect.forEach(files, (file) =>
     uploadFile(hubHttp, jobId, env, file, context).pipe(
       Effect.mapError(
-        ({ reason }) => new Error(`Delivering ${ARTIFACTS_FOLDER}/${file.path} failed: ${reason}`),
+        (failed) =>
+          new Error(`Delivering ${ARTIFACTS_FOLDER}/${file.path} failed: ${failed.reason}`, {
+            cause: failed,
+          }),
       ),
     ),
   );
   return await Effect.runPromise(upload, { signal: context.abortSignal });
 }
+
+/**
+ * The slowest an upload may go before it counts as stalled: 100 MiB then takes 27 minutes, within
+ * what the hub allows a request.
+ */
+const SLOWEST_BYTES_PER_SECOND = 64 * 1024;
 
 /** A file in the `artifacts` folder: its path there, and its size when it was listed. */
 interface ListedFile {
@@ -56,34 +64,43 @@ interface ListedFile {
 
 /** The files in the `artifacts` folder and its folders; throws when they cannot all be delivered. */
 async function listArtifacts(env: ExecutionEnv, context: Context): Promise<ListedFile[]> {
-  // What the agent put there is meant for the caller, also when a `.gitignore` names it. A `.git`
-  // folder is never listed.
-  const listing = await env.listFiles?.(ARTIFACTS_FOLDER, { gitignore: false }, context);
-  if (!listing) throw new Error("The sandbox cannot list files");
-  if (!listing.ok) {
-    // The agent may have removed the folder the Runner made.
-    if (listing.error.code === "not_found") return [];
-    throw listing.error;
-  }
-  const { entries, truncated } = listing.value;
-  const found = entries.filter(({ kind }) => kind !== "directory");
-  if (truncated || found.length > MAX_ARTIFACTS) throw overLimit();
   const files: ListedFile[] = [];
-  for (const { path, kind } of found) {
-    const shown = JSON.stringify(`${ARTIFACTS_FOLDER}/${path}`);
-    if (kind === "symlink") {
-      throw new Error(`${shown} is a symbolic link; put the file itself there`);
+  const folders = [""];
+  let totalBytes = 0;
+  // Not `env.listFiles`, which is for indexes: it leaves out a `.git` folder and what it cannot read
+  // without a word, and the agent would take them for delivered.
+  for (let folder = folders.pop(); folder !== undefined; folder = folders.pop()) {
+    for (const entry of await entriesOf(env, folder, context)) {
+      const path = `${folder}${entry.name}`;
+      if (entry.kind === "directory") {
+        folders.push(`${path}/`);
+        continue;
+      }
+      const shown = JSON.stringify(`${ARTIFACTS_FOLDER}/${path}`);
+      if (entry.kind === "symlink") {
+        throw new Error(`${shown} is a symbolic link; put the file itself there`);
+      }
+      const checked = z.safeParse(artifactPathSchema, path);
+      if (!checked.success) {
+        throw new Error(`${shown} cannot be delivered: ${z.prettifyError(checked.error)}`);
+      }
+      files.push({ path, sizeBytes: entry.size });
+      totalBytes += entry.size;
+      if (files.length > MAX_ARTIFACTS || totalBytes > MAX_ARTIFACTS_BYTES) throw overLimit();
     }
-    const checked = z.safeParse(artifactPathSchema, path);
-    if (!checked.success) {
-      throw new Error(`${shown} cannot be delivered: ${z.prettifyError(checked.error)}`);
-    }
-    const info = await env.fileInfo(`${ARTIFACTS_FOLDER}/${path}`, context);
-    if (!info.ok) throw info.error;
-    files.push({ path, sizeBytes: info.value.size });
   }
-  if (sumAll(files.map(({ sizeBytes }) => sizeBytes)) > MAX_ARTIFACTS_BYTES) throw overLimit();
   return files;
+}
+
+/** The entries of `folder`, a path in `artifacts` ending in `/`, or empty for that folder itself. */
+async function entriesOf(env: ExecutionEnv, folder: string, context: Context): Promise<FileInfo[]> {
+  const listed = await env.listDir(`${ARTIFACTS_FOLDER}/${folder}`, context);
+  if (listed.ok) return listed.value;
+  // The agent makes the folder only when it has files for the caller.
+  if (folder === "" && listed.error.code === "not_found") return [];
+  throw new Error(`Cannot list ${ARTIFACTS_FOLDER}/${folder}: ${listed.error.message}`, {
+    cause: listed.error,
+  });
 }
 
 function overLimit() {
@@ -126,9 +143,17 @@ function uploadFile(
         await opened.value.close(context);
       }
     },
-    { notFound: "the job no longer runs on this Runner" },
+    {
+      timeout: Duration.sum(
+        Duration.minutes(1),
+        Duration.seconds(sizeBytes / SLOWEST_BYTES_PER_SECOND),
+      ),
+      notFound: "the job no longer runs on this Runner",
+    },
   );
 }
+
+const CHANGED = "the file changed while it was read; submit again once nothing writes to it";
 
 /** A file that could not be read as it was listed, which asking the hub again cannot change. */
 function unreadable(reason: string) {
@@ -146,14 +171,18 @@ function fileStream(reader: BinaryReader, sizeBytes: number, context: Context) {
   const stream = new ReadableStream<Uint8Array<ArrayBuffer>>({
     async pull(controller) {
       if (offset === sizeBytes) {
-        controller.close();
+        // Still being written when it was listed, so what was read is only its beginning.
+        const info = await reader.info(context);
+        if (!info.ok) fail(controller, info.error.message);
+        else if (info.value.size !== sizeBytes) fail(controller, CHANGED);
+        else controller.close();
         return;
       }
       const read = await reader.read(offset, Math.min(READ_BYTES, sizeBytes - offset), context);
       if (!read.ok) {
         fail(controller, read.error.message);
       } else if (read.value.length === 0) {
-        fail(controller, "the file changed while it was read");
+        fail(controller, CHANGED);
       } else {
         offset += read.value.length;
         controller.enqueue(new Uint8Array(read.value));

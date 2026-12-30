@@ -332,9 +332,6 @@ catalogs:
     clsx:
       specifier: ^2.1.1
       version: 2.1.1
-    content-disposition:
-      specifier: ^3.1.0
-      version: 3.1.0
     content-type:
       specifier: ^3.1.1
       version: 3.1.1
@@ -672,9 +669,6 @@ importers:
       chunk-data:
         specifier: 'catalog:'
         version: 0.1.0
-      content-disposition:
-        specifier: 'catalog:'
-        version: 3.1.0
       contract:
         specifier: workspace:*
         version: link:../../packages/contract
@@ -4105,10 +4099,6 @@ packages:
 
   confbox@0.3.1:
     resolution: {integrity: sha512-cKUSoKa8YxFZZSmraVi7onONx3amu77ngK3kGpsYHDH7drPwCRkQE1RYMPlLRrMtnciRj274XNRxcHxnKmDSnA==}
-
-  content-disposition@3.1.0:
-    resolution: {integrity: sha512-6lwVDK9bsenmMu7hxcLuUiu+FzFBDAdfQR1LKbE+SCo7/Qfpm2NG8X9f8AJgumfoVID/4r1stSxcmCeiT7pfkQ==}
-    engines: {node: '>=22'}
 
   content-type@2.1.0:
     resolution: {integrity: sha512-mj7UPXE0jaqaOsukNZRUEfEi2AcL7C/vwmwcHV0O97eO1E1pxBZuyjlZrx5seTaNBg1U6+o35wpa35Qfcc+7ag==}
@@ -9288,8 +9278,6 @@ snapshots:
   common-ancestor-path@2.0.0: {}
 
   confbox@0.3.1: {}
-
-  content-disposition@3.1.0: {}
 
   content-type@2.1.0: {}
 

@@ -262,7 +262,7 @@ const MKTEMP_ON_MACOS =
  */
 const runnerInstructions = (networkNote: string | undefined) =>
   `You are running a job unattended; nobody will answer questions. Your Workspace, where your files are and your commands run, is the current directory; the job's Input files, if any, are in its \`inputs\` folder. For temporary files, use the directory in $TMPDIR, not /tmp${MKTEMP_ON_MACOS}. To read a PDF, \`pdftotext\` extracts its text and \`pdftoppm\` renders its pages as images.${networkNote === undefined ? "" : ` ${networkNote}`}
-To give the caller files along with the output, such as a report or an image, put them in the \`${ARTIFACTS_FOLDER}\` folder before you submit: ${ARTIFACT_LIMITS}. Files elsewhere are not delivered.
+To give the caller files along with the output, such as a report or an image, put them in a folder \`${ARTIFACTS_FOLDER}\` in the Workspace before you submit: ${ARTIFACT_LIMITS}. Files elsewhere are not delivered.
 When the work is complete, call submit_output once with the complete output: as \`value\`, or, for a large output or one a script produced, as the \`path\` of a JSON file in the Workspace. The output is checked against the job's Output contract; if it is rejected, correct it and submit again. A reply in prose does not complete the job.`;
 
 // Pi applies an afterTools decision through a child task after all calls in the round settle.
@@ -426,10 +426,7 @@ export function openJob(
     registry.install(runnerExtension);
     // A job's first run downloaded its Input files into the Workspace before this; a later one
     // keeps the agent's edits to them.
-    // The folder for artifacts is there for the agent to put files in, whatever tool it writes with.
-    yield* Effect.promise(() =>
-      mkdir(path.join(paths.workspace, ARTIFACTS_FOLDER), { recursive: true }),
-    );
+    yield* Effect.promise(() => mkdir(paths.workspace, { recursive: true }));
     // Made before the rest of the job, so they go after its journal and its extensions have closed.
     const models = yield* options.jobModels;
     // The sandbox has a scope of its own, which `runAgent` closes once the agent has stopped, while

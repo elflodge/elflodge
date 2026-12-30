@@ -13,12 +13,12 @@ A job's agent gives its caller files by putting them in its Workspace's `artifac
 ## In the database
 
 - `artifact` is apart from `inputFile`: a caller's rows are written with the job and never change, and an agent's come while it runs and may be replaced. Both name a Blob, which stores equal content once.
-- A row's key includes the content, so an upload that arrives late adds a row and never replaces the corrected file. The report that ends the job keeps the rows its success lists and deletes the others.
+- A row's key includes the content, so an upload that arrives late adds a row and never replaces the corrected file. The report that ends the job keeps the rows its success lists and deletes the others. Where the hub ends a job itself, as when a paused one is cancelled, its hourly sweep deletes them.
 - An artifact keeps its Blob but does not let the Organization name the Blob in new jobs, so deleting the job deletes the content.
 
 ## Limits
 
-A job leaves at most 1,000 files and 100 MiB in all, the size of the largest Input file. Each upload is retried for five minutes while the hub does not answer; the agent then gets an error and may submit again.
+A job leaves at most 1,000 files and 100 MiB in all, the size of the largest Input file. An upload may take as long as its size needs at 64 KiB/s and is made again for five minutes while the hub does not answer; the agent then gets an error and may submit again.
 
 ## When to reconsider
 

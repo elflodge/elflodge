@@ -429,7 +429,7 @@ function selectJobs(db: Kysely<Database>, now = new Date()) {
       }).as("blockedBy"),
       batchIdOf(eb.ref("j.batchUid")).as("batchId"),
       runnerOf(eb.ref("j.runnerId"), now).as("runner"),
-      artifactsOf(eb.ref("j.id")).as("artifacts"),
+      artifactsOf(eb.ref("j.id"), eb.ref("j.status")).as("artifacts"),
       statusUnknownOf(
         {
           status: eb.ref("j.status"),
@@ -832,7 +832,7 @@ export function controlJob(jobId: JobId, control: Control, given: GivenLimits = 
               },
               now,
             ).as("statusUnknown"),
-            artifactsOf(eb.ref("job.id")).as("artifacts"),
+            artifactsOf(eb.ref("job.id"), eb.ref("job.status")).as("artifacts"),
             // The Runner's row is locked, so a removal of the Runner waits for this control and then
             // ends the job a resume queued on it, or comes first, and the resume is refused.
             eb
@@ -942,7 +942,7 @@ export function controlJob(jobId: JobId, control: Control, given: GivenLimits = 
               },
               now,
             ).as("statusUnknown"),
-            artifactsOf(eb.ref("job.id")).as("artifacts"),
+            artifactsOf(eb.ref("job.id"), eb.ref("job.status")).as("artifacts"),
           ])
           .executeTakeFirstOrThrow();
         if (FINAL_STATUSES.includes(changed.status)) await recordUsageOfEnd(trx, jobId);

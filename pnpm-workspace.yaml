@@ -140,7 +140,6 @@ catalog:
   # reject the Runner graph. Verify a production deploy before moving the pin.
   ws: 8.21.0
   zod: ^4.6.7
-  content-disposition: ^3.1.0
 catalogs:
   # pi-durable-extension-adapter relies on the coding agent's internal files (its loader, its
   # extension view of pi-ai, the modules whose import registers providers, its path helpers), which

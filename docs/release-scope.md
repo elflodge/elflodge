@@ -1,14 +1,14 @@
 # Release scope and limitations
 
-The current implementation runs unattended jobs on provisioned Runners in Batches, a job submitted alone being a Batch of one. A Batch's agent supplies instructions, a JSON Schema output contract, run-time and model-spend limits; each job supplies its input, its input files, or both, and labels. Input files are uploaded first, at most 100 MiB each in one request, and named by digest, so a file many jobs share is uploaded once. The hub records events, activity, outputs and usage; callers can pause, resume, cancel and delete jobs, and list jobs by status, label, Batch and custom ID. A Batch runs its first jobs, its Canary, before the rest, and pauses itself when its Canary or too many of its jobs fail; callers can pause, resume and cancel it as one. The CLI calls the hub's HTTP API, and `elflodge stack` runs a hub, a Runner and Postgres on one machine with Docker.
+The current implementation runs unattended jobs on provisioned Runners in Batches, a job submitted alone being a Batch of one. A Batch's agent supplies instructions, a JSON Schema output contract, run-time and model-spend limits; each job supplies its input, its input files, or both, and labels. Input files are uploaded first, at most 100 MiB each in one request, and named by digest, so a file many jobs share is uploaded once. A job returns one JSON output, and the files its agent puts in its Workspace's `artifacts` folder. The hub records events, activity, outputs and usage; callers can pause, resume, cancel and delete jobs, and list jobs by status, label, Batch and custom ID. A Batch runs its first jobs, its Canary, before the rest, and pauses itself when its Canary or too many of its jobs fail; callers can pause, resume and cancel it as one. The CLI calls the hub's HTTP API, and `elflodge stack` runs a hub, a Runner and Postgres on one machine with Docker.
 
 The hub runs on Cloudflare Workers with Postgres through Hyperdrive, or on Node/Docker with Postgres directly. Each Runner is a separate Node process. The hub assigns jobs to connected Runners that report available capacity. A job's journal and Workspace remain on its Runner's host.
 
 ## Not in this release
 
 - A Runner's model is chosen when it starts; a job cannot choose its own.
-- A job returns one JSON output and the files its agent puts in its Workspace's `artifacts` folder, at most 1,000 files and 100 MiB in all. Only a succeeded job returns files: a failed or cancelled job's stay in its Workspace on the Runner's host, and resuming the job can deliver them.
-- Results are read by polling the CLI or the HTTP API. There is no callback and no web UI.
+- Only a succeeded job returns its files, at most 1,000 and 100 MiB in all. A failed or cancelled job's stay in its Workspace on the Runner's host, and resuming the job can deliver them.
+- Results are read in the dashboard, or by polling the CLI or the HTTP API. There is no callback.
 - Jobs do not move between hosts. A job runs where it was placed, with its journal and Workspace there.
 - Events remain in Postgres. Deployments must account for database growth.
 - The Docker hub runs as one process; multiple replicas do not coordinate Runner connections.

@@ -10,6 +10,12 @@ import type { RunnerId } from "../db/types.ts";
 import type { RunnerSockets } from "./runner-sockets.ts";
 
 /**
+ * How long a request may take to arrive whole, its headers still within Node's own minute: Node's
+ * default of five minutes would cut off a file of `MAX_FILE_BYTES` on any uplink under 3 Mbit/s.
+ */
+const REQUEST_TIMEOUT_MS = 30 * 60_000;
+
+/**
  * Serves `fetch`, the app's handler, on `port` at `hostname`, or on every interface without one,
  * and opens Runners' WebSockets as `decideUpgrade` decides.
  *
@@ -51,9 +57,12 @@ export async function startServer(
   });
   // once() rejects bind failures for the entry point to report. Hono's listening callback installs
   // the runtime error listener before once() releases its startup listener.
-  const server = serve({ fetch, port, hostname }, () => {
-    server.on("error", (error) => console.error("Hub server error:", ensureError(error).message));
-  });
+  const server = serve(
+    { fetch, port, hostname, serverOptions: { requestTimeout: REQUEST_TIMEOUT_MS } },
+    () => {
+      server.on("error", (error) => console.error("Hub server error:", ensureError(error).message));
+    },
+  );
   // Without a `createServer` option, Hono serves plain HTTP, which `upgrade` below relies on.
   if (!(server instanceof Server)) throw new Error("The hub's server is not an HTTP/1 server");
   server.on("upgrade", (request, socket, head) => {

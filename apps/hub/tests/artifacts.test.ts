@@ -38,7 +38,7 @@ test("files an agent leaves in artifacts/ are downloaded from its succeeded job,
   try {
     // Incompressible and larger than several of the hub's chunks.
     const script =
-      "mkdir -p artifacts/charts && head -c 5000000 /dev/urandom > 'artifacts/charts/été 1.png' && touch artifacts/empty.txt && ln -s charts artifacts/latest && sha256sum artifacts/charts/*.png";
+      "mkdir -p artifacts/charts && head -c 5000000 /dev/urandom > 'artifacts/charts/été 1.png' && touch artifacts/empty.txt && mkdir -p artifacts/repo/.git && echo main > artifacts/repo/.git/HEAD && ln -s charts artifacts/latest && sha256sum artifacts/charts/*.png";
     let digest = "";
     let refused = "";
     system.model.setResponses([
@@ -65,6 +65,7 @@ test("files an agent leaves in artifacts/ are downloaded from its succeeded job,
       artifacts: [
         { path: "charts/été 1.png", digest, sizeBytes: 5_000_000 },
         { path: "empty.txt", digest: digestOf(""), sizeBytes: 0 },
+        { path: "repo/.git/HEAD", ...blobRef("main\n") },
       ],
     });
     const chart = await download(key, id, "charts/%C3%A9t%C3%A9%201.png");
@@ -98,7 +99,7 @@ test("only the job's own Runner uploads its artifacts, and callers see those its
       api.uploadArtifact({
         params: { id, path: "report.html" },
         headers: { "content-length": Buffer.byteLength(content) },
-        body: new Blob([content]),
+        body: new Blob([content]).stream(),
       });
     await expect(upload(other, succeeding.id, "Not its Runner.")).rejects.toMatchObject({
       code: "NOT_FOUND",

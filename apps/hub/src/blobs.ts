@@ -416,7 +416,8 @@ function writeChunks(uploadId: UploadId, body: ReadableStream<Uint8Array>) {
 
 /**
  * Deletes what no longer needs keeping: Organizations' expired holds of Blobs, uploads never
- * published, and blobs nothing uses, a few at a time, skipping any a submission or deletion holds.
+ * published, the artifacts of jobs the hub ended itself, as when it cancels a paused one, where a
+ * Runner's report of an end deletes them at once, and blobs nothing uses, a few at a time, skipping any a submission or deletion holds.
  * Run every hour by the platform's scheduler.
  */
 export const sweepUnusedBlobs = Db.use((database) =>
@@ -427,6 +428,12 @@ export const sweepUnusedBlobs = Db.use((database) =>
       .deleteFrom("upload")
       .where("sha256", "is", null)
       .where("expiresAt", "<=", now)
+      .execute();
+    await db
+      .deleteFrom("artifact")
+      .using("job")
+      .whereRef("job.id", "=", "artifact.jobId")
+      .where("job.status", "in", ["failed", "cancelled"])
       .execute();
     for (;;) {
       const deleted = await db.transaction().execute(async (trx) => {

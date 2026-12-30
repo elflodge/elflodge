@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink } from "node:fs/promises";
 import type { RequestListener } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -41,7 +41,7 @@ function hubServing(served: string): RequestListener {
   };
 }
 
-test("jobs download saves a job's files at their paths, and neither overwrites a file nor keeps a damaged one", async () => {
+test("jobs download saves a job's files at their paths, and never overwrites a file, writes outside the folder or keeps a damaged one", async () => {
   const cwd = await mkdtemp(path.join(tmpdir(), "jobs-download-"));
   onTestFinished(() => rm(cwd, { recursive: true }));
   const download = (served: string, dir: string) =>
@@ -58,6 +58,12 @@ test("jobs download saves a job's files at their paths, and neither overwrites a
     stderr: expect.stringContaining("already exists"),
   });
   expect(await readFile(path.join(cwd, "q3/reports/q3.md"), "utf8")).toBe(REPORT);
+
+  await mkdir(path.join(cwd, "elsewhere"));
+  await mkdir(path.join(cwd, "linked"));
+  await symlink("../elsewhere", path.join(cwd, "linked/reports"));
+  expect(await download(REPORT, "linked")).toMatchObject({ exitCode: 1 });
+  expect(await readdir(path.join(cwd, "elsewhere"))).toEqual([]);
 
   expect(await download("Revenue grew", "damaged")).toMatchObject({ exitCode: 1 });
   expect(await readdir(path.join(cwd, "damaged/reports"))).toEqual([]);
