@@ -341,8 +341,8 @@ export function JobControls(props: {
         </Show>
         <Show when={!canCancel()}>
           <p class="control-note" id="delete-note">
-            Delete removes its input, Input files, Events and Output for good. Its Usage record
-            stays.
+            Delete removes its input, Input files, Events, Output and Artifacts for good. Its Usage
+            record stays.
           </p>
         </Show>
       </Show>
@@ -393,7 +393,7 @@ export function JobControls(props: {
             <p>{cancelConsequence(props.job)}</p>
           ) : (
             <p>
-              Its input, Input files, Events and Output go from the hub now
+              Its input, Input files, Events, Output and Artifacts go from the hub now
               <Show when={!!props.job.runner}>
                 {props.job.runner?.name
                   ? `, and from ${props.job.runner.name} once that Runner has deleted its files`

@@ -2,12 +2,12 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { zstdDecompressSync } from "node:zlib";
 
-import { ORPCError } from "@orpc/client";
-import { type ListedInputFile, problemOf } from "contract";
-import { Data, Duration, Effect, type FileSystem, Schedule } from "effect";
+import type { ListedInputFile } from "contract";
+import { Data, Duration, Effect, type FileSystem } from "effect";
 import ensureError from "ensure-error";
 
 import { type AgentSettings, type HubHttpClient, jobPaths } from "./agent.ts";
+import { requestHub } from "./hub-requests.ts";
 
 // A job's Input files reach its Workspace apart from the hub's answers, which only name them: the
 // Runner downloads each a chunk at a time, one zstd frame per request, decompresses it, and checks
@@ -17,24 +17,6 @@ import { type AgentSettings, type HubHttpClient, jobPaths } from "./agent.ts";
 
 /** A job's Input file that could not be downloaded, naming the file and why. */
 export class InputFileFailed extends Data.TaggedError("InputFileFailed")<{ message: string }> {}
-
-/** A chunk that did not arrive, and whether asking again may bring it. */
-class ChunkUnavailable extends Data.TaggedError("ChunkUnavailable")<{
-  reason: string;
-  transient: boolean;
-}> {}
-
-/** How long one chunk is asked for while the hub cannot answer, before the download fails. */
-const RETRY_DEADLINE = Duration.minutes(5);
-
-/**
- * How one chunk is asked for again while the hub cannot answer, as when it restarts or its database
- * is unreachable: waits of about 1 s growing to 30 s, each varied so Runners do not ask together.
- */
-const RETRIES = Schedule.min([
-  Schedule.exponential(Duration.seconds(1)),
-  Schedule.spaced(Duration.seconds(30)),
-]).pipe(Schedule.jittered);
 
 /**
  * Downloads the job `jobId`'s Input files `files` from the hub into its Workspace's `inputs/`,
@@ -107,9 +89,9 @@ function downloadFile(
       let written = 0;
       for (let index = 0; written < file.originalSizeBytes; index++) {
         const frame = yield* fetchChunk(hubHttp, jobId, file.path, index).pipe(
-          Effect.catchTag("ChunkUnavailable", (unavailable) =>
+          Effect.catchTag("HubRequestFailed", ({ reason }) =>
             Effect.fail(
-              new InputFileFailed({ message: inputFileMessage(file, unavailable.reason) }),
+              new InputFileFailed({ message: inputFileMessage(file, `chunk ${index}: ${reason}`) }),
             ),
           ),
         );
@@ -144,53 +126,17 @@ function downloadFile(
   );
 }
 
-/** How long one request for a chunk may take, so a hub that stops answering is asked again. */
+/** How long one request for a chunk may take. */
 const CHUNK_TIMEOUT = Duration.seconds(60);
 
 /** Chunk `index` of the job's Input file at `path`, as one zstd frame, asked for again while it may come. */
 function fetchChunk(hubHttp: HubHttpClient, jobId: string, filePath: string, index: number) {
-  return Effect.tryPromise({
-    try: async (signal) =>
+  return requestHub(
+    async (signal) =>
       (await hubHttp.getInputFileChunk({ id: jobId, path: filePath, index }, { signal })).bytes(),
-    catch: (cause) => {
-      // The status of an answer from the hub's side, a proxy's included, from the Problem Details
-      // the contract's link keeps; an error oRPC raises itself, such as an answer the contract does
-      // not allow, has none. Any other failure is the hub not reached, or its answer broken off.
-      const status = cause instanceof ORPCError ? (problemOf(cause)?.status ?? 0) : 503;
-      if (status === 404) {
-        return new ChunkUnavailable({
-          reason: `chunk ${index} is not on the hub, or the job is no longer placed on this Runner`,
-          transient: false,
-        });
-      }
-      return new ChunkUnavailable({
-        reason: `chunk ${index}: ${ensureError(cause).message}`,
-        transient: status === 429 || status >= 500,
-      });
+    {
+      timeout: CHUNK_TIMEOUT,
+      notFound: "it is not on the hub, or the job is no longer placed on this Runner",
     },
-  }).pipe(
-    // Interrupting the request aborts it through its signal.
-    Effect.timeoutOrElse({
-      duration: CHUNK_TIMEOUT,
-      orElse: () =>
-        Effect.fail(
-          new ChunkUnavailable({
-            reason: `chunk ${index} did not arrive within ${Duration.format(CHUNK_TIMEOUT)}`,
-            transient: true,
-          }),
-        ),
-    }),
-    Effect.retry({ schedule: RETRIES, while: (unavailable) => unavailable.transient }),
-    // The schedule's limit is checked between attempts, so the last attempt could run past it.
-    Effect.timeoutOrElse({
-      duration: RETRY_DEADLINE,
-      orElse: () =>
-        Effect.fail(
-          new ChunkUnavailable({
-            reason: `chunk ${index} did not arrive within ${Duration.format(RETRY_DEADLINE)}`,
-            transient: false,
-          }),
-        ),
-    }),
   );
 }

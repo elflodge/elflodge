@@ -3,11 +3,12 @@ import { openapi } from "@orpc/openapi";
 import * as z from "zod/mini";
 
 import {
+  artifactPathSchema,
+  artifactSchema,
   batchIdSchema,
   blobRefSchema,
   customIdSchema,
   digestSchema,
-  fileSizeBytesSchema,
   inputFilesSchema,
   inputSchema,
   instructionsSchema,
@@ -25,6 +26,7 @@ import {
   strictOutputContractSchema,
   textSchema,
   uniqueBy,
+  uploadRequestShape,
 } from "./job.ts";
 import { byAnyone, byKeyOrMember, byMember, forAnyone, forMembers, NotFound } from "./procedure.ts";
 import {
@@ -342,6 +344,12 @@ export const jobSchema = z
       status: z.literal("succeeded"),
       /** The job's output. Absent once the job is deleted, as its content is. */
       output: z.optional(z.unknown()),
+      /**
+       * The files the job's agent left for the caller in its Workspace's `artifacts/` folder, by
+       * path; `GET /jobs/{id}/artifacts/{path}` downloads one. Absent once the job is deleted, as
+       * its content is.
+       */
+      artifacts: z.optional(z.array(artifactSchema)),
     }),
     z.extend(jobBaseSchema, {
       status: z.literal("failed"),
@@ -1129,22 +1137,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
       .input(
         z.object({
           params: z.strictObject({ digest: digestSchema }),
-          headers: z.object({
-            // Coerced from the header's text by the hub's coercion plugin. A browser sends its own,
-            // from a `Blob` body, and drops one its caller sets.
-            "content-length": fileSizeBytesSchema.check(z.describe("The file's size in bytes.")),
-          }),
-          // The request's bytes: a stream, as a program reading a file sends them, or a `Blob`,
-          // such as a `File`, as a browser sends them: the browser knows a `Blob`'s size and sends
-          // the `Content-Length` the hub requires. The hub reads either as a stream, which oRPC
-          // hands over without reading it first. Its JSON Schema is a file's.
-          body: z.union([z.instanceof(ReadableStream<Uint8Array>), z.instanceof(Blob)]).check(
-            z.meta({
-              type: "string",
-              format: "binary",
-              contentMediaType: "application/octet-stream",
-            }),
-          ),
+          ...uploadRequestShape,
         }),
       )
       .output(blobRefSchema),
@@ -1277,6 +1270,31 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
       )
       .input(jobRefSchema)
       .output(jobSchema),
+    downloadArtifact: forMembers
+      .errors({ [NotFound.code]: NotFound })
+      .meta(
+        openapi({
+          method: "GET",
+          path: "/jobs/{id}/artifacts/{+path}",
+          outputStructure: "detailed",
+          responseBodyHint: "octet-stream",
+          description:
+            "Downloads one of a succeeded job's artifacts, the files its agent left for the caller, by its path in the job's `artifacts`, always as an attachment. Not found while the job has not succeeded: a failed or cancelled job's files stay on its Runner, and resuming the job can deliver them.",
+        }),
+        ...byKeyOrMember({ job: ["read"] }),
+      )
+      .input(
+        z.strictObject({
+          ...jobRefSchema.shape,
+          path: artifactPathSchema.check(z.describe("The artifact's path, its `/` unencoded.")),
+        }),
+      )
+      .output(
+        z.object({
+          headers: z.record(z.string(), z.string()),
+          body: uploadRequestShape.body,
+        }),
+      ),
     pause: forMembers
       .errors({ [NotFound.code]: NotFound, [ControlRefused.code]: ControlRefused })
       .meta(

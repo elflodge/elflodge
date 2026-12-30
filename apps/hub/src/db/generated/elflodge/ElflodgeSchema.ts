@@ -3,6 +3,7 @@
 
 import type { default as AccountTable } from "./Account.js";
 import type { default as ApikeyTable } from "./Apikey.js";
+import type { default as ArtifactTable } from "./Artifact.js";
 import type { default as BatchTable } from "./Batch.js";
 import type { default as BatchInputFileTable } from "./BatchInputFile.js";
 import type { default as BlobTable } from "./Blob.js";
@@ -33,6 +34,8 @@ export default interface ElflodgeSchema {
   jobEventChunk: JobEventChunkTable;
 
   organizationSettings: OrganizationSettingsTable;
+
+  artifact: ArtifactTable;
 
   jobProgress: JobProgressTable;
 

@@ -28,6 +28,7 @@ import { obj, opt, str, unknown } from "@earendil-works/pi-schema";
 import type { ExtensionHost } from "@elflodge/pi-durable-extension-adapter";
 import type { ContractRouterClient } from "@orpc/contract";
 import {
+  type Artifact,
   type Failure,
   type Intent,
   type JobContent,
@@ -52,6 +53,7 @@ import ensureError from "ensure-error";
 import { compileSchema } from "json-schema-library";
 import * as z from "zod/mini";
 
+import { ARTIFACT_LIMITS, ARTIFACTS_FOLDER, uploadArtifacts } from "./artifacts.ts";
 import { describeFailures, webAccessGuard } from "./extensions.ts";
 import {
   appendUnderRequest,
@@ -94,7 +96,7 @@ export interface AgentSettings {
   jobsDir: string;
   /** The Runner's file system, where it looks for jobs' journals. */
   fileSystem: FileSystem.FileSystem;
-  /** The Runner's HTTP calls, made with its own key, which jobs' Input files are downloaded with. */
+  /** The Runner's HTTP calls, made with its own key, which jobs' files are downloaded and uploaded with. */
   hubHttp: HubHttpClient;
   environments: JobEnvironments;
   /** Makes the models a job's journal is opened with, kept until the scope closes (`RunnerOptions`). */
@@ -123,9 +125,9 @@ const FILES_ONLY_NOTE = "Follow your instructions, using your files in the `inpu
 /**
  * The output `submit_output` accepted first, committed in its own transaction before the call's
  * result, so a restart keeps it even when the call itself was cut off; absent until one is accepted,
- * since `null` is itself an output.
+ * since `null` is itself an output. With it, the artifacts uploaded for it.
  */
-const AcceptedOutput = defineDoc<{ output?: JsonValue }>({
+const AcceptedOutput = defineDoc<{ output?: JsonValue; artifacts?: Artifact[] }>({
   kind: "elflodge.output",
   version: 1,
   scope: "conversation",
@@ -260,6 +262,7 @@ const MKTEMP_ON_MACOS =
  */
 const runnerInstructions = (networkNote: string | undefined) =>
   `You are running a job unattended; nobody will answer questions. Your Workspace, where your files are and your commands run, is the current directory; the job's Input files, if any, are in its \`inputs\` folder. For temporary files, use the directory in $TMPDIR, not /tmp${MKTEMP_ON_MACOS}. To read a PDF, \`pdftotext\` extracts its text and \`pdftoppm\` renders its pages as images.${networkNote === undefined ? "" : ` ${networkNote}`}
+To give the caller files along with the output, such as a report or an image, put them in the \`${ARTIFACTS_FOLDER}\` folder before you submit: ${ARTIFACT_LIMITS}. Files elsewhere are not delivered.
 When the work is complete, call submit_output once with the complete output: as \`value\`, or, for a large output or one a script produced, as the \`path\` of a JSON file in the Workspace. The output is checked against the job's Output contract; if it is rejected, correct it and submit again. A reply in prose does not complete the job.`;
 
 // Pi applies an afterTools decision through a child task after all calls in the round settle.
@@ -281,7 +284,7 @@ const finishOutput = defineTask<null, { phase: "finish" }, AfterToolsDecision>({
     runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), context),
 });
 
-function submitOutputTool(schema: Record<string, unknown>) {
+function submitOutputTool(hubHttp: HubHttpClient, jobId: string, schema: Record<string, unknown>) {
   const contract = compileSchema(schema);
   return defineTool({
     name: "submit_output",
@@ -298,10 +301,11 @@ function submitOutputTool(schema: Record<string, unknown>) {
       const hasValue = submittedValue !== undefined;
       const hasPath = outputPath !== undefined;
       if (hasValue === hasPath) throw new Error("Give exactly one of `value` and `path`");
+      const { env } = api;
+      if (!env) throw new Error("The Workspace is not available");
       let input: unknown = submittedValue;
       if (hasPath) {
-        if (!api.env) throw new Error("The Workspace is not available");
-        const text = await api.env.readTextFile(outputPath, context);
+        const text = await env.readTextFile(outputPath, context);
         if (!text.ok) throw new Error(`Cannot read ${outputPath}: ${text.error.message}`);
         try {
           input = JSON.parse(text.value);
@@ -321,15 +325,17 @@ function submitOutputTool(schema: Record<string, unknown>) {
         const problems = errors.map((error) => `- ${error.message}`).join("\n");
         throw new Error(`The output does not match the Output contract:\n${problems}`);
       }
+      const artifacts = await uploadArtifacts(hubHttp, jobId, env, context);
       // The first accepted output is the job's, as when the model submits twice in one round.
       const first = await api.commit(async (tx) => {
         const accepted = await tx.doc(AcceptedOutput, api.conversationId);
         if (accepted.output !== undefined) return false;
         accepted.output = value;
+        accepted.artifacts = artifacts;
         return true;
       }, context);
       const text = first
-        ? "Output accepted."
+        ? `Output accepted${artifacts.length === 0 ? "" : `, with the files in \`${ARTIFACTS_FOLDER}\``}.`
         : "An output was already accepted; this one is ignored.";
       return { output: [{ type: "text", text }], control: { terminate: true } };
     },
@@ -378,7 +384,7 @@ export function openJob(
     const registry = createRegistry();
     const runnerExtension = defineExtension({
       name: "elflodge",
-      tools: [submitOutputTool(job.outputContract.schema)],
+      tools: [submitOutputTool(options.hubHttp, jobId, job.outputContract.schema)],
       tasks: [finishOutput],
       hooks: [
         hook(GenerationTask, {
@@ -420,7 +426,10 @@ export function openJob(
     registry.install(runnerExtension);
     // A job's first run downloaded its Input files into the Workspace before this; a later one
     // keeps the agent's edits to them.
-    yield* Effect.promise(() => mkdir(paths.workspace, { recursive: true }));
+    // The folder for artifacts is there for the agent to put files in, whatever tool it writes with.
+    yield* Effect.promise(() =>
+      mkdir(path.join(paths.workspace, ARTIFACTS_FOLDER), { recursive: true }),
+    );
     // Made before the rest of the job, so they go after its journal and its extensions have closed.
     const models = yield* options.jobModels;
     // The sandbox has a scope of its own, which `runAgent` closes once the agent has stopped, while
@@ -649,12 +658,12 @@ export function openJob(
       // An agent that stopped without an accepted output fails the job at once; reminding it
       // first is planned.
       // JSON holds no `undefined`, so an output that is absent was never accepted.
-      const output = accepted?.output;
+      const { output, artifacts = [] } = accepted ?? {};
       const timestamp = Date.now();
       yield* Effect.promise(() =>
         output === undefined
           ? submitClosing(root, options.runId, JobFailed, { timestamp, ...failure })
-          : submitClosing(root, options.runId, JobSucceeded, { timestamp, output }),
+          : submitClosing(root, options.runId, JobSucceeded, { timestamp, output, artifacts }),
       );
     }).pipe(
       // Unless interrupted, the sandbox goes once the agent stops, and with it every process the
@@ -743,12 +752,12 @@ export function recordStop(
     // Background work, such as a compaction, is aborted too, as at the job's own end.
     yield* Effect.promise(() => root.abort(context, { background: true }));
     // Read once the work is settled, so nothing runs to change it.
-    const output = (yield* Effect.promise(() => journal.snapshot(AcceptedOutput, root.id, context)))
-      ?.output;
+    const { output, artifacts = [] } =
+      (yield* Effect.promise(() => journal.snapshot(AcceptedOutput, root.id, context))) ?? {};
     const timestamp = Date.now();
     yield* Effect.promise(() => {
       if (output !== undefined) {
-        return submitClosing(root, runId, JobSucceeded, { timestamp, output });
+        return submitClosing(root, runId, JobSucceeded, { timestamp, output, artifacts });
       }
       return intent === "cancel"
         ? submitClosing(root, runId, JobCancelled, { timestamp })

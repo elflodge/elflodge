@@ -5,11 +5,13 @@ import {
   FINAL_JOB_STATUSES,
   JOB_RESUMED,
   JOB_STARTED,
+  type Artifact,
   type Job,
 } from "contract";
-import { Show, createMemo, latest } from "solid-js";
+import { For, Show, createMemo, latest } from "solid-js";
 
 import { duration, spokenDuration } from "../duration.ts";
+import { formatBytes } from "../format-bytes.ts";
 import { DATE_TIME_SECONDS, TIME_SECONDS, USD_BUDGET, formatCount, formatUsd } from "../format.ts";
 import type { TimedEvent } from "../job-runs.ts";
 import { orpc } from "../query.ts";
@@ -262,6 +264,34 @@ export function JobOutputOrFailure(props: { text: string; failure?: boolean }) {
         wraps={props.failure}
         wholeTextLabel={props.failure ? "Show the whole message" : undefined}
       />
+    </section>
+  );
+}
+
+/** The files a succeeded job's agent left for the caller, each a link that downloads it. */
+export function JobArtifacts(props: { jobId: string; artifacts: readonly Artifact[] }) {
+  // The hub serves the file on the page's own origin, always as an attachment.
+  const address = (path: string) =>
+    `/jobs/${props.jobId}/artifacts/${path.split("/").map(encodeURIComponent).join("/")}`;
+  return (
+    <section class="record-section" aria-labelledby="artifacts">
+      <h2 id="artifacts">Artifacts</h2>
+      <ul class="flex flex-col gap-1">
+        <For each={props.artifacts} keyed={(artifact) => artifact.path}>
+          {(artifact) => (
+            <li class="flex justify-between gap-3">
+              <a
+                class="stands-alone font-mono wrap-anywhere"
+                href={address(artifact().path)}
+                download
+              >
+                {artifact().path}
+              </a>{" "}
+              <span class="whitespace-nowrap">{formatBytes(artifact().sizeBytes)}</span>
+            </li>
+          )}
+        </For>
+      </ul>
     </section>
   );
 }

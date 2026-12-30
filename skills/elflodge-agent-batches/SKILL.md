@@ -63,9 +63,9 @@ After submission, verify the Batch ID and submitted count match the intended wor
 
 ## Collect and recover
 
-`output.jsonl` holds success records shaped as `{customId, status, output}`; `error.jsonl` holds the other outcomes, with failure reasons where available. A file is absent when it has no records. Check `output`, not the wrapper, against the task's expected answer: schema validation checks structure, not truth or completeness.
+`output.jsonl` holds success records shaped as `{customId, id, status, output}`; `error.jsonl` holds the other outcomes, with failure reasons where available. A file is absent when it has no records. To get files back, such as reports or images, tell the agent in the instructions to put them in its `artifacts` folder; they are saved in `artifacts/<id>/`, and the record lists them as `artifacts`. Check `output`, not the wrapper, against the task's expected answer: schema validation checks structure, not truth or completeness.
 
-For an existing Batch, first inspect `batches get --id ID`. Recover the original submission details from saved files; ask for missing details rather than inventing them. To collect, repeat the original `batches submit` command with the same ID, inputs, instructions and schema, `--wait`, and a fresh `--output-dir`. A destination that already holds `output.jsonl` or `error.jsonl` is refused, including after a partial save. Keep those files as evidence and pick a new directory each attempt.
+For an existing Batch, first inspect `batches get --id ID`. Recover the original submission details from saved files; ask for missing details rather than inventing them. To collect, repeat the original `batches submit` command with the same ID, inputs, instructions and schema, `--wait`, and a fresh `--output-dir`. A destination that already holds `output.jsonl`, `error.jsonl` or `artifacts` is refused, including after a partial save. Keep those files as evidence and pick a new directory each attempt.
 
 When the waiter exits:
 

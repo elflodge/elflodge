@@ -125,6 +125,46 @@ export const strictBlobRefSchema = z.strictObject(blobRefSchema.shape);
  */
 export const inputFileSchema = z.extend(strictBlobRefSchema, { path: filePathSchema });
 
+/** The most files a job may leave as artifacts. */
+export const MAX_ARTIFACTS = 1000;
+
+/** The most bytes a job's artifacts may hold together: one of them may be as large as an Input file. */
+export const MAX_ARTIFACTS_BYTES = MAX_FILE_BYTES;
+
+/** The most bytes of an artifact's path, which the hub indexes. */
+const MAX_ARTIFACT_PATH_BYTES = 1024;
+
+/** An artifact's path in the job's `artifacts` folder, as an Input file's in `inputs`, but shorter. */
+export const artifactPathSchema = filePathSchema.check(
+  z.refine(
+    (path) => utf8Length(path) <= MAX_ARTIFACT_PATH_BYTES,
+    `Must be at most ${MAX_ARTIFACT_PATH_BYTES} bytes`,
+  ),
+);
+
+/** An artifact: its path in the job's `artifacts` folder and the stored content it holds. */
+export const artifactSchema = z.extend(blobRefSchema, { path: artifactPathSchema });
+export type Artifact = z.infer<typeof artifactSchema>;
+
+/**
+ * An upload's request: the file's size, and its bytes as a stream, as a program reading a file sends
+ * them, or a `Blob`, such as a `File`, as a browser sends them: the browser knows a `Blob`'s size and
+ * sends the `Content-Length` the hub requires. The hub reads either as a stream, which oRPC hands
+ * over without reading it first. The body's JSON Schema is a file's.
+ */
+export const uploadRequestShape = {
+  headers: z.object({
+    // Coerced from the header's text by the hub's coercion plugin. A browser sends its own,
+    // from a `Blob` body, and drops one its caller sets.
+    "content-length": fileSizeBytesSchema.check(z.describe("The file's size in bytes.")),
+  }),
+  body: z
+    .union([z.instanceof(ReadableStream<Uint8Array>), z.instanceof(Blob)])
+    .check(
+      z.meta({ type: "string", format: "binary", contentMediaType: "application/octet-stream" }),
+    ),
+};
+
 /**
  * A reader of a list's texts at the member `key`: of each item that has one, the text with the
  * item's index, in the list's order. Its schema is built once, here, as a check reads every list.

@@ -20,6 +20,7 @@ import {
   type Agent,
   agentSchema,
   apiContract,
+  type Artifact,
   asError,
   type Batch,
   batchCreationSchema,
@@ -359,10 +360,12 @@ function commandsOf(router: RouterContract): Commands {
   walkProcedureContractsSync(router, (procedure, path) => {
     // The commands mirror the API where that makes sense; the `blobs` calls are low-level content
     // transfer, which `batches submit` does for the caller, hashing local files and uploading the
-    // missing ones, so they have no commands. The command line authenticates with an API key only,
-    // so a call only a member makes has no command either.
+    // missing ones, so they have no commands, and nor does a call answering with a file's bytes,
+    // which `jobs download` saves. The command line authenticates with an API key only, so a call
+    // only a member makes has no command either.
     const permissions = getAccess(procedure)?.key;
     if (!Array.isArrayNonEmpty(path) || path[0] === "blobs" || !permissions) return;
+    if (getOpenAPIMeta(procedure)?.responseBodyHint === "octet-stream") return;
     set(commands, path, command(procedure, path, permissions));
   });
   return commands;
@@ -514,6 +517,108 @@ function waitCommand() {
       ),
     );
 }
+
+/** `jobs download`: saves a succeeded job's artifacts, and prints the list of them. */
+function downloadCommand() {
+  return os
+    .meta({
+      description:
+        "Downloads the files a succeeded job's agent left for you, its artifacts, and prints the list of them. A file that already exists is never overwritten.",
+    })
+    .input(
+      z.extend(jobRefSchema, {
+        outputDir: z
+          ._default(z.string(), ".")
+          .check(
+            z.describe(
+              "The folder to save the files in, at their paths, made if absent; the current one by default",
+            ),
+          ),
+      }),
+    )
+    .handler(({ input: { id, outputDir } }) =>
+      runToEnd(
+        Effect.gen(function* () {
+          const client = yield* apiClient;
+          const job = yield* hubCall((signal) => client.jobs.get({ id }, { signal })).pipe(
+            Effect.retry(retryTransient),
+          );
+          if (job.status !== "succeeded") {
+            yield* Effect.fail(
+              new Error(
+                `The job is ${job.status}; only a succeeded job's files can be downloaded.${job.status === "failed" ? " Its files are on its Runner, and resuming the job can deliver them." : ""}`,
+              ),
+            );
+            return;
+          }
+          const artifacts = job.artifacts ?? [];
+          yield* saveArtifacts(client, id, artifacts, outputDir);
+          yield* printStep(artifacts);
+        }).pipe(Effect.mapError(commandError)),
+      ),
+    );
+}
+
+/**
+ * Downloads the job `id`'s `artifacts` into the folder `dir`, at their paths, each checked against
+ * its digest; a file that fails is removed, and one already there is left as it is and fails.
+ */
+const saveArtifacts = Effect.fnUntraced(function* (
+  client: ApiClient,
+  id: string,
+  artifacts: readonly Artifact[],
+  dir: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const root = path.resolve(dir);
+  const save = Effect.fnUntraced(function* (artifact: Artifact) {
+    // The contract checks each path as it arrives (`filePathSchema`): relative, without `..`.
+    // Checked again here, where it becomes a place to write.
+    const target = path.resolve(root, artifact.path);
+    if (!target.startsWith(root.endsWith(path.sep) ? root : `${root}${path.sep}`)) {
+      yield* Effect.fail(new Error(`The artifact ${artifact.path} is not inside ${dir}`));
+    }
+    const { body } = yield* hubCall((signal) =>
+      client.jobs.downloadArtifact({ id, path: artifact.path }, { signal }),
+    );
+    yield* fs.makeDirectory(path.dirname(target), { recursive: true });
+    const file = yield* fs
+      .open(target, { flag: "wx", mode: 0o600 })
+      .pipe(
+        Effect.catchReason("PlatformError", "AlreadyExists", () =>
+          Effect.fail(new Error(`${target} already exists; choose a new --output-dir`)),
+        ),
+      );
+    const hash = createHash("sha256");
+    yield* Stream.fromReadableStream({
+      evaluate: () => (body instanceof Blob ? body.stream() : body),
+      onError: (error) => error,
+    }).pipe(
+      Stream.runForEach((bytes) => {
+        hash.update(bytes);
+        return file.writeAll(bytes);
+      }),
+      Effect.andThen(
+        Effect.suspend(() =>
+          `sha256:${hash.digest("hex")}` === artifact.digest
+            ? Effect.void
+            : Effect.fail(
+                new Error(`${artifact.path} arrived with other bytes than the hub lists`),
+              ),
+        ),
+      ),
+      Effect.onError(() => Effect.ignore(fs.remove(target))),
+    );
+  }, Effect.scoped);
+  yield* Effect.forEach(
+    artifacts,
+    (artifact) => save(artifact).pipe(Effect.retry(retryTransient)),
+    {
+      concurrency: SUGGESTED_AT_ONCE,
+    },
+  );
+});
 
 /**
  * Says on stderr when a waited-for job's status turns unknown and when it is known again, also
@@ -878,11 +983,22 @@ function submissionGroups(
   });
 }
 
-/** The line `batches submit --wait --output-dir` saves for a job: its output, or why it failed. */
+/** The folder of `--output-dir` holding a folder of artifacts for each job that left any, by job ID. */
+const ARTIFACTS_DIR = "artifacts";
+
+/**
+ * The line `batches submit --wait --output-dir` saves for a job: its output, and its artifacts if it
+ * left any, or why it failed. Its ID names its folder of artifacts, as a custom ID may not be a
+ * file's name.
+ */
 function jobLine(customId: string, job: Job) {
-  if (job.status === "succeeded") return { customId, status: job.status, output: job.output };
-  if (job.status === "failed") return { customId, status: job.status, failure: job.failure };
-  return { customId, status: job.status };
+  const { id, status } = job;
+  if (status === "succeeded") {
+    const { output, artifacts = [] } = job;
+    return { customId, id, status, output, ...(artifacts.length > 0 && { artifacts }) };
+  }
+  if (status === "failed") return { customId, id, status, failure: job.failure };
+  return { customId, id, status };
 }
 type JobLine = ReturnType<typeof jobLine>;
 
@@ -940,8 +1056,8 @@ function fileIn(path: Path.Path, dir: string, name: string) {
 
 /**
  * Prepares the folder `--output-dir` names before anything is sent, as openai-cli does: makes it
- * if absent, for its owner alone, and refuses it if it holds either file already, so a finished
- * wait never overwrites one.
+ * if absent, for its owner alone, and refuses it if it holds what a wait saves already, so a
+ * finished wait never overwrites any.
  */
 const prepareOutputDir = Effect.fnUntraced(function* (dir: string) {
   const fs = yield* FileSystem.FileSystem;
@@ -953,7 +1069,7 @@ const prepareOutputDir = Effect.fnUntraced(function* (dir: string) {
   if ((yield* fs.stat(dir)).type !== "Directory") {
     yield* Effect.fail(new Error(`${dir} is not a folder`));
   }
-  for (const name of ["output.jsonl", "error.jsonl"]) {
+  for (const name of ["output.jsonl", "error.jsonl", ARTIFACTS_DIR]) {
     const file = fileIn(path, dir, name);
     // `lstat`, so a link counts as the file being there, even a link to nothing.
     const there = yield* fs.lstat(file).pipe(
@@ -967,7 +1083,8 @@ const prepareOutputDir = Effect.fnUntraced(function* (dir: string) {
 /**
  * Reads the line of each of `jobs`, by its custom ID and job ID, and saves them, in order, in
  * `dir`: those that succeeded in `output.jsonl`, the rest in `error.jsonl`, leaving out a file
- * that would hold none, as openai-cli does. Where a person watches, stderr says which it saved.
+ * that would hold none, as openai-cli does, then downloads the artifacts of those that left any.
+ * Where a person watches, stderr says what it saved.
  */
 const saveJobLines = Effect.fnUntraced(function* (
   client: ApiClient,
@@ -1008,6 +1125,19 @@ const saveJobLines = Effect.fnUntraced(function* (
     if (kept.length > 0 && personWatches()) {
       yield* Effect.sync(() => process.stderr.write(`Saved "${file}"\n`));
     }
+  }
+  const artifactsDir = fileIn(path, dir, ARTIFACTS_DIR);
+  let files = 0;
+  for (const { id, artifacts = [] } of succeeded) {
+    yield* saveArtifacts(client, id, artifacts, path.join(artifactsDir, id));
+    files += artifacts.length;
+  }
+  if (files > 0 && personWatches()) {
+    yield* Effect.sync(() =>
+      process.stderr.write(
+        `Saved ${files} ${files === 1 ? "file" : "files"} in "${artifactsDir}"\n`,
+      ),
+    );
   }
 });
 
@@ -1224,7 +1354,7 @@ function submitBatchCommand() {
               .string()
               .check(
                 z.describe(
-                  "With --wait, save each job's line in this folder, made if absent: output.jsonl for those that succeeded, error.jsonl for the rest; neither may exist yet",
+                  "With --wait, save each job's line in this folder, made if absent: output.jsonl for those that succeeded, error.jsonl for the rest, and the files their agents left in artifacts/, a folder per job ID; none may exist yet",
                 ),
               ),
           ),
@@ -1404,7 +1534,12 @@ export function elflodgeCli(version: string) {
         create: createBatchCommand(),
         submit: submitBatchCommand(),
       },
-      jobs: { submit: submitCommand(), ...commands["jobs"], wait: waitCommand() },
+      jobs: {
+        submit: submitCommand(),
+        ...commands["jobs"],
+        wait: waitCommand(),
+        download: downloadCommand(),
+      },
       stack: stackCommands(version),
     }),
   });
