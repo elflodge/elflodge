@@ -16,31 +16,21 @@ export function countLines(text: string) {
   return size(linesIterator(text));
 }
 
-/**
- * Whether the text in the element `measured` takes is taller than its `--job-preview-lines`, and
- * the limit then: by rendered lines, as one logical line can fill a phone screen when it wraps.
- */
-function createLineLimit() {
-  const [limitExceeded, setLimitExceeded] = createSignal<number>();
+/** How many lines the text in the element given to `measured` takes as the browser wraps it. */
+function createRenderedLines() {
+  const [lines, setLines] = createSignal(0);
   let text: HTMLElement | undefined;
   onSettled(() => {
     const element = text;
     if (!element) return undefined;
     const observer = new ResizeObserver(() => {
-      const style = getComputedStyle(element);
-      const limit = Number(style.getPropertyValue("--job-preview-lines"));
-      setLimitExceeded(
-        element.offsetHeight > limit * parseFloat(style.lineHeight) + 1 ? limit : undefined,
-      );
+      setLines(Math.round(element.offsetHeight / parseFloat(getComputedStyle(element).lineHeight)));
     });
     observer.observe(element);
-    // Its place can change the limit, as the job page does when a job ends: what clips the text
-    // then changes height, though the text itself may not.
-    if (element.parentElement) observer.observe(element.parentElement);
     return () => observer.disconnect();
   });
   return {
-    limitExceeded,
+    lines,
     measured: (element: HTMLElement) => {
       text = element;
     },
@@ -81,34 +71,36 @@ function WholeTextButton(props: {
   );
 }
 
-/** Shorten the text by rendered lines: one logical line can fill a phone screen when it wraps. */
+/**
+ * A text shortened to `lines` rendered lines, as one logical line can fill a phone screen when it
+ * wraps, with a button for the rest.
+ */
 export function TextPreview(props: {
   id: string;
   text: string;
   label: string;
+  lines: number;
   wraps?: boolean;
   wholeTextLabel?: string;
 }) {
-  const { limitExceeded, measured } = createLineLimit();
+  const { lines, measured } = createRenderedLines();
   const [expanded, setExpanded] = createSignal(false);
   return (
-    <CodeBlock class="preview mt-2">
+    <CodeBlock class="preview mt-2" style={{ "--preview-lines": props.lines }}>
       <CodeBlockContent id={props.id} wrap={props.wraps} aria-label={props.label}>
         <CodeBlockLine ref={measured}>{props.text}</CodeBlockLine>
       </CodeBlockContent>
-      <Show when={limitExceeded()} keyed>
-        {(limit) => (
-          <CodeBlockFooter class="justify-center">
-            <WholeTextButton
-              controls={props.id}
-              text={props.text}
-              limit={limit}
-              expanded={expanded()}
-              onToggle={setExpanded}
-              wholeTextLabel={props.wholeTextLabel}
-            />
-          </CodeBlockFooter>
-        )}
+      <Show when={lines() > props.lines}>
+        <CodeBlockFooter class="justify-center">
+          <WholeTextButton
+            controls={props.id}
+            text={props.text}
+            limit={props.lines}
+            expanded={expanded()}
+            onToggle={setExpanded}
+            wholeTextLabel={props.wholeTextLabel}
+          />
+        </CodeBlockFooter>
       </Show>
     </CodeBlock>
   );
@@ -116,31 +108,28 @@ export function TextPreview(props: {
 
 /**
  * Text a person wrote for the agent, its instructions or a job's input, as an Event shows a message:
- * in the sans, wrapping, its line breaks and spaces kept. Shortened as `TextPreview` shortens, to
- * the lines its place gives it in `--job-preview-lines`.
+ * in the sans, wrapping, its line breaks and spaces kept. Shortened as `TextPreview` shortens.
  */
-export function WrittenText(props: { id: string; text: string }) {
-  const { limitExceeded, measured } = createLineLimit();
+export function WrittenText(props: { id: string; text: string; lines: number }) {
+  const { lines, measured } = createRenderedLines();
   const [expanded, setExpanded] = createSignal(false);
   return (
-    <div class="preview written">
-      <p id={props.id} class="preview-text max-w-prose whitespace-pre-wrap">
+    <div class="preview" style={{ "--preview-lines": props.lines }}>
+      <p id={props.id} class="preview-text max-w-prose whitespace-pre-wrap wrap-anywhere">
         <span class="block" ref={measured}>
           {props.text}
         </span>
       </p>
-      <Show when={limitExceeded()} keyed>
-        {(limit) => (
-          <p class="mt-1 -ml-2.5">
-            <WholeTextButton
-              controls={props.id}
-              text={props.text}
-              limit={limit}
-              expanded={expanded()}
-              onToggle={setExpanded}
-            />
-          </p>
-        )}
+      <Show when={lines() > props.lines}>
+        <p class="mt-1 -ml-2.5">
+          <WholeTextButton
+            controls={props.id}
+            text={props.text}
+            limit={props.lines}
+            expanded={expanded()}
+            onToggle={setExpanded}
+          />
+        </p>
       </Show>
     </div>
   );

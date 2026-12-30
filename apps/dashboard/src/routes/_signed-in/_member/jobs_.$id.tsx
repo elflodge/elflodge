@@ -1,11 +1,10 @@
-import { skipToken, useQuery, useQueryClient } from "@tanstack/solid-query";
+import { skipToken, useQuery } from "@tanstack/solid-query";
 import { Link, createFileRoute, notFound, useRouteContext } from "@tanstack/solid-router";
 import { jobRefSchema, problemOf } from "contract";
 import {
   Match,
   Show,
   Switch,
-  createEffect,
   createMemo,
   createSignal,
   deep,
@@ -22,12 +21,7 @@ import { FallbackPage } from "../../../components/FallbackPage.tsx";
 import { Instant } from "../../../components/Instant.tsx";
 import { JobActivity } from "../../../components/JobActivity.tsx";
 import { JobControls } from "../../../components/JobControls.tsx";
-import {
-  GivenUnread,
-  JobInput,
-  JobInputFiles,
-  JobInstructions,
-} from "../../../components/JobGiven.tsx";
+import { JobGiven } from "../../../components/JobGiven.tsx";
 import {
   JobArtifacts,
   JobFacts,
@@ -187,35 +181,7 @@ function JobPage() {
     const record = job();
     return record.status === "failed" ? record.failure : undefined;
   };
-  // What the job was given never changes, so each part is read once and not again. It goes with
-  // the job when that is deleted, here or elsewhere, and the page then keeps none of it.
   const kept = () => member() && !deletedHere() && !job().deletedAt;
-  const inputsRead = useQuery(() =>
-    orpc.jobs.inputs.queryOptions({
-      input: kept() ? { id: job().id } : skipToken,
-      staleTime: "static",
-    }),
-  );
-  const agentRead = useQuery(() => {
-    const id = job().batchId;
-    return orpc.batches.agent.queryOptions({
-      input: id && kept() ? { id } : skipToken,
-      staleTime: "static",
-    });
-  });
-  const queryClient = useQueryClient();
-  createEffect(
-    () => (job().deletedAt ? job().id : undefined),
-    (id) => {
-      if (!id) return;
-      queryClient.removeQueries({ queryKey: orpc.jobs.inputs.key({ input: { id } }) });
-      queryClient.removeQueries({ queryKey: orpc.jobs.downloadInputFile.key({ input: { id } }) });
-    },
-  );
-  // Read only once answered, as `data` would suspend the page before; nothing reads them again, so
-  // the answers need no keeping through a later read.
-  const inputs = createMemo(() => (inputsRead.dataUpdatedAt ? inputsRead.data : undefined));
-  const agent = createMemo(() => (agentRead.dataUpdatedAt ? agentRead.data : undefined));
   // With an Output, the page is for checking it: the Output leads, beside what it was made from.
   const compares = () => output() !== undefined && !job().deletedAt;
   const limits = () => (
@@ -290,12 +256,8 @@ function JobPage() {
             {(message) => <JobOutputOrFailure text={message} failure />}
           </Show>
         </div>
-        {/* What the job was given stays where it is in the document when the job ends, and its
-            elements stay the same ones: the Output arrives before them and the page's styles move
-            them beside it, so the browser keeps a reader's place in them, a file they opened and
-            a text they unfolded. */}
         <Show when={kept()}>
-          <div class="job-compare">
+          <JobGiven job={job()} besideOutput={compares()}>
             <Show when={compares()}>
               <div class="job-answer record-sections">
                 <Show when={output()} keyed>
@@ -306,57 +268,7 @@ function JobPage() {
                 </Show>
               </div>
             </Show>
-            <div class="job-given record-sections">
-              <Show
-                when={inputs()}
-                keyed
-                fallback={
-                  <GivenUnread
-                    part="input"
-                    failure={inputsRead.isError ? inputsRead.error : undefined}
-                    onRetry={() => void inputsRead.refetch()}
-                  />
-                }
-              >
-                {(given) => (
-                  <>
-                    <Show when={given.input} keyed>
-                      {(text) => <JobInput text={text} />}
-                    </Show>
-                    <Show when={given.files.length > 0}>
-                      <JobInputFiles
-                        jobId={job().id}
-                        files={given.files}
-                        shownUnasked={compares()}
-                      />
-                    </Show>
-                  </>
-                )}
-              </Show>
-            </div>
-            <Show when={job().batchId}>
-              <div class="job-told record-sections">
-                <Show
-                  when={agent()}
-                  keyed
-                  fallback={
-                    <GivenUnread
-                      part="instructions"
-                      failure={agentRead.isError ? agentRead.error : undefined}
-                      onRetry={() => void agentRead.refetch()}
-                    />
-                  }
-                >
-                  {(told) => (
-                    <JobInstructions
-                      instructions={told.instructions}
-                      outputSchema={told.outputContract.schema}
-                    />
-                  )}
-                </Show>
-              </div>
-            </Show>
-          </div>
+          </JobGiven>
         </Show>
         <Show when={compares()}>
           <div class="record-sections">{limits()}</div>

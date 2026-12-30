@@ -269,6 +269,8 @@ export function JobOutputOrFailure(props: { text: string; failure?: boolean }) {
         id="output-or-failure-text"
         text={props.text}
         label={title()}
+        // The Output is what the reader came for: it shows whole unless it is long.
+        lines={props.failure ? 8 : 30}
         wraps
         wholeTextLabel={props.failure ? "Show the whole message" : undefined}
       />

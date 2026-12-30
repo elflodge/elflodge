@@ -1,12 +1,25 @@
-import { useQuery } from "@tanstack/solid-query";
-import type { JobInputs } from "contract";
-import { For, Match, Show, Switch, createMemo, createSignal, onSettled, untrack } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { skipToken, useQuery } from "@tanstack/solid-query";
+import type { Job, JobInputs } from "contract";
+import {
+  For,
+  Match,
+  Show,
+  Switch,
+  createMemo,
+  createSignal,
+  flush,
+  onSettled,
+  untrack,
+} from "solid-js";
 
 import { Button } from "~/components/ui/button";
 import { CodeBlock, CodeBlockContent } from "~/components/ui/code-block";
 import { Skeleton } from "~/components/ui/skeleton";
+import { cn } from "~/lib/utils";
 
 import { api, failureDetailSuffix, hubFailureDetail } from "../api-client.ts";
+import { focusIfLost } from "../form.ts";
 import { formatBytes } from "../format-bytes.ts";
 import { formatCount } from "../format.ts";
 import { orpc } from "../query.ts";
@@ -16,17 +29,123 @@ import { WrittenText } from "./TextPreview.tsx";
 
 type InputFile = JobInputs["files"][number];
 
+/**
+ * What a job was given: its input and Input files, and its Batch's instructions. `children` is what
+ * it answered, once it has an Output (`besideOutput`), for a reader to check against them.
+ *
+ * It keeps its elements when the Output arrives: that comes before them and the page's styles move
+ * them beside it, so the browser keeps a reader's place in them, a file they opened and a text they
+ * unfolded.
+ */
+export function JobGiven(props: { job: Job; besideOutput: boolean; children: JSX.Element }) {
+  // What the job was given never changes, so each part is read once and not again.
+  const inputsRead = useQuery(() =>
+    orpc.jobs.inputs.queryOptions({ input: { id: props.job.id }, staleTime: "static" }),
+  );
+  const agentRead = useQuery(() => {
+    const id = props.job.batchId;
+    return orpc.batches.agent.queryOptions({
+      input: id ? { id } : skipToken,
+      staleTime: "static",
+    });
+  });
+  // Read only once answered, as `data` would suspend the page before; nothing reads them again, so
+  // the answers need no keeping through a later read.
+  const inputs = createMemo(() => (inputsRead.dataUpdatedAt ? inputsRead.data : undefined));
+  const agent = createMemo(() => (agentRead.dataUpdatedAt ? agentRead.data : undefined));
+  // Beside the Output it is checked against, more of each text shows. It keeps the length it opened
+  // with, so none changes under a reader when the job ends.
+  const lines = untrack(() => (props.besideOutput ? 20 : 6));
+  let givenPart: HTMLElement | undefined;
+  let toldPart: HTMLElement | undefined;
+  return (
+    <div class="job-compare">
+      {props.children}
+      <div
+        ref={(element) => {
+          givenPart = element;
+        }}
+        tabindex={-1}
+        class="job-given record-sections"
+      >
+        <Show
+          when={inputs()}
+          keyed
+          fallback={
+            <GivenUnread
+              part="input"
+              read={inputsRead}
+              onRetry={async () => {
+                await inputsRead.refetch();
+                focusIfLost(givenPart);
+              }}
+            />
+          }
+        >
+          {(given) => (
+            <>
+              <Show when={given.input} keyed>
+                {(text) => <JobInput text={text} lines={lines} />}
+              </Show>
+              <Show when={given.files.length > 0}>
+                <JobInputFiles
+                  jobId={props.job.id}
+                  files={given.files}
+                  besideOutput={props.besideOutput}
+                />
+              </Show>
+            </>
+          )}
+        </Show>
+      </div>
+      <Show when={props.job.batchId}>
+        <div
+          ref={(element) => {
+            toldPart = element;
+          }}
+          tabindex={-1}
+          class="job-told record-sections"
+        >
+          <Show
+            when={agent()}
+            keyed
+            fallback={
+              <GivenUnread
+                part="instructions"
+                read={agentRead}
+                onRetry={async () => {
+                  await agentRead.refetch();
+                  focusIfLost(toldPart);
+                }}
+              />
+            }
+          >
+            {(told) => (
+              <JobInstructions
+                instructions={told.instructions}
+                outputSchema={told.outputContract.schema}
+                lines={lines}
+              />
+            )}
+          </Show>
+        </div>
+      </Show>
+    </div>
+  );
+}
+
 /** What the job's agent was told: its Batch's instructions, and the schema its Output must match. */
-export function JobInstructions(props: {
+function JobInstructions(props: {
   instructions: string | undefined;
   outputSchema: unknown;
+  lines: number;
 }) {
   const schema = createMemo(() => JSON.stringify(props.outputSchema, null, 2));
   return (
     <section class="record-section" aria-labelledby="job-instructions">
       <h2 id="job-instructions">Instructions</h2>
       <Show when={props.instructions} keyed fallback={<p class="note">None</p>}>
-        {(text) => <WrittenText id="job-instructions-text" text={text} />}
+        {(text) => <WrittenText id="job-instructions-text" text={text} lines={props.lines} />}
       </Show>
       <details class="mt-2">
         <summary class="cursor-pointer py-2 font-medium touch:py-3">Show the Output schema</summary>
@@ -39,22 +158,31 @@ export function JobInstructions(props: {
 }
 
 /** The job's own input text. */
-export function JobInput(props: { text: string }) {
+function JobInput(props: { text: string; lines: number }) {
   return (
     <section class="record-section" aria-labelledby="job-input">
       <h2 id="job-input">Input</h2>
-      <WrittenText id="job-input-text" text={props.text} />
+      <WrittenText id="job-input-text" text={props.text} lines={props.lines} />
     </section>
   );
 }
 
-/** In place of a part that could not be read, with a way to ask for it again. */
-function Unread(props: { what: string; detail?: string; onRetry: () => void }) {
+/** In place of what could not be read, with a way to ask for it again. */
+function Unread(props: {
+  what: string;
+  detail?: string;
+  /** Asks again: the button keeps the focus until it settles. */
+  onRetry: () => unknown;
+  /** Asked again, with no answer yet. */
+  retrying?: boolean;
+}) {
   return (
     <div class="mt-2 grid justify-items-start gap-3">
-      <Notice role="alert">
-        {props.what} could not be read{failureDetailSuffix(props.detail ?? "")}
-      </Notice>
+      <Show when={!props.retrying}>
+        <Notice role="alert">
+          {props.what} could not be read{failureDetailSuffix(props.detail ?? "")}
+        </Notice>
+      </Show>
       <Button variant="outline" onClick={() => props.onRetry()}>
         Try again
       </Button>
@@ -63,19 +191,20 @@ function Unread(props: { what: string; detail?: string; onRetry: () => void }) {
 }
 
 /**
- * In place of the job's input and Input files, or of its instructions, while the hub is asked for
- * them, and when it does not give them: `failure` is the read's failure then.
+ * In place of the job's input and Input files, or of its instructions, until the hub has given
+ * them.
  */
-export function GivenUnread(props: {
+function GivenUnread(props: {
   part: "input" | "instructions";
-  failure: unknown;
-  onRetry: () => void;
+  read: { isError: boolean; error: unknown; errorUpdateCount: number };
+  onRetry: () => Promise<unknown>;
 }) {
   return (
     <section class="record-section" aria-labelledby={`job-${props.part}`}>
       <h2 id={`job-${props.part}`}>{props.part === "input" ? "Input" : "Instructions"}</h2>
       <Show
-        when={props.failure}
+        // Kept through a retry, which clears the error, so the button keeps the focus.
+        when={props.read.errorUpdateCount > 0}
         fallback={
           <>
             <Skeleton class="h-24" />
@@ -87,7 +216,8 @@ export function GivenUnread(props: {
       >
         <Unread
           what={`The ${props.part}`}
-          detail={hubFailureDetail(props.failure)}
+          detail={props.read.isError ? hubFailureDetail(props.read.error) : undefined}
+          retrying={!props.read.isError}
           onRetry={() => props.onRetry()}
         />
       </Show>
@@ -113,52 +243,32 @@ function kindOf(file: InputFile): FileKind | undefined {
   return undefined;
 }
 
-/** Whether this browser shows a PDF inside a page, and the page is wide enough to read one in. */
-function createShowsPdf() {
-  const query = matchMedia("(width > 640px)");
-  const [wide, setWide] = createSignal(query.matches);
-  onSettled(() => {
-    const changed = () => setWide(query.matches);
-    query.addEventListener("change", changed);
-    return () => query.removeEventListener("change", changed);
-  });
-  return () => wide() && navigator.pdfViewerEnabled;
-}
-
 /**
  * The job's Input files: each one's name opens or downloads it, as the hub serves its type, and a
- * PDF, an image or a text file can be shown in the page, one at a time. `shownUnasked` shows the
- * first such file of a short list without a press, beside an Output to check against it.
+ * PDF, an image or a text file can be shown in the page, one at a time. Beside an Output to check
+ * against them (`besideOutput`), the first such file of a short list is shown without a press, and
+ * stays in view while the Output is read.
  */
-export function JobInputFiles(props: {
+function JobInputFiles(props: {
   jobId: string;
   files: readonly InputFile[];
-  shownUnasked: boolean;
+  besideOutput: boolean;
 }) {
-  const showsPdf = createShowsPdf();
-  const shownAs = (file: InputFile) => {
-    const kind = kindOf(file);
-    return kind === "pdf" && !showsPdf() ? undefined : kind;
-  };
   const short = () => props.files.length <= FILES_SHOWN + 1;
   const [all, setAll] = createSignal(false);
   const listed = () => (all() || short() ? props.files : props.files.slice(0, FILES_SHOWN));
-  // The file shown until the reader chooses: null once they hide it.
-  const [chosen, setChosen] = createSignal<string | null>();
-  const first = () =>
-    props.shownUnasked && short()
-      ? props.files.find((file) => shownAs(file) && file.sizeBytes <= SHOWN_UNASKED_BYTES)?.path
-      : undefined;
-  const shownPath = () => (chosen() === undefined ? first() : (chosen() ?? undefined));
-  const shown = createMemo(() => {
-    const path = shownPath();
-    // The files never change, and a thousand of them need not each be tracked.
-    const file = untrack(() => props.files.find((candidate) => candidate.path === path));
-    const kind = file && shownAs(file);
-    return file && kind ? { jobId: props.jobId, path: file.path, kind } : undefined;
-  });
+  // Undefined until the reader chooses, and null once they hide the file.
+  const [chosen, setChosen] = createSignal<InputFile | null>();
+  // The files never change, and a thousand of them need not each be tracked.
+  const first = untrack(() => props.files.find(kindOf));
+  const unasked = () =>
+    props.besideOutput && short() && first && first.sizeBytes <= SHOWN_UNASKED_BYTES ? first : null;
+  const shown = () => {
+    const file = chosen();
+    return file === undefined ? unasked() : file;
+  };
   return (
-    <section class="input-files-section record-section" aria-labelledby="job-input-files">
+    <section class="record-section flex flex-1 flex-col" aria-labelledby="job-input-files">
       <h2 id="job-input-files">
         Input files
         <Show when={props.files.length > 1}>
@@ -166,31 +276,36 @@ export function JobInputFiles(props: {
           <span class="unit">{formatCount(props.files.length)}</span>
         </Show>
       </h2>
-      <ul class="input-files">
+      {/* A long list scrolls in its place, so a file shown under it stays near its row. */}
+      <ul class="grid max-h-96 auto-rows-max grid-cols-[minmax(0,1fr)_auto_auto] gap-x-4 overflow-y-auto">
         <For each={listed()} keyed={(file) => file.path}>
-          {(file) => (
-            <li>
-              <a
-                class="stands-alone font-mono wrap-anywhere"
-                href={jobFileAddress(props.jobId, "inputs", file().path)}
-                download={file().inlineMediaType === undefined}
-              >
-                {file().path}
-              </a>
-              <span class="whitespace-nowrap">{formatBytes(file().sizeBytes)}</span>
-              <Show when={shownAs(file())}>
-                <Button
-                  variant="outline"
-                  aria-expanded={shownPath() === file().path ? "true" : "false"}
-                  aria-controls="job-input-file-view"
-                  aria-label={`${shownPath() === file().path ? "Hide" : "Show"} ${file().path}`}
-                  onClick={() => setChosen(shownPath() === file().path ? null : file().path)}
+          {(file) => {
+            const isShown = () => shown()?.path === file().path;
+            return (
+              <li class="col-span-full grid min-h-9 grid-cols-subgrid items-center py-0.5">
+                <a
+                  class="stands-alone font-mono wrap-anywhere"
+                  href={jobFileAddress(props.jobId, "inputs", file().path)}
+                  download={file().inlineMediaType === undefined}
                 >
-                  {shownPath() === file().path ? "Hide" : "Show"}
-                </Button>
-              </Show>
-            </li>
-          )}
+                  {file().path}
+                </a>
+                <span class="whitespace-nowrap">{formatBytes(file().sizeBytes)}</span>
+                <Show when={kindOf(file())}>
+                  <Button
+                    variant="outline"
+                    class="col-start-3"
+                    aria-expanded={isShown() ? "true" : "false"}
+                    aria-controls="job-input-file-view"
+                    aria-label={`${isShown() ? "Hide" : "Show"} ${file().path}`}
+                    onClick={() => setChosen(isShown() ? null : file())}
+                  >
+                    {isShown() ? "Hide" : "Show"}
+                  </Button>
+                </Show>
+              </li>
+            );
+          }}
         </For>
       </ul>
       <Show when={!short()}>
@@ -198,7 +313,16 @@ export function JobInputFiles(props: {
           <Button
             variant="ghost"
             aria-expanded={all() ? "true" : "false"}
-            onClick={() => setAll(!all())}
+            onClick={() => {
+              const shortening = all();
+              setAll(!shortening);
+              // A file is not shown without its row, which names it and hides it.
+              if (
+                shortening &&
+                !props.files.slice(0, FILES_SHOWN).some((file) => file === chosen())
+              )
+                setChosen(null);
+            }}
           >
             {all()
               ? "Show the first files only"
@@ -206,16 +330,18 @@ export function JobInputFiles(props: {
           </Button>
         </p>
       </Show>
-      <div id="job-input-file-view" class="file-view-place">
+      <div id="job-input-file-view" class="flex flex-1 flex-col">
         <Show when={shown()} keyed>
           {(file) => (
-            <Show
-              when={file.kind !== "text" && file.kind}
-              keyed
-              fallback={<InputText jobId={file.jobId} path={file.path} />}
+            <div
+              class={cn(
+                "mt-2 [--file-view-height:min(48rem,80svh)]",
+                props.besideOutput &&
+                  "lg:sticky lg:top-4 lg:[--file-view-height:min(56rem,calc(100svh-2rem))]",
+              )}
             >
-              {(kind) => <LoadedFile jobId={file.jobId} path={file.path} kind={kind} />}
-            </Show>
+              <ShownFile jobId={props.jobId} file={file} />
+            </div>
           )}
         </Show>
       </div>
@@ -223,39 +349,119 @@ export function JobInputFiles(props: {
   );
 }
 
-/** A PDF or an image among the Input files, which the browser loads from the hub itself. */
-function LoadedFile(props: { jobId: string; path: string; kind: "pdf" | "image" }) {
+/** A file, in a pane no taller than `--file-view-height`. */
+function ShownFile(props: { jobId: string; file: InputFile }) {
   const [failed, setFailed] = createSignal(false);
-  const address = () => jobFileAddress(props.jobId, "inputs", props.path);
-  const label = () => `Input file ${props.path}`;
+  const address = () => jobFileAddress(props.jobId, "inputs", props.file.path);
+  const label = () => `Input file ${props.file.path}`;
+  let pane: HTMLDivElement | undefined;
   return (
-    <Show when={!failed()} fallback={<Unread what={props.path} onRetry={() => setFailed(false)} />}>
-      <div class="file-view framed" data-kind={props.kind}>
-        <Show
-          when={props.kind === "pdf"}
-          fallback={<img src={address()} alt={label()} onError={() => setFailed(true)} />}
-        >
-          {/* The browser's own viewer, fitted to the pane's width and without its bar: the file's
-              name above opens it whole. A frame reports no failed load, so the page looks at what
-              it loaded, where the browser lets it: the hub answers a file it cannot give with
-              Problem Details, which the frame would otherwise show as they came. */}
-          <iframe
-            src={`${address()}#view=FitH&toolbar=0&navpanes=0`}
-            title={label()}
-            onLoad={(event) => {
-              if (event.currentTarget.contentDocument?.contentType.endsWith("json")) {
-                setFailed(true);
-              }
+    <div
+      ref={(element) => {
+        pane = element;
+      }}
+      tabindex={-1}
+    >
+      <Show
+        when={!failed()}
+        fallback={
+          <Unread
+            what={props.file.path}
+            onRetry={() => {
+              setFailed(false);
+              flush();
+              focusIfLost(pane);
             }}
           />
-        </Show>
-      </div>
-    </Show>
+        }
+      >
+        <Switch>
+          <Match when={kindOf(props.file) === "pdf"}>
+            <ShownPdf address={address()} label={label()} onError={() => setFailed(true)} />
+          </Match>
+          <Match when={kindOf(props.file) === "image"}>
+            <div class={`${FRAME} max-h-(--file-view-height) overflow-y-auto`}>
+              {/* White behind it, as a drawing without a ground is mostly dark lines. */}
+              <img
+                class="mx-auto block h-auto max-w-full bg-white"
+                src={address()}
+                alt={label()}
+                onError={() => setFailed(true)}
+              />
+            </div>
+          </Match>
+          <Match when={kindOf(props.file) === "text"}>
+            <ShownText
+              jobId={props.jobId}
+              path={props.file.path}
+              onRead={() => focusIfLost(pane)}
+            />
+          </Match>
+        </Switch>
+      </Show>
+    </div>
   );
 }
 
-/** A text file among the Input files, its text shown as a code block shows it. */
-function InputText(props: { jobId: string; path: string }) {
+const FRAME = "overflow-hidden rounded-lg border border-input bg-muted";
+
+/** A PDF, its pages fitted to the pane's width and scrolling in it. */
+function ShownPdf(props: { address: string; label: string; onError: () => void }) {
+  const [drawn, setDrawn] = createSignal(false);
+  let container: HTMLDivElement | undefined;
+  onSettled(() => {
+    const left = new AbortController();
+    const show = async (element: HTMLDivElement, address: string) => {
+      try {
+        // Loaded with the first PDF shown, as it is larger than the rest of the page.
+        const { showPdf } = await import("../pdf.ts");
+        if (left.signal.aborted) return;
+        await showPdf(element, address, left.signal);
+        setDrawn(true);
+      } catch (error) {
+        if (left.signal.aborted) return;
+        console.error(error);
+        props.onError();
+      }
+    };
+    if (container) void show(container, props.address);
+    return () => left.abort();
+  });
+  return (
+    // As tall as an A4 page at this width: PDF.js lays its pages out in a box of a set height.
+    <div class={`${FRAME} relative aspect-[1/1.414] max-h-(--file-view-height) w-full`}>
+      <div
+        ref={(element) => {
+          container = element;
+        }}
+        // It scrolls, so the keyboard must reach it.
+        tabindex={0}
+        role="region"
+        aria-label={props.label}
+        class="absolute inset-0 overflow-auto"
+      >
+        <div class="pdfViewer" />
+      </div>
+      <Show when={!drawn()}>
+        <Loading what={props.label} />
+      </Show>
+    </div>
+  );
+}
+
+function Loading(props: { what: string }) {
+  return (
+    <>
+      <Skeleton class="absolute inset-0 rounded-none" />
+      <p class="sr-only" role="status">
+        Loading {props.what}
+      </p>
+    </>
+  );
+}
+
+/** A text file, shown as a code block shows it. */
+function ShownText(props: { jobId: string; path: string; onRead: () => void }) {
   const read = useQuery(() => {
     const input = { id: props.jobId, path: props.path };
     return {
@@ -271,29 +477,28 @@ function InputText(props: { jobId: string; path: string }) {
   return (
     <Switch
       fallback={
-        <div class="file-view framed" data-kind="text">
-          <Skeleton class="size-full" />
-          <p class="sr-only" role="status">
-            Loading {props.path}
-          </p>
+        <div class={`${FRAME} relative h-64`}>
+          <Loading what={props.path} />
         </div>
       }
     >
-      <Match when={read.isError}>
+      <Match when={read.dataUpdatedAt}>
+        <CodeBlock class="max-h-(--file-view-height)">
+          <CodeBlockContent wrap aria-label={`Input file ${props.path}`}>
+            {read.data}
+          </CodeBlockContent>
+        </CodeBlock>
+      </Match>
+      <Match when={read.errorUpdateCount > 0}>
         <Unread
           what={props.path}
-          detail={hubFailureDetail(read.error)}
-          onRetry={() => void read.refetch()}
+          detail={read.isError ? hubFailureDetail(read.error) : undefined}
+          retrying={!read.isError}
+          onRetry={async () => {
+            await read.refetch();
+            props.onRead();
+          }}
         />
-      </Match>
-      <Match when={read.dataUpdatedAt}>
-        <div class="file-view" data-kind="text">
-          <CodeBlock>
-            <CodeBlockContent wrap aria-label={`Input file ${props.path}`}>
-              {read.data}
-            </CodeBlockContent>
-          </CodeBlock>
-        </div>
       </Match>
     </Switch>
   );
