@@ -401,8 +401,8 @@ export const agentSchema = z
 export type Agent = z.infer<typeof agentSchema>;
 
 /**
- * A Batch's agent as the hub reports it: as the creation gave it, with the limits it left out, so
- * that it can be the `agent` of another creation.
+ * A Batch's agent as the hub reports it: as the creation gave it, with the limits it left out. It
+ * has the form a creation takes, so instructions the creation left out are absent, not null.
  */
 const batchAgentSchema = z
   .object({
@@ -430,7 +430,7 @@ const inputFileDownloadSchema = z.extend(artifactDownloadSchema, {
 /** What a job gave its Batch's agent to work on, as it was added. */
 const jobInputsSchema = z
   .object({
-    /** The job's input text; absent when it gave none, only files. */
+    /** The job's input text; absent, as in its submission, when it gave none, only files. */
     input: z.optional(inputSchema),
     /** The job's Input files, by path; `GET /jobs/{id}/inputs/{path}` downloads one. */
     files: z.array(
@@ -1341,7 +1341,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           method: "GET",
           path: "/jobs/{id}/inputs",
           description:
-            "Reads what a job gave its Batch's agent to work on, which never changes: its input text and the list of its Input files. `GET /batches/{id}/agent` reads what the agent was told. Not found once the job is deleted.",
+            "Reads what a job gave its Batch's agent to work on, which never changes: its input text and the list of its Input files. Submitting one of the files again takes its `path`, `digest` and `sizeBytes`. `GET /batches/{id}/agent` reads what the agent was told. Not found once the job is deleted.",
         }),
         ...byKeyOrMember({ job: ["read"] }),
       )

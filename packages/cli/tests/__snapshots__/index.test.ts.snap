@@ -500,7 +500,7 @@ exports[`the commands and their flags 1`] = `
         {
           "arguments": [],
           "commands": [],
-          "description": "Reads what a job gave its Batch's agent to work on, which never changes: its input text and the list of its Input files. \`GET /batches/{id}/agent\` reads what the agent was told. Not found once the job is deleted.",
+          "description": "Reads what a job gave its Batch's agent to work on, which never changes: its input text and the list of its Input files. Submitting one of the files again takes its \`path\`, \`digest\` and \`sizeBytes\`. \`GET /batches/{id}/agent\` reads what the agent was told. Not found once the job is deleted.",
           "name": "inputs",
           "options": [
             {
