@@ -9,7 +9,7 @@ name: elflodge
 
 services:
   database:
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     environment:
       POSTGRES_USER: elflodge
       # Set only when the database is created, on its first start: a change in `.env` later must be

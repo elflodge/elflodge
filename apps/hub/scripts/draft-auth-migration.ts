@@ -11,7 +11,7 @@ import { migrateDatabase } from "../src/db/migrate.ts";
 // CLI. The SQL goes into a hand-written migration, reviewed like any other (ADR 0020); run this
 // after every Better Auth upgrade or plugin change. With `--check`, as in CI, it fails when SQL is
 // still needed.
-const container = await new PostgreSqlContainer("postgres:18-alpine").start();
+const container = await new PostgreSqlContainer("postgres:19-alpine").start();
 try {
   await migrateDatabase(container.getConnectionUri());
   const output = path.join(mkdtempSync(path.join(tmpdir(), "auth-schema-")), "schema.sql");

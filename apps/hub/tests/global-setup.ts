@@ -29,7 +29,7 @@ export default async function setup(project: TestProject) {
     ["run", "dashboard#build"],
     { env },
   );
-  const container = await new PostgreSqlContainer("postgres:18-alpine").start();
+  const container = await new PostgreSqlContainer("postgres:19-alpine").start();
   try {
     const databaseUrl = container.getConnectionUri();
     await migrateDatabase(databaseUrl);

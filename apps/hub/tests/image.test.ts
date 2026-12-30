@@ -48,7 +48,7 @@ class UnmaskedProcContainer extends GenericContainer {
 describe.skipIf(inject("hub") !== "node")("the Docker images", () => {
   test("sets up a fresh database as it starts, reports healthy, serves the API, and stops gracefully", async () => {
     await using network = await new Network().start();
-    await using database = await new PostgreSqlContainer("postgres:18-alpine")
+    await using database = await new PostgreSqlContainer("postgres:19-alpine")
       .withNetwork(network)
       .withNetworkAliases("database")
       .start();
@@ -98,7 +98,7 @@ describe.skipIf(inject("hub") !== "node")("the Docker images", () => {
 
   test("a Runner's image passes its sandbox check and registers with the hub", async () => {
     await using network = await new Network().start();
-    await using database = await new PostgreSqlContainer("postgres:18-alpine")
+    await using database = await new PostgreSqlContainer("postgres:19-alpine")
       .withNetwork(network)
       .withNetworkAliases("database")
       .start();
