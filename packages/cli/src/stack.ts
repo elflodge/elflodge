@@ -255,7 +255,7 @@ function composeFile(state: State, version: string) {
     name: PROJECT,
     services: {
       database: {
-        image: "postgres:18-alpine",
+        image: "postgres:19-alpine",
         environment: {
           POSTGRES_USER: database.user,
           POSTGRES_PASSWORD: database.password,

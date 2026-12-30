@@ -5,7 +5,7 @@ import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { migrateDatabase } from "../src/db/migrate.ts";
 
 // Runs Kanel against a fresh database migrated to the latest version.
-const container = await new PostgreSqlContainer("postgres:18-alpine").start();
+const container = await new PostgreSqlContainer("postgres:19-alpine").start();
 try {
   await migrateDatabase(container.getConnectionUri());
   execFileSync("kanel", {
