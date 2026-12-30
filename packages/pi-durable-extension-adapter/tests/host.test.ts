@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -30,12 +30,31 @@ import {
 } from "@earendil-works/pi-durable";
 import { MemoryStorage } from "@earendil-works/pi-durable/storage/memory";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { expect, onTestFinished, test } from "vite-plus/test";
+import { afterAll, beforeAll, expect, onTestFinished, test } from "vite-plus/test";
 
 import { type ExtensionHostOptions, startExtensionHost, type WorkerExit } from "../src/host.ts";
-import { prepareExtensions } from "../src/prepare.ts";
+import { type PreparedExtensions, prepareExtensions } from "../src/prepare.ts";
 
-const fixture = path.join(import.meta.dirname, "fixtures", "notes");
+const fixtures = path.join(import.meta.dirname, "fixtures");
+
+// Preparing takes most of a test's time, so one bundle holds every fixture.
+let bundle: PreparedExtensions;
+let bundleDir: string;
+beforeAll(async () => {
+  bundleDir = await mkdtemp(path.join(tmpdir(), "pi-durable-extension-adapter-"));
+  const sources = (await readdir(fixtures)).map((name) => path.join(fixtures, name));
+  bundle = await prepareExtensions({ sources, dir: bundleDir });
+  expect(bundle.failures).toEqual([]);
+}, 30_000);
+afterAll(() => rm(bundleDir, { recursive: true, force: true }));
+
+/** The bundle with only the extension of the fixture `name`. */
+function preparedWith(name: string): PreparedExtensions {
+  const source = path.join(fixtures, name);
+  const extensions = bundle.extensions.filter((extension) => extension.source === source);
+  expect(extensions).toHaveLength(1);
+  return { ...bundle, extensions };
+}
 
 function toolResults(messages: readonly Message[]) {
   return messages.flatMap((message) =>
@@ -70,7 +89,7 @@ test("prepare resolves a relative local path from the working directory and repo
   onTestFinished(() => rm(dir, { recursive: true, force: true }));
   const missing = path.join("tests", "fixtures", "missing");
   const prepared = await prepareExtensions({
-    sources: [path.relative(process.cwd(), fixture), missing],
+    sources: [path.relative(process.cwd(), path.join(fixtures, "notes")), missing],
     dir,
   });
   expect(prepared.extensions).toHaveLength(1);
@@ -82,8 +101,7 @@ test("prepare resolves a relative local path from the working directory and repo
 test("a conversation runs an extension's tools, saved entries, gate and input transform", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "pi-durable-extension-adapter-"));
   onTestFinished(() => rm(dir, { recursive: true, force: true }));
-  const prepared = await prepareExtensions({ sources: [fixture], dir });
-  expect(prepared.failures).toEqual([]);
+  const prepared = preparedWith("notes");
   const host = startExtensionHost({ prepared });
   onTestFinished(() => host.close());
 
@@ -165,7 +183,7 @@ test("an extension's own prompt goes through the input handlers", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "pi-durable-extension-adapter-"));
   onTestFinished(() => rm(dir, { recursive: true, force: true }));
   const host = startExtensionHost({
-    prepared: await prepareExtensions({ sources: [fixture], dir }),
+    prepared: preparedWith("notes"),
   });
   onTestFinished(() => host.close());
 
@@ -207,7 +225,7 @@ test("conversations attached through one registry each have their own extensions
   const dir = await mkdtemp(path.join(tmpdir(), "pi-durable-extension-adapter-"));
   onTestFinished(() => rm(dir, { recursive: true, force: true }));
   const host = startExtensionHost({
-    prepared: await prepareExtensions({ sources: [fixture], dir }),
+    prepared: preparedWith("notes"),
   });
   onTestFinished(() => host.close());
 
@@ -267,7 +285,7 @@ test("attach fails while the default selection selects the conversations' extens
   const dir = await mkdtemp(path.join(tmpdir(), "pi-durable-extension-adapter-"));
   onTestFinished(() => rm(dir, { recursive: true, force: true }));
   const host = startExtensionHost({
-    prepared: await prepareExtensions({ sources: [fixture], dir }),
+    prepared: preparedWith("notes"),
   });
   onTestFinished(() => host.close());
   const models = createModels();
@@ -316,10 +334,7 @@ test("a run's lifecycle reaches the extensions, which add to its prompt, select 
   const dir = await mkdtemp(path.join(tmpdir(), "pi-durable-extension-adapter-"));
   onTestFinished(() => rm(dir, { recursive: true, force: true }));
   const host = startExtensionHost({
-    prepared: await prepareExtensions({
-      sources: [path.join(import.meta.dirname, "fixtures", "lifecycle")],
-      dir,
-    }),
+    prepared: preparedWith("lifecycle"),
   });
   onTestFinished(() => host.close());
 
@@ -452,10 +467,7 @@ async function compactTwice(source: string) {
   const dir = await mkdtemp(path.join(tmpdir(), "pi-durable-extension-adapter-"));
   onTestFinished(() => rm(dir, { recursive: true, force: true }));
   const host = startExtensionHost({
-    prepared: await prepareExtensions({
-      sources: [path.join(import.meta.dirname, "fixtures", source)],
-      dir,
-    }),
+    prepared: preparedWith(source),
   });
   onTestFinished(() => host.close());
   const faux = fauxProvider();
@@ -623,10 +635,7 @@ test("a compaction that ends without a summary, or whose request overflows again
   const dir = await mkdtemp(path.join(tmpdir(), "pi-durable-extension-adapter-"));
   onTestFinished(() => rm(dir, { recursive: true, force: true }));
   const host = startExtensionHost({
-    prepared: await prepareExtensions({
-      sources: [path.join(import.meta.dirname, "fixtures", "compact-failed.ts")],
-      dir,
-    }),
+    prepared: preparedWith("compact-failed.ts"),
   });
   onTestFinished(() => host.close());
   const faux = fauxProvider();
@@ -726,10 +735,7 @@ test("closing a conversation's extensions releases what providers keep for its s
   onTestFinished(() => rm(dir, { recursive: true, force: true }));
   const log = path.join(dir, "released");
   const host = startExtensionHost({
-    prepared: await prepareExtensions({
-      sources: [path.join(import.meta.dirname, "fixtures", "resources")],
-      dir,
-    }),
+    prepared: preparedWith("resources"),
     // One worker, so both conversations' extensions share the providers' module state.
     maxWorkers: 1,
     workerOptions: { env: { ...process.env, RESOURCES_LOG: log } },
@@ -764,10 +770,7 @@ test("closing a conversation's extensions releases what providers keep for its s
 test("a run's prompt additions reach its later rounds after the host restarts", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "pi-durable-extension-adapter-"));
   onTestFinished(() => rm(dir, { recursive: true, force: true }));
-  const prepared = await prepareExtensions({
-    sources: [path.join(import.meta.dirname, "fixtures", "lifecycle")],
-    dir,
-  });
+  const prepared = preparedWith("lifecycle");
   const faux = fauxProvider();
   const models = createModels();
   models.setProvider(faux.provider);
@@ -833,10 +836,7 @@ test("a run that fails or is aborted ends for the extensions with its error, and
   const dir = await mkdtemp(path.join(tmpdir(), "pi-durable-extension-adapter-"));
   onTestFinished(() => rm(dir, { recursive: true, force: true }));
   const host = startExtensionHost({
-    prepared: await prepareExtensions({
-      sources: [path.join(import.meta.dirname, "fixtures", "run-ends.ts")],
-      dir,
-    }),
+    prepared: preparedWith("run-ends.ts"),
   });
   onTestFinished(() => host.close());
 
@@ -907,10 +907,7 @@ test("a run the application continues starts once for the extensions", async () 
   const dir = await mkdtemp(path.join(tmpdir(), "pi-durable-extension-adapter-"));
   onTestFinished(() => rm(dir, { recursive: true, force: true }));
   const host = startExtensionHost({
-    prepared: await prepareExtensions({
-      sources: [path.join(import.meta.dirname, "fixtures", "lifecycle")],
-      dir,
-    }),
+    prepared: preparedWith("lifecycle"),
   });
   onTestFinished(() => host.close());
 
@@ -972,10 +969,7 @@ test("extensions read the flag values given to attach, and an unknown one is rep
   const dir = await mkdtemp(path.join(tmpdir(), "pi-durable-extension-adapter-"));
   onTestFinished(() => rm(dir, { recursive: true, force: true }));
   const host = startExtensionHost({
-    prepared: await prepareExtensions({
-      sources: [path.join(import.meta.dirname, "fixtures", "worker")],
-      dir,
-    }),
+    prepared: preparedWith("worker"),
   });
   onTestFinished(() => host.close());
 
@@ -1019,10 +1013,7 @@ test("attach stops waiting for extensions that never open once its context is ca
   const dir = await mkdtemp(path.join(tmpdir(), "pi-durable-extension-adapter-"));
   onTestFinished(() => rm(dir, { recursive: true, force: true }));
   const host = startExtensionHost({
-    prepared: await prepareExtensions({
-      sources: [path.join(import.meta.dirname, "fixtures", "stuck")],
-      dir,
-    }),
+    prepared: preparedWith("stuck"),
   });
   onTestFinished(() => host.close());
 
@@ -1051,10 +1042,7 @@ async function workerConversation({
   onTestFinished(() => rm(dir, { recursive: true, force: true }));
   const exits: ({ message: string } & WorkerExit)[] = [];
   const host = startExtensionHost({
-    prepared: await prepareExtensions({
-      sources: [path.join(import.meta.dirname, "fixtures", extension)],
-      dir,
-    }),
+    prepared: preparedWith(extension),
     ...options,
     onWorkerExit: (error, { reopened, lost }) =>
       exits.push({ message: error.message, reopened, lost }),
