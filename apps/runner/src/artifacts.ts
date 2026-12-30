@@ -68,7 +68,9 @@ async function listArtifacts(env: ExecutionEnv, context: Context): Promise<Liste
   const folders = [""];
   let totalBytes = 0;
   // Not `env.listFiles`, which is for indexes: it leaves out a `.git` folder and what it cannot read
-  // without a word, and the agent would take them for delivered.
+  // without a word, and the agent would take them for delivered. `listDir` itself still leaves out,
+  // unsaid, what is no file, such as a pipe, and an entry whose name is not valid UTF-8, which it
+  // takes for one removed meanwhile.
   for (let folder = folders.pop(); folder !== undefined; folder = folders.pop()) {
     for (const entry of await entriesOf(env, folder, context)) {
       const path = `${folder}${entry.name}`;
