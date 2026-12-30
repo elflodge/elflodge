@@ -28,6 +28,7 @@ import { NativeSelect } from "~/components/ui/native-select";
 import { HubReadError, hubFailureMessage } from "../../../api-client.ts";
 import { Field } from "../../../components/Field.tsx";
 import { Notice } from "../../../components/Notice.tsx";
+import { SpendLimit } from "../../../components/SpendLimit.tsx";
 import { fieldText, formRefusal } from "../../../form.ts";
 import { UTC_MONTH } from "../../../format.ts";
 import { memberPageHead } from "../../../page-title.ts";
@@ -157,6 +158,9 @@ function GrantedUsage() {
     >
       <div hidden={failed()}>
         <PageHeader title="Usage" />
+      </div>
+      <SpendLimit />
+      <div hidden={failed()}>
         <ReportForm
           report={shownReport()}
           error={problem()?.status === 400 ? report.error : undefined}

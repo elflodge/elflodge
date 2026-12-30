@@ -68,6 +68,7 @@ import {
 } from "./db/types.ts";
 import { lockInputFileBlobs } from "./input-files.ts";
 import { connectedOf, GONE_AFTER_MS } from "./runners.ts";
+import { budgetLeft, exceedsLimitLeft } from "./spend-limit.ts";
 
 /** The statuses a job ends in (`FINAL_JOB_STATUSES`), as the hub's database types them. */
 export const FINAL_STATUSES: JobStatus[] = [...FINAL_JOB_STATUSES];
@@ -214,7 +215,7 @@ export function isOutsideUnfinishedCanary(
 }
 
 /**
- * What blocks the job, or null, from its status, placement and Canary membership, its Batch's
+ * What of its Batch blocks the job, or null, from its status, placement and Canary membership, its Batch's
  * pause and whether its Canary is unfinished. Only a queued job not yet sent is blocked, by its
  * Batch's pause, a caller's or the breaker's, or, outside its Batch's Canary, by the Canary while
  * any of its jobs is unfinished. Derived whenever it is read, from the Batch, so pausing or resuming
@@ -248,10 +249,19 @@ export function blockedByFrom(job: JobForBlock, batch: BatchForBlock) {
     .end();
 }
 
-/** Looks up a single job's Batch. Batch reads supply the same facts once for all its jobs. */
-export function blockedByOf(job: JobForBlock & { batchUid: Expression<BatchUid> }) {
+/**
+ * What blocks a single job, looking up its Batch: what `blockedByFrom` says, or the monthly spend
+ * limit when it leaves less than the job may still cost.
+ */
+export function blockedByOf(
+  job: JobForBlock & {
+    batchUid: Expression<BatchUid>;
+    modelBudgetUsd: Expression<JobRow["modelBudgetUsd"]>;
+    costUsd: Expression<JobProgressRow["costUsd"]>;
+  },
+) {
   const eb = expressionBuilder<Database>();
-  return blockedByFrom(job, {
+  const byBatch = blockedByFrom(job, {
     pausedBy: eb
       .selectFrom("batch as b")
       .select("b.pausedBy")
@@ -259,6 +269,19 @@ export function blockedByOf(job: JobForBlock & { batchUid: Expression<BatchUid> 
       .$asScalar(),
     unfinishedCanary: hasUnfinishedCanary(job.batchUid),
   });
+  const byLimit = eb
+    .case()
+    .when(
+      eb.and([
+        eb(job.status, "=", "queued"),
+        eb(job.placedAt, "is", null),
+        exceedsLimitLeft(budgetLeft(job.modelBudgetUsd, job.costUsd)),
+      ]),
+    )
+    .then(eb.val<BlockedBy>("spendLimit"))
+    .else(eb.lit(null))
+    .end();
+  return eb.fn.coalesce(byBatch, byLimit);
 }
 
 /** A job's Runner as a job read gives it: inside JSON, pg gives `lastSeenAt` as an ISO string. */
@@ -394,6 +417,8 @@ function selectJobs(db: Kysely<Database>, now = new Date()) {
         placedAt: eb.ref("j.placedAt"),
         batchUid: eb.ref("j.batchUid"),
         inCanary: eb.ref("j.inCanary"),
+        modelBudgetUsd: eb.ref("j.modelBudgetUsd"),
+        costUsd: eb.ref("p.costUsd"),
       }).as("blockedBy"),
       batchIdOf(eb.ref("j.batchUid")).as("batchId"),
       runnerOf(eb.ref("j.runnerId"), now).as("runner"),
@@ -774,6 +799,8 @@ export function controlJob(jobId: JobId, control: Control, given: GivenLimits = 
               placedAt: eb.ref("job.placedAt"),
               batchUid: eb.ref("job.batchUid"),
               inCanary: eb.ref("job.inCanary"),
+              modelBudgetUsd: eb.ref("job.modelBudgetUsd"),
+              costUsd: eb.ref("jobProgress.costUsd"),
             }).as("blockedBy"),
             batchIdOf(eb.ref("job.batchUid")).as("batchId"),
             "job.batchUid",
@@ -883,6 +910,8 @@ export function controlJob(jobId: JobId, control: Control, given: GivenLimits = 
               placedAt: eb.ref("job.placedAt"),
               batchUid: eb.ref("job.batchUid"),
               inCanary: eb.ref("job.inCanary"),
+              modelBudgetUsd: eb.ref("job.modelBudgetUsd"),
+              costUsd: eb.val(progress.costUsd),
             }).as("blockedBy"),
             batchIdOf(eb.ref("job.batchUid")).as("batchId"),
             runnerOf(eb.ref("job.runnerId"), now).as("runner"),
@@ -1673,6 +1702,8 @@ export function listJobs(query: JobListQuery) {
             placedAt: eb.ref("j.placedAt"),
             batchUid: eb.ref("j.batchUid"),
             inCanary: eb.ref("j.inCanary"),
+            modelBudgetUsd: eb.ref("j.modelBudgetUsd"),
+            costUsd: eb.ref("p.costUsd"),
           }).as("blockedBy"),
           batchIdOf(eb.ref("j.batchUid")).as("batchId"),
           runnerOf(eb.ref("j.runnerId"), now).as("runner"),

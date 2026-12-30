@@ -1,7 +1,7 @@
 import { expect } from "vite-plus/test";
 
-import { aUsageReport, TODAY, usageCount } from "../records.ts";
-import { focus, mountAgain, test, texts } from "./dashboard.tsx";
+import { aUsageReport, NO_SPEND_LIMIT, TODAY, usageCount } from "../records.ts";
+import { focus, mountAgain, readAgain, test, texts } from "./dashboard.tsx";
 import { byBatch } from "./usage.ts";
 
 // The Usage page: the report the hub gives for a window, and the form that asks for it. What the
@@ -177,3 +177,85 @@ test("a member can correct a refused range and leave the end open through today"
 function validationMessage(element: Element) {
   return element instanceof HTMLInputElement ? element.validationMessage : undefined;
 }
+
+test("an owner sets the monthly spend limit, sees what counts against it, and removes it", async ({
+  hub,
+  open,
+}) => {
+  hub.usage.get.answers(byBatch(0.125));
+  const page = await open("usage?period=7d");
+  await expect.element(page.getByText("No monthly spend limit.")).toBeVisible();
+
+  hub.usage.setSpendLimit.answers({
+    ...NO_SPEND_LIMIT,
+    monthlyUsd: 50,
+    spentUsd: 48,
+    reservedUsd: 1.5,
+    jobsWaiting: 2,
+  });
+  await page.getByRole("button", { name: "Set a limit" }).click();
+  await page.getByRole("spinbutton", { name: "Limit for each month USD" }).fill("50");
+  await page.getByRole("button", { name: "Save the limit" }).click();
+  const limit = page.getByText(
+    /Monthly spend limit 50\.00 USD: 48\.0000 spent and 1\.5000 set aside/,
+  );
+  await expect.element(limit).toHaveFocus();
+  await expect
+    .element(page.getByText(/2 jobs wait because their model budgets do not fit/))
+    .toBeVisible();
+  await expect.element(page.getByText(/a lower model budget lets more new jobs/)).toBeVisible();
+  expect(hub.usage.setSpendLimit.calls).toEqual([{ monthlyUsd: 50 }]);
+
+  hub.usage.setSpendLimit.answers(NO_SPEND_LIMIT);
+  await page.getByRole("button", { name: "Change the limit" }).click();
+  const field = page.getByRole("spinbutton", { name: "Limit for each month USD" });
+  await expect.element(field).toHaveValue(50);
+  await field.clear();
+  await page.getByRole("button", { name: "Save the limit" }).click();
+  await expect.element(page.getByText("No monthly spend limit.")).toHaveFocus();
+  expect(hub.usage.setSpendLimit.calls.at(-1)).toEqual({ monthlyUsd: null });
+});
+
+test("the report stays when the spend limit cannot be read, which a retry then shows", async ({
+  hub,
+  open,
+}) => {
+  hub.usage.get.answers(byBatch(0.125));
+  hub.usage.getSpendLimit.rateLimits();
+  const page = await open("usage?period=7d");
+  const limit = page.getByRole("region", { name: "Monthly spend limit" });
+  await expect.element(limit.getByRole("alert")).toBeVisible();
+  await expect.element(page.getByRole("link", { name: "statements" })).toBeVisible();
+  hub.usage.getSpendLimit.answers(NO_SPEND_LIMIT);
+  await limit.getByRole("button", { name: "Try again" }).click();
+  await expect.element(page.getByText("No monthly spend limit.")).toBeVisible();
+  await expect.element(limit).toHaveFocus();
+});
+
+test("the spend limit stays when the report cannot be read", async ({ hub, open }) => {
+  hub.usage.get.rateLimits();
+  const page = await open("usage?period=7d");
+  await expect.element(page.getByText(/^Usage could not be read/)).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Set a limit" })).toBeVisible();
+});
+
+test("losing the right to the spend limit takes its figures away", async ({ hub, open }) => {
+  hub.usage.get.answers(byBatch(0.125));
+  hub.usage.getSpendLimit.answers({
+    ...NO_SPEND_LIMIT,
+    monthlyUsd: 5,
+    spentUsd: 4.8,
+    reservedUsd: 0.2,
+    jobsWaiting: 1,
+  });
+  const page = await open("usage?period=7d");
+  // Nothing is left, so a lower model budget is no remedy.
+  await expect.element(page.getByText(/A higher limit lets them start sooner\.$/)).toBeVisible();
+  await expect.element(page.getByText(/4\.8000 spent/)).toBeVisible();
+  hub.usage.getSpendLimit.refuses("FORBIDDEN");
+  const checks = hub.session.calls.length;
+  readAgain();
+  await expect.element(page.getByText(/4\.8000 spent/)).toHaveLength(0);
+  await expect.element(page.getByRole("button", { name: "Change the limit" })).toHaveLength(0);
+  await expect.poll(() => hub.session.calls.length).toBeGreaterThan(checks);
+});
