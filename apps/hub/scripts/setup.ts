@@ -1,6 +1,6 @@
 import ensureError from "ensure-error";
 
-import { migrateDatabase } from "../src/db/migrate.ts";
+import { prepareDatabase } from "../src/db/migrate.ts";
 import { setUpOrganization } from "../src/setup.ts";
 
 // FIXME: operators get the CLI, not this repository (ADR 0004), so this command moves into the
@@ -15,7 +15,7 @@ if (!databaseUrl) {
   process.exit(1);
 }
 try {
-  await migrateDatabase(databaseUrl);
+  await prepareDatabase(databaseUrl);
   await setUpOrganization(databaseUrl, {
     owner: { email: process.env.ADMIN_EMAIL, password: process.env.ADMIN_PASSWORD },
     hubUrl: process.env.HUB_URL,

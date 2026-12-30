@@ -5,7 +5,7 @@ import { Config, Effect, Layer, Option, Redacted, Schedule } from "effect";
 import ensureError from "ensure-error";
 
 import { createApp, decideRunnerUpgrade } from "./app.ts";
-import { migrateDatabase } from "./db/migrate.ts";
+import { prepareDatabase } from "./db/migrate.ts";
 import { dashboardFiles } from "./node/dashboard.ts";
 import { NodeRunnerSockets, nodeServices } from "./node/layers.ts";
 import { startServer, stopServer } from "./node/server.ts";
@@ -110,7 +110,7 @@ Effect.gen(function* () {
   yield* Effect.tryPromise({
     try: async () => {
       // Migrations sit beside `src` and `dist` alike, so the path holds before and after building.
-      await migrateDatabase(databaseUrl, path.join(import.meta.dirname, "../migrations"));
+      await prepareDatabase(databaseUrl, path.join(import.meta.dirname, "../migrations"));
       await setUpOrganization(databaseUrl, {
         owner: {
           email: Option.getOrUndefined(settings.adminEmail),

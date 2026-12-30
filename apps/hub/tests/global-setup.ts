@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import type { TestProject } from "vite-plus/test/node";
 
-import { migrateDatabase } from "../src/db/migrate.ts";
+import { prepareDatabase } from "../src/db/migrate.ts";
 
 declare module "vite-plus/test" {
   interface ProvidedContext {
@@ -32,7 +32,7 @@ export default async function setup(project: TestProject) {
   const container = await new PostgreSqlContainer("postgres:18-alpine").start();
   try {
     const databaseUrl = container.getConnectionUri();
-    await migrateDatabase(databaseUrl);
+    await prepareDatabase(databaseUrl);
     project.provide("databaseUrl", databaseUrl);
   } catch (error) {
     // Setup failed before Vitest could register teardown. Keep both errors if stopping also fails.

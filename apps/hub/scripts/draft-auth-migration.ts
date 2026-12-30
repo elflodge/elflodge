@@ -5,7 +5,7 @@ import path from "node:path";
 
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 
-import { migrateDatabase } from "../src/db/migrate.ts";
+import { prepareDatabase } from "../src/db/migrate.ts";
 
 // Prints the SQL Better Auth still needs on a database migrated to the latest version, drafted by its
 // CLI. The SQL goes into a hand-written migration, reviewed like any other (ADR 0020); run this
@@ -13,7 +13,7 @@ import { migrateDatabase } from "../src/db/migrate.ts";
 // still needed.
 const container = await new PostgreSqlContainer("postgres:18-alpine").start();
 try {
-  await migrateDatabase(container.getConnectionUri());
+  await prepareDatabase(container.getConnectionUri());
   const output = path.join(mkdtempSync(path.join(tmpdir(), "auth-schema-")), "schema.sql");
   execFileSync(
     "auth",
