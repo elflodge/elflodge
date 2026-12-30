@@ -12,7 +12,7 @@ An output is judged beside what it was made from. The hub gives that back in thr
 
 A link to a file opens it, as a reader on a phone needs, on the origin where members' sessions are. Any key that may add jobs can upload the file, so the hub decides how it is shown:
 
-- A PDF, a common image and text are shown, text always as plain text. Everything else, SVG included, is saved, as GitLab does.
+- A PDF, a common image and text are shown, text always as plain UTF-8 text. Everything else is saved. So is SVG, which can carry a script; GitLab does the same.
 - The type comes from the file's name. With `nosniff`, a browser never takes a file for a page or a script, whatever it holds. Storing a type its uploader gave would let the uploader choose an unsafe one. Reading it from the bytes would show files without an extension, at the cost of parsing hostile content.
 - The response's policy forbids scripts and loading anything, and sandboxes every file but a PDF, as a sandbox breaks showing one in at least Safari, by a comment in Gitea's source. A PDF's own scripts run only in the browser's viewer, which gives them no access to the hub: in Chromium and Firefox they could show a dialog and send nothing.
 

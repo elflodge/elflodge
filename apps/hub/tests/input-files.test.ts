@@ -337,6 +337,10 @@ test("a caller reads back what a job was given, and a browser is shown only file
       const response = await open(name);
       expect(response.headers.get("x-content-type-options")).toBe("nosniff");
       expect(response.headers.get("content-security-policy")).toContain("default-src 'none'");
+      // The length a browser shows a download's progress by, which compressed text goes without.
+      if (name.endsWith(".PDF")) {
+        expect(response.headers.get("content-length")).toBe(String(binary.length));
+      }
       return [
         response.headers.get("content-type"),
         response.headers.get("content-disposition")?.split(";")[0],
@@ -349,10 +353,6 @@ test("a caller reads back what a job was given, and a browser is shown only file
     ["application/octet-stream", "attachment", digestOf(page)],
     ["text/plain; charset=utf-8", "inline", digestOf(page)],
   ]);
-  // The length a browser shows a download's progress by.
-  const pdf = await open("claims/façade #2.PDF");
-  expect(pdf.headers.get("content-length")).toBe(String(binary.length));
-  await pdf.body?.cancel();
   expect((await open("missing.txt")).status).toBe(404);
 
   await client.jobs.cancel({ id });

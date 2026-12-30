@@ -9,6 +9,7 @@ import {
   blobRefSchema,
   customIdSchema,
   digestSchema,
+  fileBodySchema,
   filePathSchema,
   inputFilesSchema,
   inputSchema,
@@ -420,10 +421,7 @@ const artifactDownloadSchema = z.object({
 
 /** An Input file as its download answers it, whose media type its headers say. */
 const inputFileDownloadSchema = z.extend(artifactDownloadSchema, {
-  // Without a media type, so the OpenAPI document promises none.
-  body: z
-    .union([z.instanceof(ReadableStream<Uint8Array>), z.instanceof(Blob)])
-    .check(z.meta({ type: "string", format: "binary" })),
+  body: fileBodySchema,
 });
 
 /** What a job gave its Batch's agent to work on, as it was added. */
