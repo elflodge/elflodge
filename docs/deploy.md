@@ -4,7 +4,7 @@ The README starts one machine with `npx elflodge stack start`. This guide covers
 
 ## Host requirements
 
-Docker Engine 29 or later with Compose 5 or later, Node 22.19 or later, and `jq` for the README's examples. Use current patch releases of [Docker Engine](https://docs.docker.com/engine/install/) and [Compose](https://docs.docker.com/compose/install/).
+Docker Engine 29 or later with Compose 5 or later, Node 22.19 or later, and `jq` for the README's examples. Use current patch releases of [Docker Engine](https://docs.docker.com/engine/install/) and [Compose](https://docs.docker.com/compose/install/). If you add yourself to the `docker` group to run Docker without `sudo`, log out and back in first, or `stack start` cannot reach Docker.
 
 On Ubuntu 24.04 and later, install the Runner's AppArmor profile before starting it, so its job sandboxes can start: [two commands, once per machine](../apps/runner/README.md#ubuntu). `elflodge stack start` then uses it by itself; for `compose.yaml` and `docker run`, the same section says what to set. [The Runner's README](../apps/runner/README.md) also covers running a Runner outside Docker.
 

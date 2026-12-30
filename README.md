@@ -59,7 +59,7 @@ Pi users can install the same skill from the npm package:
 pi install npm:elflodge
 ```
 
-The [skill and worked extraction example](https://github.com/elflodge/elflodge/tree/main/skills/elflodge-agent-batches) cover setup, output schemas, failures and safe retries. Elflodge was formerly named `agent-batch`; both names refer to this project.
+The [skill and worked extraction example](https://github.com/elflodge/elflodge/tree/main/skills/elflodge-agent-batches) cover setup, output schemas, failures and safe retries. Elflodge was called `agent-batch` through 0.6, and that package still installs it.
 
 ## An everyday chore, done by an agent
 
@@ -111,7 +111,7 @@ one Runner process (Node, on your machine)
 └─ job 500  agent loop · waiting on the model
 ```
 
-Measured on Elflodge 0.7.1 in November 2026, on one Hetzner CAX11: Arm, 2 vCPU, 4 GB RAM, about €7 a month. One Runner with systemd's `TasksMax` raised, real commands in real sandboxes, the hub on another machine. Model responses replayed from recordings of real runs: at 20× their recorded latency for the jobs held open, standing for a slow model; at their recorded timing for CPU. For 500 at once the server's Tailscale client was stopped. Server cost only, not model tokens. The baseline is the same agent (Pi, with the same tools, prompt and files) in a container of its own per job, without the Runner's per-job sandbox, crash recovery or reporting.
+Measured on Elflodge 0.7.1 in November 2026, on one Hetzner CAX11: Arm, 2 vCPU, 4 GB RAM, about €7 a month. The jobs ran real commands in real sandboxes; the model's responses were replayed from recordings of real runs, slowed down 20× for the 500 open at once. The baseline is the same agent (Pi, with the same tools, prompt and files) in a container of its own per job. Server cost only, not model tokens.
 
 |                                                                                       | One Runner                                                                     | One container per job |
 | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | --------------------- |
@@ -177,10 +177,10 @@ The first title said II; the responsibilities said senior.
 Two postings you can watch. Five hundred you count. With five hundred, this happens:
 
 1. By default, the first 5 jobs run before the others. This is the Canary. If any fails, the Batch pauses before the rest start, so a prompt that breaks every job is caught after five, not five hundred.
-2. After the Canary, if more than 10% of the jobs that have ended since it began failed, the Batch pauses. This is the failure breaker. It judges from the first jobs to end, so a run of early failures pauses a large Batch quickly.
+2. After the Canary, if more than 10% of the jobs that have ended since it began failed, the Batch pauses. This is the failure breaker.
 3. `batches resume --id postings` carries on where it stopped; `batches pause`, `cancel` and `get` work the same way, as do single jobs, and ended jobs can be deleted.
 
-The hub records every job's events (what the agent did), activity, usage in tokens and cost, and output. Owners and admins can read `GET /usage` for job ends, tokens and cost over a window and on every UTC day in it, including empty days. With `groupBy`, the same read ranks groups over the whole window and adds up the rest as `other`. Each end counts on the day the hub recorded it, including a resumed job's next end and ends of deleted jobs.
+The hub records every job's events (what the agent did), activity, usage in tokens and cost, and output. Owners and admins can see job ends, tokens and cost by day, and by Batch or label, on the dashboard's Usage page or with `GET /usage`.
 
 A Batch counts its jobs by status, and jobs can be listed by status, label, Batch and custom ID:
 
@@ -223,7 +223,7 @@ npx elflodge jobs wait --id "$ID" | jq -c '.output | {keys: [.names[] | select(t
 
 A run whose Runner held an OpenAI key printed `{"keys":[]}`.
 
-The model is per Runner. `stack start --provider anthropic --model claude-sonnet-5-5` picks any provider and model Pi supports; `stack login --provider P` adds a provider's sign-in (`--with-api-key` reads a key from stdin); `--env NAME` forwards a host variable, such as a provider key, to the Runner. For several models, run several Runners.
+`stack start --provider anthropic --model claude-sonnet-5-5` picks any provider and model Pi supports; `stack login --provider P` adds a provider's sign-in (`--with-api-key` reads a key from stdin); `--env NAME` forwards a host variable, such as a provider key, to the Runner.
 
 ## When not to use Elflodge
 
@@ -237,14 +237,14 @@ Full list: [docs/release-scope.md](https://github.com/elflodge/elflodge/blob/mai
 
 ## Host notes
 
-Elflodge needs Docker Engine 29+ with Compose 5+, and Node 22.19+. If you add yourself to the `docker` group to run Docker without `sudo`, log out and back in first, or `stack start` cannot reach Docker. On Ubuntu 24.04 and later, `stack start` first asks you to install an AppArmor profile, once, so the sandboxes can start; it prints the two commands. Logins, status, logs and upgrading: [docs/deploy.md](https://github.com/elflodge/elflodge/blob/main/docs/deploy.md).
+Elflodge needs Docker Engine 29+ with Compose 5+, and Node 22.19+. On Ubuntu 24.04 and later, `stack start` first asks you to install an AppArmor profile, once, so the sandboxes can start; it prints the two commands. Logins, status, logs and upgrading: [docs/deploy.md](https://github.com/elflodge/elflodge/blob/main/docs/deploy.md).
 
 ## More than one machine
 
-`stack start` is for one machine. For a hub that Runners on other machines connect to, the repository's [`compose.yaml`](https://github.com/elflodge/elflodge/blob/main/compose.yaml) runs the hub, Postgres and a Runner from the published images, `ghcr.io/elflodge/elflodge-hub` and `ghcr.io/elflodge/elflodge-runner` (linux/amd64 and arm64). Today you create API keys there with `curl` against the hub, because the CLI cannot sign in yet. Steps: [docs/deploy.md](https://github.com/elflodge/elflodge/blob/main/docs/deploy.md#several-machines-docker-compose).
+`stack start` is for one machine. For a hub that Runners on other machines connect to, the repository's [`compose.yaml`](https://github.com/elflodge/elflodge/blob/main/compose.yaml) runs the hub, Postgres and a Runner from the published images, `ghcr.io/elflodge/elflodge-hub` and `ghcr.io/elflodge/elflodge-runner` (linux/amd64 and arm64). Steps: [docs/deploy.md](https://github.com/elflodge/elflodge/blob/main/docs/deploy.md#several-machines-docker-compose).
 
 ## Working on Elflodge
 
 Issues are welcome, including ones about this page. Outside pull requests are not accepted for now; [CONTRIBUTING.md](https://github.com/elflodge/elflodge/blob/main/CONTRIBUTING.md) explains and has the development commands. `npx elflodge --help` lists every command, and [docs/cli.md](https://github.com/elflodge/elflodge/blob/main/docs/cli.md) describes them.
 
-Elflodge was called agent-batch through 0.6; the `agent-batch` package still installs it and runs it under that name. Elflodge is made by lodgekeeper. MIT licence.
+Elflodge is made by lodgekeeper. MIT licence.
