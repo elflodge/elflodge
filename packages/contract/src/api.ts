@@ -403,26 +403,34 @@ export type Agent = z.infer<typeof agentSchema>;
 const batchAgentSchema = z
   .object({
     /** What the agent is told for every job; null when the creation gave none. */
-    instructions: z.nullable(z.string()),
+    instructions: z.nullable(instructionsSchema),
     outputContract: outputContractSchema,
     /** The timeout and model budget each job took when it was added; a job's resume may give it others. */
-    runTimeoutSeconds: z.int(),
+    runTimeoutSeconds: runTimeoutSecondsSchema,
     modelBudgetUsd: modelBudgetUsdSchema,
   })
   .register(z.globalRegistry, { id: "BatchAgent" });
 export type BatchAgent = z.infer<typeof batchAgentSchema>;
 
-/** A stored file as a download answers it: its bytes, and the headers saying what they are. */
-const fileDownloadSchema = z.object({
+/** An artifact as its download answers it: its bytes, whatever they are, and its headers. */
+const artifactDownloadSchema = z.object({
   headers: z.record(z.string(), z.string()),
   body: uploadRequestShape.body,
+});
+
+/** An Input file as its download answers it, whose media type its headers say. */
+const inputFileDownloadSchema = z.extend(artifactDownloadSchema, {
+  // Without a media type, so the OpenAPI document promises none.
+  body: z
+    .union([z.instanceof(ReadableStream<Uint8Array>), z.instanceof(Blob)])
+    .check(z.meta({ type: "string", format: "binary" })),
 });
 
 /** What a job gave its Batch's agent to work on, as it was added. */
 const jobInputsSchema = z
   .object({
     /** The job's input text; null when it gave none, only files. */
-    input: z.nullable(z.string()),
+    input: z.nullable(inputSchema),
     /** The job's Input files, by path; `GET /jobs/{id}/inputs/{path}` downloads one. */
     files: z.array(
       z.extend(blobRefSchema, {
@@ -1356,7 +1364,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           path: filePathSchema.check(z.describe("The file's path, its `/` unencoded.")),
         }),
       )
-      .output(fileDownloadSchema),
+      .output(inputFileDownloadSchema),
     downloadArtifact: forMembers
       .errors({ [NotFound.code]: NotFound })
       .meta(
@@ -1376,7 +1384,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           path: artifactPathSchema.check(z.describe("The artifact's path, its `/` unencoded.")),
         }),
       )
-      .output(fileDownloadSchema),
+      .output(artifactDownloadSchema),
     pause: forMembers
       .errors({ [NotFound.code]: NotFound, [ControlRefused.code]: ControlRefused })
       .meta(

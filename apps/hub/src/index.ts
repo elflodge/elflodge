@@ -61,6 +61,7 @@ const app = createApp<Env>({
   run: (env, effect) => Effect.runPromise(Effect.provide(effect, workersLayer(env))),
   acceptRunner: (env, request, runnerId) =>
     env.RUNNER_CONNECTION.getByName(runnerId).fetch(request),
+  fixedLengthStream: (sizeBytes) => new FixedLengthStream(sizeBytes),
   hubUrl: () => readSettings().hubUrl,
 });
 

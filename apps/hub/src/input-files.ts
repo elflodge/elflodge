@@ -147,10 +147,8 @@ const PLAIN_TEXT = "text/plain; charset=utf-8";
 /**
  * The media type of each file a browser may show, by the extension of its name. A browser opens the
  * file on the origin where members' sessions are, and any key that may add jobs can upload it, so
- * only types that run nothing there are named, and markup is served as the text it is. SVG is left
- * out, as it can carry a script. The name alone decides: with `nosniff` a file named for another
- * type fails to show rather than being taken for what it holds. GitLab and Gitea show the same
- * kinds and download the rest.
+ * only types that cannot act there are named, and markup is served as the text it is. SVG is left
+ * out, as it can carry a script. The name alone decides (ADR 0056).
  */
 const SHOWN_MEDIA_TYPES: Record<string, string> = {
   pdf: "application/pdf",

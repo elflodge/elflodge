@@ -563,7 +563,7 @@ function downloadCommand() {
           if (job.status !== "succeeded") {
             yield* Effect.fail(
               new Error(
-                `The job is ${job.status}; only a succeeded job's files can be downloaded.${job.status === "failed" ? " Its files are on its Runner, and resuming the job can deliver them." : ""}`,
+                `The job is ${job.status}; only a succeeded job has artifacts.${job.status === "failed" ? " Its files are on its Runner, and resuming the job can deliver them." : ""} --input-files downloads the files it was given.`,
               ),
             );
             return;

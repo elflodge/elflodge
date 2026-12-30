@@ -1,3 +1,5 @@
+import { posix } from "node:path";
+
 import { catchORPCErrorCode, middlewareGen, type WithEffectContext } from "@orpc/effect";
 import "@orpc/effect/extensions/effect";
 import { OpenAPIReferenceHandlerPlugin } from "@orpc/openapi/plugins";
@@ -137,8 +139,9 @@ function hintRunnersForNewJobs({ jobs }: Pick<AddedJobs, "jobs">) {
 /**
  * The answer of a download of the stored file at `path`: its `sizeBytes` bytes `body`, shown by a
  * browser that opens it as `mediaType`, or saved without one. The file is served from the origin
- * where members' sessions are, and neither an agent's file nor a caller's is to be trusted there: a
- * `mediaType` is only one whose content runs nothing, and the policy lets nothing run or load.
+ * where members' sessions are, and neither an agent's file nor a caller's is to be trusted there, so
+ * a `mediaType` is only one whose content cannot act on that origin: a PDF's own scripts stay in the
+ * browser's viewer.
  */
 function fileDownload(
   path: string,
@@ -150,12 +153,12 @@ function fileDownload(
     headers: {
       "content-type": mediaType ?? "application/octet-stream",
       "content-disposition": generateContentDisposition(
-        path.slice(path.lastIndexOf("/") + 1),
+        posix.basename(path),
         mediaType === undefined ? "attachment" : "inline",
       ),
       "content-length": String(sizeBytes),
-      // Not every browser's PDF viewer works in a sandbox, so a PDF is served without one and with
-      // the inline styles a viewer may use, as Gitea serves it.
+      // A PDF gets the policy Gitea gives it, whose source says a sandbox breaks showing one in at
+      // least Safari.
       "content-security-policy":
         mediaType === "application/pdf"
           ? "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'"
@@ -424,7 +427,8 @@ const router = implement<typeof hubContract, ApiContext>(hubContract)
       downloadArtifact: os.jobs.downloadArtifact.effect(function* ({ input }) {
         // The IDs enter the hub here.
         const { sizeBytes, body } = yield* readArtifact(JobId(input.id), ArtifactPath(input.path));
-        // Always a file to save, never a page: what an agent wrote is not the caller's own.
+        // Always a file to save, never a page: what an agent wrote must not run on the hub's
+        // origin, where members' sessions are (ADR 0055).
         return fileDownload(input.path, sizeBytes, body);
       }),
     },
@@ -541,6 +545,11 @@ export interface HubPlatform<Bindings> {
    * platforms where upgrade requests reach the app.
    */
   acceptRunner(env: Bindings, request: Request, runnerId: RunnerId): Promise<Response>;
+  /**
+   * A stream to pass a download of `sizeBytes` bytes through, on platforms that send a response's
+   * `Content-Length` only when its body's stream knows it.
+   */
+  fixedLengthStream?(sizeBytes: number): TransformStream<Uint8Array, Uint8Array>;
   /** The hub's public URL, its `HUB_URL` setting. */
   hubUrl(env: Bindings): string;
   /**
@@ -716,7 +725,10 @@ export function createApp<Bindings extends object>(platform: HubPlatform<Binding
               resolve(response);
               return;
             }
-            const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+            const sizeBytes = response.headers.get("content-length");
+            const { readable, writable } =
+              (sizeBytes === null ? undefined : platform.fixedLengthStream?.(Number(sizeBytes))) ??
+              new TransformStream<Uint8Array, Uint8Array>();
             const sent = response.body.pipeTo(writable);
             resolve(new Response(readable, response));
             // A failed read breaks off the response itself, which tells its caller.
