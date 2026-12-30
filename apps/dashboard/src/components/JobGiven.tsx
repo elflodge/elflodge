@@ -448,8 +448,9 @@ function ShownPdf(props: {
       class={cn(
         FRAME,
         "relative aspect-[1/1.414] max-h-(--file-view-height) w-full",
-        // On the frame, which would clip a ring around what scrolls in it.
-        "has-[>:focus-visible]:border-ring has-[>:focus-visible]:ring-3 has-[>:focus-visible]:ring-ring/50",
+        // On the frame, which would clip a ring around what scrolls in it. Forced colours drop the
+        // ring, and there `outline-hidden` draws an outline.
+        "has-[>:focus-visible]:border-ring has-[>:focus-visible]:ring-3 has-[>:focus-visible]:ring-ring/50 has-[>:focus-visible]:outline-hidden",
       )}
     >
       <div

@@ -127,7 +127,7 @@ export function WrittenText(props: { id: string; text: string; lines: ShownLines
   const [expanded, setExpanded] = createSignal(false);
   return (
     <div class={cn("preview", SHOWN_LINES[props.lines])}>
-      <p id={props.id} class="preview-text max-w-[34rem] whitespace-pre-wrap wrap-anywhere">
+      <p id={props.id} class="preview-text max-w-[33rem] whitespace-pre-wrap wrap-anywhere">
         <span class="block" ref={measured}>
           {props.text}
         </span>
