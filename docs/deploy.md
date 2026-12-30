@@ -119,35 +119,6 @@ If a command fails during the window, retry reads and calls that are safe to rep
 
 Once the local Runner's jobs have finished, upgrade it with `docker compose up --wait --no-deps runner`. Upgrade [Runners on other machines](#start-a-runner-on-another-machine) to the same release, then resume any Batches you paused. Upgrade the hub first because a pre-1.0 release may change the Runner protocol and a Runner newer than its hub is unsupported, just as [Kubernetes requires the kubelet to be no newer than its API server](https://kubernetes.io/releases/version-skew-policy/#kubelet).
 
-## Moving to Postgres 19
-
-From Elflodge 0.13, `stack start` and `compose.yaml` run Postgres 19, which cannot read a database made by 18. Upgrade the database once with [`pg_upgrade`](https://www.postgresql.org/docs/19/pgupgrade.html). It needs free space for a second copy.
-
-1. Let the Runner's jobs finish, then stop everything, with `npx elflodge stack stop` or `docker compose stop`.
-2. Run this with the volume's name: `elflodge-stack_database` for the local stack, `elflodge_database` for `compose.yaml`.
-
-   ```sh
-   docker run --rm -i -v elflodge-stack_database:/var/lib/postgresql postgres:19-alpine sh -s <<'EOF'
-   set -e
-   old=/var/lib/postgresql/18/docker new=/var/lib/postgresql/19/new
-   if [ -e "$PGDATA" ]; then echo "Already on Postgres 19"; exit 1; fi
-   apk add --quiet --no-cache postgresql18 postgresql18-contrib
-   rm -rf "$new"
-   install -d -o postgres -g postgres /var/lib/postgresql/19
-   cd /tmp
-   gosu postgres initdb -U elflodge -D "$new"
-   gosu postgres pg_upgrade -U elflodge -b /usr/libexec/postgresql18 -B /usr/local/bin -d "$old" -D "$new"
-   cp -p "$old/pg_hba.conf" "$new"
-   mv "$new" "$PGDATA"
-   EOF
-   ```
-
-3. Start the new release, with `npx elflodge stack start` or `docker compose up --wait`.
-
-The old data stays in the volume, so the previous release still starts on it, without what was written since. Once you no longer need it, remove it with `docker run --rm -v elflodge-stack_database:/var/lib/postgresql postgres:19-alpine rm -r /var/lib/postgresql/18`.
-
-A hub on a Postgres you run elsewhere, or a hosted one, still works with 18, but 19 is recommended: 18 can take about a second for each Runner's request when 100,000 jobs wait, unless you turn its `jit` setting off.
-
 ## Upgrading on a rolling platform
 
 Stop the old hub, take a restorable Postgres backup, then start the new release. On Kubernetes, scale the hub Deployment to zero and wait for its Pod to terminate before the backup. Set the new image while scaled to zero, then scale back to one. A [`Recreate` rollout](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#recreate-deployment) starts the new Pod as soon as the old one stops, so it leaves no pause for the backup.

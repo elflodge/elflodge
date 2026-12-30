@@ -20,7 +20,7 @@ The hub refuses a default above its maximum as it refuses a missing required set
 
 In Docker, also:
 
-- `DATABASE_URL` (required): the hub's Postgres database.
+- `DATABASE_URL` (required): the hub's database, on Postgres 19.
 - `ADMIN_EMAIL` and `ADMIN_PASSWORD`: the owner to create on first start, when no Organization exists; set both or neither. Without them, the hub prints a setup link as it starts, with which you create the owner in the dashboard; each start replaces it with a new one. Once the Organization exists, the hub ignores both.
 - `PORT`: where the hub listens; 8787 by default.
 - `HOST`: the address the hub listens on; every interface by default.

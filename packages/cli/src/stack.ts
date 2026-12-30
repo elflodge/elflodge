@@ -68,10 +68,6 @@ const RUNNER_CONFIG_LABEL = "com.elflodge.runner-config";
 /** The AppArmor profile the Runner's image carries for Ubuntu, as its file explains. */
 const RUNNER_PROFILE = "elflodge-runner";
 
-/** The major version of the stack's Postgres. */
-const POSTGRES = "19";
-const POSTGRES_IMAGE = `postgres:${POSTGRES}-alpine`;
-
 /** The model the Runner runs every job on, as the Runner's settings name it. */
 const modelSchema = z.object({
   provider: z.string(),
@@ -259,7 +255,7 @@ function composeFile(state: State, version: string) {
     name: PROJECT,
     services: {
       database: {
-        image: POSTGRES_IMAGE,
+        image: "postgres:19-alpine",
         environment: {
           POSTGRES_USER: database.user,
           POSTGRES_PASSWORD: database.password,
@@ -515,35 +511,6 @@ function dockerOutput(args: readonly string[]) {
     ),
     Effect.mapError(ensureError),
   );
-}
-
-/**
- * Fails, saying what to do, where the database's volume holds only another major version's data,
- * which Postgres cannot read. Its image keeps each version's in a folder of that name.
- */
-function checkDatabaseVersion() {
-  return Effect.gen(function* () {
-    const volume = `${PROJECT}_database`;
-    const found = yield* dockerOutput(["volume", "ls", "--quiet", "--filter", `name=^${volume}$`]);
-    // Running a container on a missing volume would create it without Compose's labels.
-    if (found.trim() === "") return;
-    const versions = yield* dockerOutput([
-      "run",
-      "--rm",
-      "--network=none",
-      `--volume=${volume}:/var/lib/postgresql`,
-      POSTGRES_IMAGE,
-      "ls",
-      "/var/lib/postgresql",
-    ]);
-    const folders = versions.split("\n").filter((name) => name !== "");
-    if (folders.length === 0 || folders.includes(POSTGRES)) return;
-    yield* Effect.fail(
-      new Error(
-        `The stack's database is from Postgres ${folders.join(", ")}, and this version runs Postgres ${POSTGRES}. Nothing was changed. Upgrade the database once, then start again: https://github.com/elflodge/elflodge/blob/main/docs/deploy.md#moving-to-postgres-${POSTGRES}`,
-      ),
-    );
-  });
 }
 
 /**
@@ -837,7 +804,6 @@ function start(version: string, flags: StartFlags) {
     // Save initial secrets even if Docker is unavailable, and before preflight can create a
     // volume. An existing deployment's settings stay authoritative until its hub is healthy.
     if (saved === undefined) yield* writeState(state);
-    yield* checkDatabaseVersion();
     const runner = yield* existingRunner();
     const needsReplacing = (proposed: State) =>
       runner === undefined ||
