@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query";
+import { useRouter } from "@tanstack/solid-router";
 import { DialogTrigger, createDialogController } from "@ui-sdk/solid/dialog";
 import { FieldControl } from "@ui-sdk/solid/field";
-import type { SpendLimit as Limit } from "contract";
-import { Show, createMemo, deep, flush, latest } from "solid-js";
+import { type SpendLimit as Limit, problemOf } from "contract";
+import { Show, createEffect, createMemo, deep, flush, latest } from "solid-js";
 
 import { Button, buttonVariants } from "~/components/ui/button";
 import { inputClass } from "~/components/ui/input";
@@ -33,9 +34,15 @@ function spendLimitOptions() {
  */
 export function SpendLimit() {
   const query = useQuery(spendLimitOptions);
+  const router = useRouter();
+  const refused = () => problemOf(query.error)?.status === 403;
+  // As for the report: the figures go while the shell checks what the member may still read.
+  createEffect(refused, (lost) => {
+    if (lost) void router.invalidate({ filter: (match) => match.routeId === "/_signed-in" });
+  });
   // The dialog and its trigger show it, so a read under way must not hold their writes.
   const limit = createMemo(() =>
-    query.dataUpdatedAt ? latest(() => deep(query.data)) : undefined,
+    query.dataUpdatedAt && !refused() ? latest(() => deep(query.data)) : undefined,
   );
   let section: HTMLElement | undefined;
   return (
@@ -93,6 +100,7 @@ function ShownLimit(props: { limit: Limit }) {
       },
     }),
   );
+  const left = () => (props.limit.monthlyUsd ?? 0) - props.limit.spentUsd - props.limit.reservedUsd;
   const controller = createDialogController();
   let shown: HTMLElement | undefined;
   return (
@@ -119,8 +127,10 @@ function ShownLimit(props: { limit: Limit }) {
           {formatCount(props.limit.jobsWaiting)}{" "}
           {plural(props.limit.jobsWaiting, "job waits", "jobs wait")} because{" "}
           {plural(props.limit.jobsWaiting, "its model budget does", "their model budgets do")} not
-          fit in what is left. A higher limit lets them start sooner, and a lower model budget lets
-          more new jobs run at once.
+          fit in what is left. A higher limit lets them start sooner
+          <Show when={left() > 0} fallback=".">
+            , and a lower model budget lets more new jobs run at once.
+          </Show>
         </p>
       </Show>
       <DialogTrigger

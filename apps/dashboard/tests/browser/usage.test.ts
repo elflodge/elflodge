@@ -1,7 +1,7 @@
 import { expect } from "vite-plus/test";
 
 import { aUsageReport, NO_SPEND_LIMIT, TODAY, usageCount } from "../records.ts";
-import { focus, mountAgain, test, texts } from "./dashboard.tsx";
+import { focus, mountAgain, readAgain, test, texts } from "./dashboard.tsx";
 import { byBatch } from "./usage.ts";
 
 // The Usage page: the report the hub gives for a window, and the form that asks for it. What the
@@ -203,6 +203,7 @@ test("an owner sets the monthly spend limit, sees what counts against it, and re
   await expect
     .element(page.getByText(/2 jobs wait because their model budgets do not fit/))
     .toBeVisible();
+  await expect.element(page.getByText(/a lower model budget lets more new jobs/)).toBeVisible();
   expect(hub.usage.setSpendLimit.calls).toEqual([{ monthlyUsd: 50 }]);
 
   hub.usage.setSpendLimit.answers(NO_SPEND_LIMIT);
@@ -236,4 +237,22 @@ test("the spend limit stays when the report cannot be read", async ({ hub, open 
   const page = await open("usage?period=7d");
   await expect.element(page.getByText(/^Usage could not be read/)).toBeVisible();
   await expect.element(page.getByRole("button", { name: "Set a limit" })).toBeVisible();
+});
+
+test("losing the right to the spend limit takes its figures away", async ({ hub, open }) => {
+  hub.usage.get.answers(byBatch(0.125));
+  hub.usage.getSpendLimit.answers({
+    ...NO_SPEND_LIMIT,
+    monthlyUsd: 5,
+    spentUsd: 5,
+    jobsWaiting: 1,
+  });
+  const page = await open("usage?period=7d");
+  // Nothing is left, so a lower model budget is no remedy.
+  await expect.element(page.getByText(/A higher limit lets them start sooner\.$/)).toBeVisible();
+  hub.usage.getSpendLimit.refuses("FORBIDDEN");
+  const checks = hub.session.calls.length;
+  readAgain();
+  await expect.element(page.getByRole("button", { name: "Change the limit" })).toHaveLength(0);
+  await expect.poll(() => hub.session.calls.length).toBeGreaterThan(checks);
 });

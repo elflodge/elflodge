@@ -13,7 +13,7 @@ function startOfMonth() {
   return eb.fn<Date>("date_trunc", [eb.val("month"), eb.fn("now"), eb.val("UTC")]);
 }
 
-/** The first instant of the next UTC month. */
+/** The first instant of the next UTC month. A plain `+` would add the month in the session's time zone. */
 export function startOfNextMonth() {
   const eb = expressionBuilder<Database>();
   return eb.fn<Date>("date_add", [
