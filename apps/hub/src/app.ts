@@ -24,6 +24,7 @@ import { type Context as HonoContext, Hono } from "hono";
 import { problemDetails, problemDetailsHandler } from "hono-problem-details";
 import { except } from "hono/combine";
 import { csrf } from "hono/csrf";
+import { secureHeaders } from "hono/secure-headers";
 
 import { createApiHandler } from "./api-handler.ts";
 import { listServiceKeys } from "./api-keys.ts";
@@ -141,7 +142,7 @@ function hintRunnersForNewJobs({ jobs }: Pick<AddedJobs, "jobs">) {
  * browser that opens it as `mediaType`, or saved without one. The file is served from the origin
  * where members' sessions are, and neither an agent's file nor a caller's is to be trusted there, so
  * a `mediaType` is only one whose content cannot act on that origin: a PDF's own scripts stay in the
- * browser's viewer.
+ * browser's viewer. The download routes add the security headers.
  */
 function fileDownload(
   path: string,
@@ -157,13 +158,6 @@ function fileDownload(
         mediaType === undefined ? "attachment" : "inline",
       ),
       "content-length": String(sizeBytes),
-      // A PDF gets the policy Gitea gives it, whose source says a sandbox breaks showing one in at
-      // least Safari.
-      "content-security-policy":
-        mediaType === "application/pdf"
-          ? "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'"
-          : "default-src 'none'; sandbox; frame-ancestors 'self'",
-      "x-content-type-options": "nosniff",
       "cache-control": "private, no-store",
     },
     body: Stream.toReadableStream(body),
@@ -743,7 +737,23 @@ export function createApp<Bindings extends object>(platform: HubPlatform<Binding
   app.on("PUT", ["/blobs/:digest", "/blobs/:digest/", "/jobs/:id/artifacts/*"], (c) =>
     serve(c, uploads),
   );
-  app.on("GET", ["/jobs/:id/artifacts/*", "/jobs/:id/inputs/*"], (c) => serveDownload(c));
+  app.on(
+    "GET",
+    ["/jobs/:id/artifacts/*", "/jobs/:id/inputs/*"],
+    secureHeaders({
+      // Nothing in a file runs or loads, and only the hub's own pages frame it. There is no
+      // `sandbox`, which breaks showing a PDF in at least Safari, by a comment in Gitea's source;
+      // the inline styles are for a browser's PDF viewer, as Gitea allows them.
+      contentSecurityPolicy: {
+        defaultSrc: ["'none'"],
+        styleSrc: ["'unsafe-inline'"],
+        frameAncestors: ["'self'"],
+      },
+      // It would bind the whole host to HTTPS, which is for whoever runs the hub to choose.
+      strictTransportSecurity: false,
+    }),
+    (c) => serveDownload(c),
+  );
   app.all("*", (c) => serve(c, api));
 
   return app;

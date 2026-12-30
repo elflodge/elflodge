@@ -337,6 +337,7 @@ test("a caller reads back what a job was given, and a browser is shown only file
       const response = await open(name);
       expect(response.headers.get("x-content-type-options")).toBe("nosniff");
       expect(response.headers.get("content-security-policy")).toContain("default-src 'none'");
+      expect(response.headers.has("strict-transport-security")).toBe(false);
       // The length a browser shows a download's progress by, which compressed text goes without.
       if (name.endsWith(".PDF")) {
         expect(response.headers.get("content-length")).toBe(String(binary.length));
