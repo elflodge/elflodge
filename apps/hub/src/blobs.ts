@@ -430,10 +430,23 @@ export const sweepUnusedBlobs = Db.use((database) =>
       .where("expiresAt", "<=", now)
       .execute();
     await db
+      // Locked first, so a job resumed meanwhile is either left out, or waits and then uploads anew.
+      .with("ended", (qb) =>
+        qb
+          .selectFrom("job")
+          .select("job.id")
+          .where("job.status", "in", ["failed", "cancelled"])
+          .where((eb) =>
+            eb.exists(
+              eb.selectFrom("artifact").select("jobId").whereRef("artifact.jobId", "=", "job.id"),
+            ),
+          )
+          .forUpdate()
+          .skipLocked(),
+      )
       .deleteFrom("artifact")
-      .using("job")
-      .whereRef("job.id", "=", "artifact.jobId")
-      .where("job.status", "in", ["failed", "cancelled"])
+      .using("ended")
+      .whereRef("artifact.jobId", "=", "ended.id")
       .execute();
     for (;;) {
       const deleted = await db.transaction().execute(async (trx) => {

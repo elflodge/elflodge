@@ -579,16 +579,15 @@ const saveArtifacts = Effect.fnUntraced(function* (
     if (!target.startsWith(root.endsWith(path.sep) ? root : `${root}${path.sep}`)) {
       yield* Effect.fail(new Error(`The artifact ${artifact.path} is not inside ${dir}`));
     }
-    const { body } = yield* hubCall((signal) =>
-      client.jobs.downloadArtifact({ id, path: artifact.path }, { signal }),
-    );
-    const folder = path.dirname(target);
-    yield* fs.makeDirectory(folder, { recursive: true });
-    // A link already in `dir` can lead the path elsewhere.
-    const [real, realRoot] = [yield* fs.realPath(folder), yield* fs.realPath(root)];
-    if (real !== path.resolve(realRoot, path.relative(root, folder))) {
-      yield* Effect.fail(new Error(`${folder} leads elsewhere by a symbolic link`));
+    // Before any folder is made: a link already in `dir` would lead the path elsewhere.
+    for (let folder = path.dirname(target); folder !== root; folder = path.dirname(folder)) {
+      const linked = yield* fs.lstat(folder).pipe(
+        Effect.map(({ type }) => type === "SymbolicLink"),
+        Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(false)),
+      );
+      if (linked) yield* Effect.fail(new Error(`${folder} is a symbolic link`));
     }
+    yield* fs.makeDirectory(path.dirname(target), { recursive: true });
     const file = yield* fs
       .open(target, { flag: "wx", mode: 0o600 })
       .pipe(
@@ -597,10 +596,16 @@ const saveArtifacts = Effect.fnUntraced(function* (
         ),
       );
     const hash = createHash("sha256");
-    yield* Stream.fromReadableStream({
-      evaluate: () => (body instanceof Blob ? body.stream() : body),
-      onError: (error) => error,
-    }).pipe(
+    yield* hubCall((signal) =>
+      client.jobs.downloadArtifact({ id, path: artifact.path }, { signal }),
+    ).pipe(
+      Effect.map(({ body }) =>
+        Stream.fromReadableStream({
+          evaluate: () => (body instanceof Blob ? body.stream() : body),
+          onError: (error) => error,
+        }),
+      ),
+      Stream.unwrap,
       Stream.runForEach((bytes) => {
         hash.update(bytes);
         return file.writeAll(bytes);

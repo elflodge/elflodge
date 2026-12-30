@@ -51,8 +51,8 @@ export async function uploadArtifacts(
 }
 
 /**
- * The slowest an upload may go before it counts as stalled: 100 MiB then takes 27 minutes, within
- * what the hub allows a request.
+ * The slowest an upload may go before it counts as stalled: a judgement, not a measurement, about
+ * half a megabit a second. 100 MiB then takes 27 minutes, within what the Node hub allows a request.
  */
 const SLOWEST_BYTES_PER_SECOND = 64 * 1024;
 
@@ -96,8 +96,9 @@ async function listArtifacts(env: ExecutionEnv, context: Context): Promise<Liste
 async function entriesOf(env: ExecutionEnv, folder: string, context: Context): Promise<FileInfo[]> {
   const listed = await env.listDir(`${ARTIFACTS_FOLDER}/${folder}`, context);
   if (listed.ok) return listed.value;
-  // The agent makes the folder only when it has files for the caller.
-  if (folder === "" && listed.error.code === "not_found") return [];
+  // The agent makes the folder only when it has files for the caller. A link to nothing is there,
+  // though, and was meant to deliver something.
+  if (folder === "" && !(await env.fileInfo(ARTIFACTS_FOLDER, context)).ok) return [];
   throw new Error(`Cannot list ${ARTIFACTS_FOLDER}/${folder}: ${listed.error.message}`, {
     cause: listed.error,
   });
@@ -124,7 +125,7 @@ function uploadFile(
         { noFollow: true },
         context,
       );
-      if (!opened.ok) throw unreadable(opened.error.message);
+      if (!opened.ok) throw unreadable(opened.error.message, opened.error);
       const body = fileStream(opened.value, sizeBytes, context);
       try {
         const stored = await hubHttp.uploadArtifact(
@@ -135,6 +136,10 @@ function uploadFile(
           },
           { signal },
         );
+        // One still being written when it was listed was sent only in part.
+        const info = await opened.value.info(context);
+        if (!info.ok) throw unreadable(info.error.message, info.error);
+        if (info.value.size !== sizeBytes) throw unreadable(CHANGED);
         return { path, ...stored };
       } catch (error) {
         // A file that could not be read breaks off its request, which reports only that.
@@ -156,33 +161,29 @@ function uploadFile(
 const CHANGED = "the file changed while it was read; submit again once nothing writes to it";
 
 /** A file that could not be read as it was listed, which asking the hub again cannot change. */
-function unreadable(reason: string) {
-  return new HubRequestFailed({ reason, transient: false });
+function unreadable(reason: string, cause?: unknown) {
+  return new HubRequestFailed({ reason, transient: false, cause });
 }
 
 /** The first `sizeBytes` bytes `reader` reads, as a stream, and why reading them failed, if it did. */
 function fileStream(reader: BinaryReader, sizeBytes: number, context: Context) {
   let offset = 0;
   let failure: HubRequestFailed | undefined;
-  const fail = (controller: ReadableStreamDefaultController, reason: string) => {
-    failure = unreadable(reason);
-    controller.error(failure);
+  const fail = (controller: ReadableStreamDefaultController, failed: HubRequestFailed) => {
+    failure = failed;
+    controller.error(failed);
   };
   const stream = new ReadableStream<Uint8Array<ArrayBuffer>>({
     async pull(controller) {
       if (offset === sizeBytes) {
-        // Still being written when it was listed, so what was read is only its beginning.
-        const info = await reader.info(context);
-        if (!info.ok) fail(controller, info.error.message);
-        else if (info.value.size !== sizeBytes) fail(controller, CHANGED);
-        else controller.close();
+        controller.close();
         return;
       }
       const read = await reader.read(offset, Math.min(READ_BYTES, sizeBytes - offset), context);
       if (!read.ok) {
-        fail(controller, read.error.message);
+        fail(controller, unreadable(read.error.message, read.error));
       } else if (read.value.length === 0) {
-        fail(controller, CHANGED);
+        fail(controller, unreadable(CHANGED));
       } else {
         offset += read.value.length;
         controller.enqueue(new Uint8Array(read.value));

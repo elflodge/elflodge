@@ -13,17 +13,14 @@ export class HubRequestFailed extends Data.TaggedError("HubRequestFailed")<{
   cause?: unknown;
 }> {}
 
-/** How long a request is made again while the hub cannot answer, beside the time one may take. */
-const RETRY_DEADLINE = Duration.minutes(5);
-
 /**
- * How a request is made again while the hub cannot answer: waits of about 1 s growing to 30 s, each
- * varied so Runners do not ask together.
+ * How a request is made again while the hub cannot answer: for five minutes after it first failed,
+ * with waits of about 1 s growing to 30 s, each varied so Runners do not ask together.
  */
 const RETRIES = Schedule.min([
   Schedule.exponential(Duration.seconds(1)),
   Schedule.spaced(Duration.seconds(30)),
-]).pipe(Schedule.jittered);
+]).pipe(Schedule.jittered, Schedule.upTo({ duration: "5 minutes" }));
 
 /**
  * Makes `request` until the hub answers it, each time for at most `timeout`, so a hub that stops
@@ -34,15 +31,6 @@ export function requestHub<A>(
   request: (signal: AbortSignal) => Promise<A>,
   { timeout, notFound }: { timeout: Duration.Duration; notFound: string },
 ): Effect.Effect<A, HubRequestFailed> {
-  const unanswered = (after: Duration.Duration, transient: boolean) => () =>
-    Effect.fail(
-      new HubRequestFailed({
-        reason: `the hub did not take or answer it within ${Duration.format(after)}`,
-        transient,
-      }),
-    );
-  // One attempt that takes all its time is still made again.
-  const limit = Duration.sum(timeout, RETRY_DEADLINE);
   return Effect.tryPromise({
     try: request,
     catch: (cause) => {
@@ -62,9 +50,16 @@ export function requestHub<A>(
     },
   }).pipe(
     // Interrupting the request aborts it through its signal.
-    Effect.timeoutOrElse({ duration: timeout, orElse: unanswered(timeout, true) }),
+    Effect.timeoutOrElse({
+      duration: timeout,
+      orElse: () =>
+        Effect.fail(
+          new HubRequestFailed({
+            reason: `the hub did not take or answer it within ${Duration.format(timeout)}`,
+            transient: true,
+          }),
+        ),
+    }),
     Effect.retry({ schedule: RETRIES, while: (failed) => failed.transient }),
-    // The schedule's limit is checked between attempts, so the last attempt could run past it.
-    Effect.timeoutOrElse({ duration: limit, orElse: unanswered(limit, false) }),
   );
 }

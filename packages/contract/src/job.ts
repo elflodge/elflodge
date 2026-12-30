@@ -126,8 +126,9 @@ export const strictBlobRefSchema = z.strictObject(blobRefSchema.shape);
 export const inputFileSchema = z.extend(strictBlobRefSchema, { path: filePathSchema });
 
 /**
- * The most files a job may leave as artifacts: every read of the job lists them all. An agent with
- * more can put them in an archive.
+ * The most files a job may leave as artifacts: every read of the job lists them all. As many as
+ * one check of stored Blobs names (`MAX_FILES_PER_CHECK`), not a measured limit; an agent with more
+ * can put them in an archive.
  */
 export const MAX_ARTIFACTS = 1000;
 
