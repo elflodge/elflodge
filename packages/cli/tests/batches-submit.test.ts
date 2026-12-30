@@ -84,6 +84,7 @@ function jobOf(id: string, customId: string, status: Record<string, unknown>) {
  * each job's read with `ended(customId)`, or with 503 when `jobsUnreadable`, every job having ended
  * by the Batch's read numbered `endedByRead`, the first unless given; it never answers a read of
  * the Batch when `stalled`, and refuses with 422 the add numbered `refusedAdd`, if given.
+ * Each file in `artifacts`, by path, downloads from every job.
  * Before then, with `unknownBeforeEnd`, the hub cannot confirm any job's status.
  * `batchRead` resolves on the first read.
  */
@@ -96,6 +97,7 @@ function fakeHub(
     endedByRead = 1,
     refusedAdd = 0,
     unknownBeforeEnd = false,
+    artifacts = new Map<string, string>(),
   } = {},
 ) {
   // The ID the first creation gave; the hub creates one Batch.
@@ -194,6 +196,14 @@ function fakeHub(
         return;
       }
       answer(response, jobOf(jobId, customId, ended(customId)));
+      return;
+    }
+    const artifact = decodeURIComponent(request.url ?? "").match(
+      /^\/jobs\/[^/]+\/artifacts\/(.+)$/,
+    )?.[1];
+    const content = artifact === undefined ? undefined : artifacts.get(artifact);
+    if (request.method === "GET" && content !== undefined) {
+      response.writeHead(200, { "content-type": "application/octet-stream" }).end(content);
       return;
     }
     response.writeHead(404).end();
@@ -406,16 +416,22 @@ test("batches submit run again with its --id sends the same jobs, so the hub add
   expect(hub.adds[1]).toEqual(hub.adds[0]);
 });
 
-test("batches submit --wait --output-dir saves each job's line in order, those that succeeded apart from the rest, prints the Batch and exits 1 when one failed", async () => {
+test("batches submit --wait --output-dir saves each job's line in order, those that succeeded apart from the rest, and the files its agent left, prints the Batch and exits 1 when one failed", async () => {
   const cwd = await folderWith({ "a.pdf": "a", "b.pdf": "b", "c.pdf": "c" });
   const failure = { reason: "noOutput", message: "The agent stopped without an output" };
+  const artifacts = new Map([["charts/total.svg", "<svg/>"]]);
+  const left = [{ path: "charts/total.svg", digest: digestOf("<svg/>"), sizeBytes: 6 }];
   // The jobs are still queued at the first read, so the wait reads again.
   const hub = fakeHub(
     (customId) =>
       customId === "b.pdf"
         ? { status: "failed", failure }
-        : { status: "succeeded", output: { total: customId } },
-    { endedByRead: 2 },
+        : {
+            status: "succeeded",
+            output: { total: customId },
+            artifacts: customId === "a.pdf" ? left : [],
+          },
+    { endedByRead: 2, artifacts },
   );
   const args = ["--each", "a.pdf", "b.pdf", "c.pdf", "--wait", "--output-dir", "outputs"];
 
@@ -428,11 +444,18 @@ test("batches submit --wait --output-dir saves each job's line in order, those t
       .trim()
       .split("\n")
       .map((line) => JSON.parse(line));
+  const id = expect.any(String);
   expect(await lines("output.jsonl")).toEqual([
-    { customId: "a.pdf", status: "succeeded", output: { total: "a.pdf" } },
-    { customId: "c.pdf", status: "succeeded", output: { total: "c.pdf" } },
+    { customId: "a.pdf", id, status: "succeeded", output: { total: "a.pdf" }, artifacts: left },
+    { customId: "c.pdf", id, status: "succeeded", output: { total: "c.pdf" } },
   ]);
-  expect(await lines("error.jsonl")).toEqual([{ customId: "b.pdf", status: "failed", failure }]);
+  expect(await lines("error.jsonl")).toEqual([
+    { customId: "b.pdf", id, status: "failed", failure },
+  ]);
+  const [first] = await lines("output.jsonl");
+  expect(
+    await readFile(path.join(cwd, "outputs/artifacts", first.id, "charts/total.svg"), "utf8"),
+  ).toBe("<svg/>");
 });
 
 test("batches submit --wait keeps waiting while its jobs' status is unknown, and says so on stderr", async () => {

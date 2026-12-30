@@ -32,7 +32,7 @@ Here it is with 500 invoices, the Runner on one 4 GB server, the model's replies
 
 <img alt="A terminal runs batches submit on 500 invoice PDFs: the Canary of 5 runs first, then 495 agents run at once while the server's memory bar climbs to 3.6 of 3.7 GiB, and the first three results print as JSON" src="https://raw.githubusercontent.com/elflodge/elflodge/main/docs/images/hero.svg">
 
-Each PDF is a job. Each line of `results/output.jsonl` is one invoice's JSON, and each line of `results/error.jsonl` one that failed, with why.
+Each PDF is a job. Each line of `results/output.jsonl` is one invoice's JSON, and each line of `results/error.jsonl` one that failed, with why. If you ask the agent for files, such as a chart or a corrected PDF, they are saved in `results/artifacts`.
 
 It does this without giving every job its own container, so you don't pay for agents to wait on the model. Five hundred agents in their own 1 GB sandboxes hold 500 GB of memory; on one Runner, for jobs that mostly wait on the model, they fit in a 4 GB server.
 

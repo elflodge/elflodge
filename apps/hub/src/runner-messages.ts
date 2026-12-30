@@ -35,6 +35,7 @@ import { jsonArrayFrom, jsonBuildObject } from "kysely/helpers/postgres";
 import * as z from "zod/mini";
 
 import { lockBreakerBatches, countEndsAndPauseTrippedBatches } from "./batches.ts";
+import { sha256Of } from "./blobs.ts";
 import { Db, DB_SCHEMA, greatest, jsonRows } from "./db/database.ts";
 import {
   type Database,
@@ -116,6 +117,8 @@ interface ReportRow {
   failureMessage: string | null;
   /** The output, absent unless the report carries a success; `null` is itself an output. */
   output?: JsonValue;
+  /** The artifacts a success lists, by path and SHA-256 in hex; none for any other report. */
+  artifacts: { path: string; sha256: string }[];
   /**
    * Whether the Runner never started the job, so no Runner holds any of its work: a job held so
    * may be resumed on any Runner.
@@ -207,6 +210,7 @@ function lifecycleOf(
   | "failureReason"
   | "failureMessage"
   | "output"
+  | "artifacts"
   | "neverStarted"
 > {
   const records = report.events.flatMap((event) => (event.type === "entry" ? [event.record] : []));
@@ -217,6 +221,7 @@ function lifecycleOf(
     endedAt: null,
     failureReason: null,
     failureMessage: null,
+    artifacts: [],
     neverStarted: false,
   };
   const failed = ({ timestamp, reason, message }: JobFailure) => ({
@@ -231,8 +236,16 @@ function lifecycleOf(
   if (end && status) {
     const ended = { ...base, status };
     if (status === "succeeded") {
-      const { timestamp, output } = z.parse(jobSuccessSchema, end.data);
-      return { ...ended, endedAt: isoDate(timestamp), output };
+      const { timestamp, output, artifacts } = z.parse(jobSuccessSchema, end.data);
+      return {
+        ...ended,
+        endedAt: isoDate(timestamp),
+        output,
+        artifacts: artifacts.map(({ path, digest }) => ({
+          path,
+          sha256: sha256Of(digest).toString("hex"),
+        })),
+      };
     }
     if (status === "failed") return failed(z.parse(jobFailureSchema, end.data));
     return { ...ended, endedAt: isoDate(z.parse(jobEndingSchema, end.data).timestamp) };
@@ -357,8 +370,9 @@ function applyReportsStatement(
           .selectFrom((eb) => jsonRows(eb, rows))
           .select((eb) => {
             const field = (name: keyof ReportRow) => eb.ref("row.value", "->>").key(name);
-            const json = <Name extends "usage" | "activity" | "output" | "toolCalls">(name: Name) =>
-              eb.ref("row.value", "->").key(name);
+            const json = <Name extends "usage" | "activity" | "output" | "artifacts" | "toolCalls">(
+              name: Name,
+            ) => eb.ref("row.value", "->").key(name);
             return [
               eb.cast<JobId>(field("jobId"), "uuid").as("jobId"),
               eb.cast<string>(field("runId"), "uuid").as("runId"),
@@ -376,6 +390,7 @@ function applyReportsStatement(
                 .as("failureReason"),
               eb.cast<string | null>(field("failureMessage"), "text").as("failureMessage"),
               json("output").as("output"),
+              json("artifacts").as("artifacts"),
               eb.cast<boolean>(field("neverStarted"), "boolean").as("neverStarted"),
             ];
           }),
@@ -560,6 +575,7 @@ function applyReportsStatement(
             "failureReason",
             "failureMessage",
             "output",
+            "artifacts",
             "neverStarted",
             "nextUsage",
             "nextTotalTokens",
@@ -653,6 +669,30 @@ function applyReportsStatement(
             ]),
           )
           .returning(["j.id", ...USAGE_COPIED_COLUMNS.map((column) => `j.${column}` as const)]),
+      )
+      // A job that ends keeps the artifacts its success lists. The others go: those of a submission
+      // the agent corrected, and all of a job that did not succeed, whose files its Runner still has.
+      .with("droppedArtifacts", (qb) =>
+        qb
+          .deleteFrom("artifact as a")
+          .using("moved as m")
+          .innerJoin("reported as r", "r.jobId", "m.id")
+          .whereRef("a.jobId", "=", "m.id")
+          .where("m.status", "in", FINAL_STATUSES)
+          .where((eb) =>
+            eb.not(
+              eb(
+                "r.artifacts",
+                "@>",
+                eb.fn<ReportRow["artifacts"]>("jsonb_build_array", [
+                  jsonBuildObject({
+                    path: eb.ref("a.path"),
+                    sha256: eb.fn<string>("encode", ["a.sha256", eb.val("hex")]),
+                  }),
+                ]),
+              ),
+            ),
+          ),
       )
       // Each job the statement ended gets the Usage record of its end, with its totals as the
       // report applied them.

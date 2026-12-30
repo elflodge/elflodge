@@ -868,6 +868,23 @@ test("a member can read the whole Output when it extends past the preview", asyn
   await expect.poll(() => code.clientHeight).toBe(code.scrollHeight);
 });
 
+test("a member downloads the files a succeeded job's agent left, each by its whole path", async ({
+  hub,
+  open,
+}) => {
+  const digest = `sha256:${"0".repeat(64)}`;
+  const job = {
+    ...succeededJob("charts", 17),
+    artifacts: [{ path: "charts/50% of q3 #1.png", digest, sizeBytes: 1536 }],
+  };
+  const page = await openJob(hub, open, { job, events: [...history(1), aSuccess(11, 17)] });
+  const artifacts = page.getByRole("region", { name: "Artifacts" });
+  await expect.element(artifacts).toMatchTextContent("1.5 KiB");
+  await expect
+    .element(artifacts.getByRole("link", { name: "charts/50% of q3 #1.png" }))
+    .toHaveAttribute("href", `/jobs/${job.id}/artifacts/charts/50%25%20of%20q3%20%231.png`);
+});
+
 test("a member following an ended job sees another member resume it before its next Event", async ({
   hub,
   open,

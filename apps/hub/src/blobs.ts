@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer";
 import { createHash, randomUUID } from "node:crypto";
-import { zstdCompressSync } from "node:zlib";
+import { zstdCompressSync, zstdDecompressSync } from "node:zlib";
 
 import { chunkFromAsync } from "chunk-data";
 import { Cause, Effect, Stream } from "effect";
@@ -70,7 +70,8 @@ export function digestOf(sha256: Buffer): string {
 
 /**
  * Whether the Organization `organizationId` holds the blob in the row `eb` selects from: its upload
- * of it has not expired, or a job or Batch of its own uses it.
+ * of it has not expired, or a job or Batch of its own uses it as an Input file. An artifact alone
+ * does not count, so deleting its job ends every use of its content.
  */
 export function heldBy(eb: ExpressionBuilder<Database, "blob">, organizationId: OrganizationId) {
   return eb.or([
@@ -103,7 +104,7 @@ export function heldBy(eb: ExpressionBuilder<Database, "blob">, organizationId: 
 
 /**
  * Whether anything keeps the blob in the row `eb` selects from: an Input file of a job or of a
- * Batch's agent, or an Organization's upload that has not expired.
+ * Batch's agent, a job's artifact, or an Organization's upload that has not expired.
  */
 export function inUse(eb: ExpressionBuilder<Database, "blob">) {
   return eb.or([
@@ -118,6 +119,12 @@ export function inUse(eb: ExpressionBuilder<Database, "blob">) {
         .selectFrom("batchInputFile")
         .select("batchInputFile.batchUid")
         .whereRef("batchInputFile.sha256", "=", "blob.sha256"),
+    ),
+    eb.exists(
+      eb
+        .selectFrom("artifact")
+        .select("artifact.jobId")
+        .whereRef("artifact.sha256", "=", "blob.sha256"),
     ),
     eb.exists(
       eb
@@ -208,9 +215,7 @@ export function checkBlobs(
 /**
  * Stores the file of `sizeBytes` bytes that `body` carries under `digest`, and holds it for the
  * caller's Organization; fails with a problem when its bytes' size or SHA-256 differ, storing
- * nothing. The bytes are hashed and compressed a chunk at a time as they arrive, and written in
- * statements of their own, so no transaction waits on the caller; one transaction at the end
- * publishes them as the blob, or, when the blob is stored already, drops them and keeps the blob.
+ * nothing.
  */
 export function uploadBlob(
   organizationId: OrganizationId,
@@ -218,9 +223,52 @@ export function uploadBlob(
   sizeBytes: number,
   body: ReadableStream<Uint8Array>,
 ) {
+  return storeBlob(sizeBytes, body, {
+    digest,
+    publish: async (trx, sha256, publishBlob) => {
+      await publishBlob();
+      const until = holdUntil();
+      await trx
+        .insertInto("organizationBlob")
+        .values({ organizationId, sha256, expiresAt: until })
+        .onConflict((conflict) =>
+          conflict.columns(["organizationId", "sha256"]).doUpdateSet((eb) => ({
+            expiresAt: greatest(eb.ref("organizationBlob.expiresAt"), eb.val(until)),
+          })),
+        )
+        .execute();
+    },
+  });
+}
+
+/**
+ * Stores the file of `sizeBytes` bytes that `body` carries, and answers with its digest; fails with
+ * a problem when its size, or its digest where `digest` gives it, differs, storing nothing. The
+ * bytes are hashed and compressed a chunk at a time as they arrive, and written in statements of
+ * their own, so no transaction waits on the caller. One transaction at the end, `publish`, calls
+ * `publishBlob`, which publishes them as the blob, or, when the blob is stored already, drops them
+ * and keeps the blob, and records what uses it, without which the sweep deletes it. What `publish`
+ * throws is a defect, except what `refusal` picks out.
+ */
+export function storeBlob<E = never>(
+  sizeBytes: number,
+  body: ReadableStream<Uint8Array>,
+  {
+    digest,
+    publish,
+    refusal,
+  }: {
+    digest?: string;
+    publish: (
+      trx: Kysely<Database>,
+      sha256: BlobSha256,
+      publishBlob: () => Promise<void>,
+    ) => Promise<void>;
+    refusal?: (thrown: unknown) => E | undefined;
+  },
+) {
   return Effect.gen(function* () {
     const database = yield* Db;
-    const sha256 = sha256Of(digest);
     const uploadId = UploadId(randomUUID());
     yield* database.query((db) =>
       db
@@ -233,17 +281,18 @@ export function uploadBlob(
         })
         .execute(),
     );
-    yield* Effect.gen(function* () {
+    return yield* Effect.gen(function* () {
       const written = yield* writeChunks(uploadId, body);
+      const sha256 = BlobSha256(written.sha256);
       const problems = [
         ...(written.sizeBytes === sizeBytes
           ? []
           : [{ message: `Must be ${sizeBytes} bytes, as given`, path: ["body"] }]),
-        ...(written.sha256.equals(sha256)
+        ...(digest === undefined || digestOf(sha256) === digest
           ? []
           : [
               {
-                message: `Must be the digest of the bytes, which is ${digestOf(written.sha256)}`,
+                message: `Must be the digest of the bytes, which is ${digestOf(sha256)}`,
                 path: ["params", "digest"],
               },
             ]),
@@ -251,47 +300,16 @@ export function uploadBlob(
       if (problems.length > 0) return yield* Effect.fail(new InvalidInput({ problems }));
       // Uninterruptible, as a transaction under way runs to its end anyway: the cleanup below then
       // starts once it has committed or rolled back.
-      return yield* Effect.uninterruptible(
-        database.query((db) =>
-          db.transaction().execute(async (trx) => {
-            // Inserts the blob, or locks the one stored with an update's lock, which waits for a
-            // deletion's: a blob whose deletion this waited for is gone once that commits, and is
-            // inserted afresh (ADR 0031).
-            const inserted = await trx
-              .insertInto("blob")
-              .values({ sha256, originalSizeBytes: sizeBytes })
-              .onConflict((conflict) =>
-                conflict
-                  .column("sha256")
-                  .doUpdateSet((eb) => ({
-                    originalSizeBytes: eb.ref("excluded.originalSizeBytes"),
-                  }))
-                  .where((eb) => eb.lit(false)),
-              )
-              .returning("sha256")
-              .executeTakeFirst();
-            if (inserted) {
-              await trx
-                .updateTable("upload")
-                .set({ sha256 })
-                .where("id", "=", uploadId)
-                .executeTakeFirstOrThrow();
-            } else {
-              await trx.deleteFrom("upload").where("id", "=", uploadId).execute();
-            }
-            const until = holdUntil();
-            await trx
-              .insertInto("organizationBlob")
-              .values({ organizationId, sha256, expiresAt: until })
-              .onConflict((conflict) =>
-                conflict.columns(["organizationId", "sha256"]).doUpdateSet((eb) => ({
-                  expiresAt: greatest(eb.ref("organizationBlob.expiresAt"), eb.val(until)),
-                })),
-              )
-              .execute();
-          }),
+      yield* Effect.uninterruptible(
+        database.query(
+          (db) =>
+            db.transaction().execute(async (trx) => {
+              await publish(trx, sha256, () => publishUpload(trx, uploadId, sha256, sizeBytes));
+            }),
+          refusal,
         ),
       );
+      return { digest: digestOf(sha256), sizeBytes };
     }).pipe(
       // Only while unpublished: a published upload holds a blob's bytes.
       Effect.onError(() =>
@@ -306,8 +324,54 @@ export function uploadBlob(
           .pipe(Effect.ignoreCause),
       ),
     );
-    return { digest, sizeBytes };
   });
+}
+
+/** Publishes the upload `uploadId` as the blob at `sha256`, or drops it when that is stored already. */
+async function publishUpload(
+  trx: Kysely<Database>,
+  uploadId: UploadId,
+  sha256: BlobSha256,
+  sizeBytes: number,
+): Promise<void> {
+  // Inserts the blob, or locks the one stored with an update's lock, which waits for a deletion's:
+  // a blob whose deletion this waited for is gone once that commits, and is inserted afresh
+  // (ADR 0031).
+  const inserted = await trx
+    .insertInto("blob")
+    .values({ sha256, originalSizeBytes: sizeBytes })
+    .onConflict((conflict) =>
+      conflict
+        .column("sha256")
+        .doUpdateSet((eb) => ({ originalSizeBytes: eb.ref("excluded.originalSizeBytes") }))
+        .where((eb) => eb.lit(false)),
+    )
+    .returning("sha256")
+    .executeTakeFirst();
+  if (inserted) {
+    await trx
+      .updateTable("upload")
+      .set({ sha256 })
+      .where("id", "=", uploadId)
+      .executeTakeFirstOrThrow();
+  } else {
+    await trx.deleteFrom("upload").where("id", "=", uploadId).execute();
+  }
+}
+
+/** The original bytes of chunk `index` of the published upload `uploadId`. */
+export function readChunk(uploadId: UploadId, index: UploadChunkIndex) {
+  return Db.use((database) =>
+    database.query((db) =>
+      db
+        .selectFrom("uploadChunk")
+        // A bytea crosses from Postgres as hex text, twice its size; base64 is a third larger.
+        .select((eb) => eb.fn<string>("encode", ["bytes", eb.val("base64")]).as("bytes"))
+        .where("uploadId", "=", uploadId)
+        .where("index", "=", index)
+        .executeTakeFirstOrThrow(),
+    ),
+  ).pipe(Effect.map(({ bytes }) => zstdDecompressSync(Buffer.from(bytes, "base64"))));
 }
 
 /**
@@ -352,7 +416,8 @@ function writeChunks(uploadId: UploadId, body: ReadableStream<Uint8Array>) {
 
 /**
  * Deletes what no longer needs keeping: Organizations' expired holds of Blobs, uploads never
- * published, and blobs nothing uses, a few at a time, skipping any a submission or deletion holds.
+ * published, the artifacts of jobs the hub ended itself, as when it cancels a paused one, where a
+ * Runner's report of an end deletes them at once, and blobs nothing uses, a few at a time, skipping any a submission or deletion holds.
  * Run every hour by the platform's scheduler.
  */
 export const sweepUnusedBlobs = Db.use((database) =>
@@ -363,6 +428,25 @@ export const sweepUnusedBlobs = Db.use((database) =>
       .deleteFrom("upload")
       .where("sha256", "is", null)
       .where("expiresAt", "<=", now)
+      .execute();
+    await db
+      // Locked first, so a job resumed meanwhile is either left out, or waits and then uploads anew.
+      .with("ended", (qb) =>
+        qb
+          .selectFrom("job")
+          .select("job.id")
+          .where("job.status", "in", ["failed", "cancelled"])
+          .where((eb) =>
+            eb.exists(
+              eb.selectFrom("artifact").select("jobId").whereRef("artifact.jobId", "=", "job.id"),
+            ),
+          )
+          .forUpdate()
+          .skipLocked(),
+      )
+      .deleteFrom("artifact")
+      .using("ended")
+      .whereRef("artifact.jobId", "=", "ended.id")
       .execute();
     for (;;) {
       const deleted = await db.transaction().execute(async (trx) => {

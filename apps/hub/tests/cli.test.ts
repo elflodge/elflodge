@@ -165,11 +165,13 @@ test("batches submit --each uploads each file and folder as a job's Input files,
   expect(lines).toMatchObject([{ jobCounts: { succeeded: 2 } }]);
   expect(saved).toEqual([
     {
+      id: expect.any(String),
       customId: "notes.txt",
       status: "succeeded",
       output: expect.stringMatching(/^\.\/notes\.txt=one;\s*$/),
     },
     {
+      id: expect.any(String),
       customId: "claim",
       status: "succeeded",
       output: expect.stringMatching(/^\.\/form\.txt=form;\.\/photos\/front\.txt=front;\s*$/),

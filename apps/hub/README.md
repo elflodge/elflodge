@@ -2,7 +2,7 @@
 
 The central service every caller and Runner connects to. It runs on Cloudflare Workers, with Postgres through Hyperdrive, and as a Node process in a Docker image, with Postgres directly.
 
-On Workers, create the Hyperdrive configuration with caching disabled, `vp exec wrangler hyperdrive create <name> --connection-string="<url>" --caching-disabled` in this folder, and set its ID in `wrangler.jsonc`; turn caching off on an existing one with `vp exec wrangler hyperdrive update <id> --caching-disabled`. By default Hyperdrive caches eligible reads for a minute, serves them up to 15 seconds longer while it refreshes them, and keeps serving them after a write, so the hub could still accept a session that ended or a key that was revoked, or report a job's old status.
+On Workers, use the paid plan: the free plan's 10 ms of CPU a request is too little for uploading or downloading larger files. Create the Hyperdrive configuration with caching disabled, `vp exec wrangler hyperdrive create <name> --connection-string="<url>" --caching-disabled` in this folder, and set its ID in `wrangler.jsonc`; turn caching off on an existing one with `vp exec wrangler hyperdrive update <id> --caching-disabled`. By default Hyperdrive caches eligible reads for a minute, serves them up to 15 seconds longer while it refreshes them, and keeps serving them after a write, so the hub could still accept a session that ended or a key that was revoked, or report a job's old status.
 
 ## Settings
 

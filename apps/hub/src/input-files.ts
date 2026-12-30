@@ -110,19 +110,22 @@ export async function storeInputFiles(
 }
 
 /**
- * Locks the blobs of the job `jobId`'s Input files in the transaction `trx`, before the job is
- * deleted, so no submission can start using them unseen; returns their addresses, for
+ * Locks the blobs of the job `jobId`'s Input files and artifacts in the transaction `trx`, before
+ * the job is deleted, so nothing can start using them unseen; returns their addresses, for
  * `deleteUnusedBlobs` once the job is gone.
  */
-export async function lockInputFileBlobs(
-  trx: Kysely<Database>,
-  jobId: JobId,
-): Promise<BlobSha256[]> {
+export async function lockJobBlobs(trx: Kysely<Database>, jobId: JobId): Promise<BlobSha256[]> {
   const rows = await trx
     .selectFrom("blob")
     .select("sha256")
     .where("sha256", "in", (eb) =>
-      eb.selectFrom("inputFile").select("inputFile.sha256").where("inputFile.jobId", "=", jobId),
+      eb
+        .selectFrom("inputFile")
+        .select("inputFile.sha256")
+        .where("inputFile.jobId", "=", jobId)
+        .union(
+          eb.selectFrom("artifact").select("artifact.sha256").where("artifact.jobId", "=", jobId),
+        ),
     )
     .orderBy("sha256")
     .forUpdate()

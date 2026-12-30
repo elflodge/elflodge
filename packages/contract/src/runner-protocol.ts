@@ -2,6 +2,9 @@ import { openapi } from "@orpc/openapi";
 import * as z from "zod/mini";
 
 import {
+  artifactPathSchema,
+  artifactSchema,
+  blobRefSchema,
   filePathSchema,
   jobIdSchema,
   jobRefSchema,
@@ -13,10 +16,11 @@ import {
   outputContractSchema,
   runTimeoutSecondsSchema,
   textSchema,
+  uploadRequestShape,
 } from "./job.ts";
 import { api, byKey, forOrganization, NotFound } from "./procedure.ts";
 
-// The protocol between a Runner and the hub (ADR 0026): the Runner's WebSocket and its two HTTP
+// The protocol between a Runner and the hub (ADR 0026): the Runner's WebSocket and its HTTP
 // calls, `runnerHttpContract`. The socket carries JSON-RPC 2.0, one object per text message, with
 // each method's params and result as schemas here. The Runner sends the requests and the hub answers
 // each with the full desired state of the Runner's jobs; the hub itself only sends the notification
@@ -166,8 +170,15 @@ export type JobOpening = z.infer<typeof jobOpeningSchema>;
 export const jobPauseSchema = z.object({ timestamp: timestampSchema });
 export type JobPause = z.infer<typeof jobPauseSchema>;
 
-/** What a success records: when, and the job's output. */
-export const jobSuccessSchema = z.object({ timestamp: timestampSchema, output: jsonTextSchema });
+/**
+ * What a success records: when, the job's output, and its artifacts, which the hub already holds;
+ * none from a Runner that delivers none.
+ */
+export const jobSuccessSchema = z.object({
+  timestamp: timestampSchema,
+  output: jsonTextSchema,
+  artifacts: z._default(z.array(artifactSchema), []),
+});
 export type JobSuccess = z.infer<typeof jobSuccessSchema>;
 
 /**
@@ -540,7 +551,7 @@ export type RegisteredRunner = z.infer<typeof registeredRunnerSchema>;
 /**
  * The HTTP calls only a Runner makes, beside its socket, and governed with it by the Runner
  * protocol's version (ADR 0026), not by the public API's compatibility: registering, which a Runner
- * does with a registration key, and reading its jobs' Input files. They are kept out of `apiContract`,
+ * does with a registration key, reading its jobs' Input files and uploading their artifacts. They are kept out of `apiContract`,
  * so the CLI, the OpenAPI document and the TypeScript client, which derive from it, leave them out;
  * the hub serves both.
  */
@@ -580,6 +591,26 @@ export const runnerHttpContract = {
     // A chunk is one frame of a bounded size, so it is sent whole, with its length, rather than
     // streamed.
     .output(z.file()),
+  uploadArtifact: api
+    .errors({ BAD_REQUEST: {}, [NotFound.code]: NotFound })
+    .meta(
+      openapi({
+        method: "PUT",
+        path: "/jobs/{id}/artifacts/{+path}",
+        inputStructure: "detailed",
+        requestBodyHint: "octet-stream",
+        description:
+          "Uploads one of a job's artifacts as the request's body, for the Runner running the job, called with that Runner's own key, and answers with the digest and size of what the hub stored. The caller sees it once the job succeeds with an artifact of that path and digest. Not found when the job is not running on the calling Runner.",
+      }),
+      ...byKey({ runner: ["actAs"] }),
+    )
+    .input(
+      z.object({
+        params: z.object({ ...jobRefSchema.shape, path: artifactPathSchema }),
+        ...uploadRequestShape,
+      }),
+    )
+    .output(blobRefSchema),
 };
 
 /**

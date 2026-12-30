@@ -19,7 +19,12 @@ import { FallbackPage } from "../../../components/FallbackPage.tsx";
 import { Instant } from "../../../components/Instant.tsx";
 import { JobActivity } from "../../../components/JobActivity.tsx";
 import { JobControls } from "../../../components/JobControls.tsx";
-import { JobFacts, JobLimits, JobOutputOrFailure } from "../../../components/JobRecord.tsx";
+import {
+  JobArtifacts,
+  JobFacts,
+  JobLimits,
+  JobOutputOrFailure,
+} from "../../../components/JobRecord.tsx";
 import { jobName } from "../../../components/JobReferences.tsx";
 import { RunSentence } from "../../../components/JobRun.tsx";
 import { JobTimeline } from "../../../components/JobTimeline.tsx";
@@ -165,6 +170,10 @@ function JobPage() {
       ? JSON.stringify(record.output, null, 2)
       : undefined;
   });
+  const artifacts = () => {
+    const record = job();
+    return record.status === "succeeded" ? (record.artifacts ?? []) : [];
+  };
   const failure = () => {
     const record = job();
     return record.status === "failed" ? record.failure : undefined;
@@ -237,6 +246,9 @@ function JobPage() {
           </Show>
           <Show when={output()} keyed>
             {(text) => <JobOutputOrFailure text={text} />}
+          </Show>
+          <Show when={artifacts().length > 0}>
+            <JobArtifacts jobId={job().id} artifacts={artifacts()} />
           </Show>
           <Show when={failure()?.message} keyed>
             {(message) => <JobOutputOrFailure text={message} failure />}

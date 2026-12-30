@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 
 import canonicalize from "canonicalize";
 import {
+  type Artifact,
   type BlockedBy,
   type ToolCalls,
   ControlRefused,
@@ -45,6 +46,7 @@ import {
 import { jsonArrayFrom, jsonBuildObject, jsonObjectFrom } from "kysely/helpers/postgres";
 import * as z from "zod/mini";
 
+import { artifactsOf } from "./artifacts.ts";
 import type { Caller } from "./auth/auth.ts";
 import { deleteUnusedBlobs } from "./blobs.ts";
 import { Db, DB_SCHEMA, greatest, plusDuration } from "./db/database.ts";
@@ -66,7 +68,7 @@ import {
   type UsageRecordId,
   type UserId,
 } from "./db/types.ts";
-import { lockInputFileBlobs } from "./input-files.ts";
+import { lockJobBlobs } from "./input-files.ts";
 import { connectedOf, GONE_AFTER_MS } from "./runners.ts";
 import { budgetLeft, exceedsLimitLeft } from "./spend-limit.ts";
 
@@ -132,6 +134,7 @@ type SelectedJob = Pick<JobRow, (typeof JOB_COLUMNS)[number]> &
     blockedBy: BlockedBy | null;
     statusUnknown: StatusUnknownOfJob | null;
     runner: RunnerOfJob | null;
+    artifacts: Artifact[] | null;
   };
 
 /**
@@ -157,6 +160,7 @@ function toApiJob(job: SelectedJob) {
     submitterKind,
     submitterId,
     submitterName,
+    artifacts,
     ...rest
   } = job;
   const summary = {
@@ -178,7 +182,10 @@ function toApiJob(job: SelectedJob) {
       : {}),
     ...(blockedBy === null ? {} : { blockedBy }),
   };
-  return withOutcome({ ...rest, ...summary }, { status, output, failureReason, failureMessage });
+  return withOutcome(
+    { ...rest, ...summary },
+    { status, output, artifacts: artifacts ?? undefined, failureReason, failureMessage },
+  );
 }
 
 /** Whether any job of the Batch `batchUid`'s Canary is unfinished. */
@@ -422,6 +429,7 @@ function selectJobs(db: Kysely<Database>, now = new Date()) {
       }).as("blockedBy"),
       batchIdOf(eb.ref("j.batchUid")).as("batchId"),
       runnerOf(eb.ref("j.runnerId"), now).as("runner"),
+      artifactsOf(eb.ref("j.id"), eb.ref("j.status")).as("artifacts"),
       statusUnknownOf(
         {
           status: eb.ref("j.status"),
@@ -440,25 +448,33 @@ function jobById(db: Kysely<Database>, id: JobId, now: Date) {
 }
 
 /** What every job reports whatever its status. */
-type JobBase = Omit<Job, "status" | "output" | "failure">;
+type JobBase = Omit<Job, "status" | "output" | "artifacts" | "failure">;
 
 /**
- * `job` with its status and what the status carries: a succeeded job's output, where it has one,
- * and a failed job's failure, with its message where the cause gave one.
+ * `job` with its status and what the status carries: a succeeded job's output and artifacts, where
+ * it has them, and a failed job's failure, with its message where the cause gave one.
  */
 function withOutcome<T extends JobBase>(
   job: T,
   outcome: {
     status: JobStatus;
     output?: JobRow["output"];
+    artifacts?: Artifact[];
     failureReason: JobFailureReason | null;
     failureMessage: string | null;
   },
 ): T & Job {
-  const { status, output, failureReason, failureMessage } = outcome;
+  const { status, output, artifacts, failureReason, failureMessage } = outcome;
   switch (status) {
     case "succeeded":
-      return { ...job, status, ...(output === undefined ? {} : { output }) };
+      return {
+        ...job,
+        status,
+        ...(output === undefined ? {} : { output }),
+        ...(artifacts === undefined
+          ? {}
+          : { artifacts: Array.sortWith(artifacts, ({ path }) => path, Order.String) }),
+      };
     case "failed":
       // The migration keeps a reason on every failed job.
       if (failureReason === null) throw new Error(`The failed job ${job.id} has no failure reason`);
@@ -816,6 +832,7 @@ export function controlJob(jobId: JobId, control: Control, given: GivenLimits = 
               },
               now,
             ).as("statusUnknown"),
+            artifactsOf(eb.ref("job.id"), eb.ref("job.status")).as("artifacts"),
             // The Runner's row is locked, so a removal of the Runner waits for this control and then
             // ends the job a resume queued on it, or comes first, and the resume is refused.
             eb
@@ -881,6 +898,7 @@ export function controlJob(jobId: JobId, control: Control, given: GivenLimits = 
             "blockedBy",
             "statusUnknown",
             "runner",
+            "artifacts",
           ]);
           return { decision, job: toApiJob(shown) };
         }
@@ -924,6 +942,7 @@ export function controlJob(jobId: JobId, control: Control, given: GivenLimits = 
               },
               now,
             ).as("statusUnknown"),
+            artifactsOf(eb.ref("job.id"), eb.ref("job.status")).as("artifacts"),
           ])
           .executeTakeFirstOrThrow();
         if (FINAL_STATUSES.includes(changed.status)) await recordUsageOfEnd(trx, jobId);
@@ -1323,7 +1342,7 @@ export function deleteJob(jobId: JobId) {
           };
         }
         // Locked before the job's files go, through which they are found.
-        const blobs = await lockInputFileBlobs(trx, jobId);
+        const blobs = await lockJobBlobs(trx, jobId);
         // One statement marks the Usage record deleted, records the deletion the Runner owes with a
         // snapshot of the job from that record, and deletes the job's row.
         const snapshot = await trx
@@ -1713,9 +1732,15 @@ export function listJobs(query: JobListQuery) {
         .execute();
       return {
         // Read without their content, which the contract's `ListedJob` leaves out of the answer.
-        jobs: rows
-          .slice(0, limit)
-          .map((row) => toApiJob({ ...row, output: null, failureMessage: null, activity: null })),
+        jobs: rows.slice(0, limit).map((row) =>
+          toApiJob({
+            ...row,
+            output: null,
+            artifacts: null,
+            failureMessage: null,
+            activity: null,
+          }),
+        ),
         hasMore: rows.length > limit,
       } satisfies JobsPage;
     }),

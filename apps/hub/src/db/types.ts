@@ -3,6 +3,7 @@
 import { Brand } from "effect";
 
 import type { ApikeyId as ApikeyIdType } from "./generated/elflodge/Apikey.ts";
+import type { ArtifactPath as ArtifactPathType } from "./generated/elflodge/Artifact.ts";
 import type { BatchUid as BatchUidType } from "./generated/elflodge/Batch.ts";
 import type { BlobSha256 as BlobSha256Type } from "./generated/elflodge/Blob.ts";
 import type { InputFilePath as InputFilePathType } from "./generated/elflodge/InputFile.ts";
@@ -51,6 +52,8 @@ export type UserId = UserIdType;
 export const UserId = Brand.nominal<UserId>();
 export type InputFilePath = InputFilePathType;
 export const InputFilePath = Brand.nominal<InputFilePath>();
+export type ArtifactPath = ArtifactPathType;
+export const ArtifactPath = Brand.nominal<ArtifactPath>();
 /** An event's ID in its job's journal, which a stored row of events is keyed by its last of. */
 export type EventId = JobEventChunkLastId;
 export const EventId = Brand.nominal<EventId>();

@@ -201,6 +201,8 @@ The limits section sets each limit beside the other or stacks them on a phone. E
 
 The section headed by `#output-or-failure` shows Output as indented JSON, or a wrapping failure message. Place Output’s copy button beside its heading. Use a Solid UI `CodeBlock` with the complete text in one `CodeBlockLine` so the rendered height remains measurable when the preview clips it. Put the disclosure button in `CodeBlockFooter`. When the rendered text exceeds `--job-preview-lines` (eight lines), a button with `aria-expanded` and `aria-controls="output-or-failure-text"` switches between the preview and full height. Limit the text inside its padding to eight whole lines. The button says “Show all N lines” when there are more logical lines than the preview holds. Text that wraps past the limit uses “Show the whole text”, or “Show the whole message” for a failure. The button stands under the text in both states, where a reader reaches the end of what is shown. After it shortens the text, the page keeps the button in view.
 
+Artifacts follow the Output of a job that left any: a list of links, each the file’s whole path in monospace beside its size, that download the file. The page shows no preview, as an agent wrote the file.
+
 ### A job’s Events
 
 The member reads from top to bottom. The first page holds up to the latest hundred Events. Earlier and later pages add to the loaded Events without gaps. Place `section.tl` below the working record in its column. On a narrow screen the facts precede it. The section stays on the page if its read fails and keeps the Events read successfully.

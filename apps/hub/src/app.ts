@@ -3,6 +3,7 @@ import "@orpc/effect/extensions/effect";
 import { OpenAPIReferenceHandlerPlugin } from "@orpc/openapi/plugins";
 import { implement } from "@orpc/server";
 import { matchesHttpPath } from "@orpc/shared";
+import { generateContentDisposition } from "@standard-server/core";
 import {
   type AddedJobs,
   apiContract,
@@ -16,7 +17,7 @@ import {
   runnerHttpContract,
   selectProtocolVersion,
 } from "contract";
-import { Cause, type Context, Effect, Struct } from "effect";
+import { Cause, type Context, Effect, Stream, Struct } from "effect";
 import { type Context as HonoContext, Hono } from "hono";
 import { problemDetails, problemDetailsHandler } from "hono-problem-details";
 import { except } from "hono/combine";
@@ -24,6 +25,7 @@ import { csrf } from "hono/csrf";
 
 import { createApiHandler } from "./api-handler.ts";
 import { listServiceKeys } from "./api-keys.ts";
+import { readArtifact, uploadArtifact } from "./artifacts.ts";
 import {
   Auth,
   authenticate,
@@ -49,6 +51,7 @@ import { checkBlobs, uploadBlob } from "./blobs.ts";
 import { DASHBOARD_ASSETS, DASHBOARD_BASE } from "./dashboard.ts";
 import { Db } from "./db/database.ts";
 import {
+  ArtifactPath,
   EventId,
   InputFilePath,
   InvitationId,
@@ -372,6 +375,26 @@ const router = implement<typeof hubContract, ApiContext>(hubContract)
           input.order,
         );
       }),
+      downloadArtifact: os.jobs.downloadArtifact.effect(function* ({ input }) {
+        // The IDs enter the hub here.
+        const { sizeBytes, body } = yield* readArtifact(JobId(input.id), ArtifactPath(input.path));
+        return {
+          // Always a file to save, never a page: what an agent wrote must not run on the hub's
+          // origin, where members' sessions are.
+          headers: {
+            "content-type": "application/octet-stream",
+            "content-disposition": generateContentDisposition(
+              input.path.slice(input.path.lastIndexOf("/") + 1),
+              "attachment",
+            ),
+            "content-length": String(sizeBytes),
+            "content-security-policy": "default-src 'none'; sandbox",
+            "x-content-type-options": "nosniff",
+            "cache-control": "private, no-store",
+          },
+          body: Stream.toReadableStream(body),
+        };
+      }),
     },
     usage: {
       get: os.usage.get.effect(function* ({ input, context, errors }) {
@@ -421,6 +444,28 @@ const router = implement<typeof hubContract, ApiContext>(hubContract)
           ));
         if (!chunk) return yield* Effect.fail(new NotFound());
         return new File([chunk], `${input.index}.zst`, { type: "application/zstd" });
+      }),
+      uploadArtifact: os.runnerProtocol.uploadArtifact.effect(function* ({
+        input,
+        context,
+        errors,
+      }) {
+        const { params, headers, body } = input;
+        const key = yield* callerKey(context.caller);
+        const runnerId = yield* findRunnerByKey(key.id);
+        if (!runnerId) return yield* Effect.fail(new NotFound());
+        // The IDs enter the hub here.
+        return yield* uploadArtifact(
+          runnerId,
+          JobId(params.id),
+          ArtifactPath(params.path),
+          headers["content-length"],
+          body instanceof Blob ? body.stream() : body,
+        ).pipe(
+          Effect.catchTag("InvalidInput", ({ problems }) =>
+            Effect.fail(invalidInput(errors, { params, headers }, problems)),
+          ),
+        );
       }),
     },
   });
@@ -610,24 +655,51 @@ export function createApp<Bindings extends object>(platform: HubPlatform<Binding
     return await platform.acceptRunner(c.env, c.req.raw, runner);
   });
 
+  /** The answer of the oRPC handler `handler` to the request `c` holds. */
+  const answer = (c: HonoContext<{ Bindings: Bindings }>, handler: typeof api) =>
+    Effect.contextWith((services: Context.Context<HubServices>) =>
+      Effect.promise(async () => {
+        const { matched, response } = await handler.handle(c.req.raw, {
+          context: { "effect/context": services, headers: c.req.raw.headers },
+        });
+        return matched ? response : await c.notFound();
+      }),
+    );
+
   /** Serves the request `c` holds with the oRPC handler `handler`. */
-  const serve = async (c: HonoContext<{ Bindings: Bindings }>, handler: typeof api) => {
-    const { matched, response } = await platform.run(
-      c.env,
-      Effect.contextWith((services: Context.Context<HubServices>) =>
-        Effect.promise(() =>
-          handler.handle(c.req.raw, {
-            context: { "effect/context": services, headers: c.req.raw.headers },
+  const serve = (c: HonoContext<{ Bindings: Bindings }>, handler: typeof api) =>
+    platform.run(c.env, answer(c, handler));
+
+  /**
+   * As `serve`, for an answer whose body reads the database while it is sent: on Workers the
+   * platform's services, and the database connection with them, last only while `run`'s effect does,
+   * so it runs until the body is sent or its caller is gone.
+   */
+  const serveDownload = (c: HonoContext<{ Bindings: Bindings }>) =>
+    new Promise<Response>((resolve, reject) => {
+      const sending = answer(c, api).pipe(
+        Effect.flatMap((response) =>
+          Effect.promise(async () => {
+            if (!response.body) {
+              resolve(response);
+              return;
+            }
+            const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+            const sent = response.body.pipeTo(writable);
+            resolve(new Response(readable, response));
+            // A failed read breaks off the response itself, which tells its caller.
+            await sent.catch((error: unknown) => console.error("A download stopped:", error));
           }),
         ),
-      ),
-    );
-    if (!matched) return c.notFound();
-    return response;
-  };
+      );
+      platform.run(c.env, sending).catch(reject);
+    });
 
   // Both spellings oRPC matches, so a trailing `/` keeps the upload's limit.
-  app.on("PUT", ["/blobs/:digest", "/blobs/:digest/"], (c) => serve(c, uploads));
+  app.on("PUT", ["/blobs/:digest", "/blobs/:digest/", "/jobs/:id/artifacts/*"], (c) =>
+    serve(c, uploads),
+  );
+  app.get("/jobs/:id/artifacts/*", (c) => serveDownload(c));
   app.all("*", (c) => serve(c, api));
 
   return app;

@@ -102,8 +102,12 @@ Verified, immutable file content, identified by its digest, the SHA-256 of its o
 _Avoid_: object, upload, content
 
 **Output**:
-The value a job's agent submits and its Output contract accepts, which makes the job succeeded: not the agent's messages, the command output in its tool results, or the files it leaves in its Workspace.
+The value a job's agent submits and its Output contract accepts, which makes the job succeeded: not the agent's messages, the command output in its tool results, or the files it leaves in its Workspace, which can be Artifacts.
 _Avoid_: result, answer
+
+**Artifact**:
+A file a job's agent leaves for the caller beside its output, at its path in the Workspace's `artifacts` folder; the hub keeps it until the job is deleted. Only a succeeded job has artifacts.
+_Avoid_: output file, attachment
 
 **Output contract**:
 What a job's output must satisfy before the job counts as succeeded: its Output schema. It governs the output only.
@@ -141,7 +145,7 @@ Said of a Runner the hub has heard from within the last two minutes: recent traf
 _Avoid_: online, alive
 
 **Runner protocol**:
-The exchange between a Runner and the hub, over the Runner's socket and its two HTTP calls: registering, and downloading its jobs' Input files. It is versioned on its own, apart from the API.
+The exchange between a Runner and the hub, over the Runner's socket and its HTTP calls: registering, downloading its jobs' Input files and uploading their Artifacts. It is versioned on its own, apart from the API.
 
 **Provider sign-in**:
 A Runner's sign-in to its model provider, used in place of the provider's key. Not a member's sign-in to the hub.
