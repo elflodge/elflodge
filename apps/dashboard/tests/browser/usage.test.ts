@@ -244,15 +244,18 @@ test("losing the right to the spend limit takes its figures away", async ({ hub,
   hub.usage.getSpendLimit.answers({
     ...NO_SPEND_LIMIT,
     monthlyUsd: 5,
-    spentUsd: 5,
+    spentUsd: 4.8,
+    reservedUsd: 0.2,
     jobsWaiting: 1,
   });
   const page = await open("usage?period=7d");
   // Nothing is left, so a lower model budget is no remedy.
   await expect.element(page.getByText(/A higher limit lets them start sooner\.$/)).toBeVisible();
+  await expect.element(page.getByText(/4\.8000 spent/)).toBeVisible();
   hub.usage.getSpendLimit.refuses("FORBIDDEN");
   const checks = hub.session.calls.length;
   readAgain();
+  await expect.element(page.getByText(/4\.8000 spent/)).toHaveLength(0);
   await expect.element(page.getByRole("button", { name: "Change the limit" })).toHaveLength(0);
   await expect.poll(() => hub.session.calls.length).toBeGreaterThan(checks);
 });

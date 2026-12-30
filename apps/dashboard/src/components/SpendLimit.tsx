@@ -59,7 +59,7 @@ export function SpendLimit() {
           what="The spend limit"
           detail={hubFailureDetail(query.error)}
           failedAt={query.errorUpdatedAt}
-          readAt={query.dataUpdatedAt || undefined}
+          readAt={limit() && query.dataUpdatedAt}
           format={TIME_SECONDS_ZONED}
         />
       </Show>
@@ -100,6 +100,7 @@ function ShownLimit(props: { limit: Limit }) {
       },
     }),
   );
+  // Below the smallest amount the page shows, it is nothing: these are floats.
   const left = () => (props.limit.monthlyUsd ?? 0) - props.limit.spentUsd - props.limit.reservedUsd;
   const controller = createDialogController();
   let shown: HTMLElement | undefined;
@@ -128,7 +129,7 @@ function ShownLimit(props: { limit: Limit }) {
           {plural(props.limit.jobsWaiting, "job waits", "jobs wait")} because{" "}
           {plural(props.limit.jobsWaiting, "its model budget does", "their model budgets do")} not
           fit in what is left. A higher limit lets them start sooner
-          <Show when={left() > 0} fallback=".">
+          <Show when={left() >= 0.0001} fallback=".">
             , and a lower model budget lets more new jobs run at once.
           </Show>
         </p>
