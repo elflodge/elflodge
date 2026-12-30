@@ -1,10 +1,19 @@
 import { Buffer } from "node:buffer";
 
-import type { JobSubmission } from "contract";
-import { Effect } from "effect";
+import { type JobSubmission, NotFound } from "contract";
+import { Array, Effect, Order, Stream } from "effect";
+import { getMimeType } from "hono/utils/mime";
 import type { Kysely } from "kysely";
+import { jsonArrayFrom } from "kysely/helpers/postgres";
 
-import { digestOf, selectHeldBlobs, sha256Of, sizeProblem } from "./blobs.ts";
+import {
+  digestOf,
+  digestText,
+  readStoredFile,
+  selectHeldBlobs,
+  sha256Of,
+  sizeProblem,
+} from "./blobs.ts";
 import { Db, jsonRows } from "./db/database.ts";
 import {
   type BlobSha256,
@@ -131,6 +140,104 @@ export async function lockJobBlobs(trx: Kysely<Database>, jobId: JobId): Promise
     .forUpdate()
     .execute();
   return rows.map((row) => row.sha256);
+}
+
+const PLAIN_TEXT = "text/plain; charset=utf-8";
+
+/**
+ * The media type of each file a browser may show, by the extension of its name. A browser opens the
+ * file on the origin where members' sessions are, and any key that may add jobs can upload it, so
+ * only types that run nothing there are named, and markup is served as the text it is. SVG is left
+ * out, as it can carry a script. The name alone decides: with `nosniff` a file named for another
+ * type fails to show rather than being taken for what it holds. GitLab and Gitea show the same
+ * kinds and download the rest.
+ */
+const SHOWN_MEDIA_TYPES: Record<string, string> = {
+  pdf: "application/pdf",
+  avif: "image/avif",
+  gif: "image/gif",
+  jpeg: "image/jpeg",
+  jpg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  csv: PLAIN_TEXT,
+  htm: PLAIN_TEXT,
+  html: PLAIN_TEXT,
+  json: PLAIN_TEXT,
+  jsonl: PLAIN_TEXT,
+  log: PLAIN_TEXT,
+  md: PLAIN_TEXT,
+  tsv: PLAIN_TEXT,
+  txt: PLAIN_TEXT,
+  xml: PLAIN_TEXT,
+  yaml: PLAIN_TEXT,
+  yml: PLAIN_TEXT,
+};
+
+/** What the job `jobId` gave its Batch's agent; fails with `NOT_FOUND` when there is no such job. */
+export function readJobInputs(jobId: JobId) {
+  return Effect.gen(function* () {
+    const database = yield* Db;
+    const inputs = yield* database.query((db) =>
+      db
+        .selectFrom("job")
+        .select((eb) => [
+          "job.input",
+          jsonArrayFrom(
+            eb
+              .selectFrom("inputFile")
+              .innerJoin("blob", "blob.sha256", "inputFile.sha256")
+              .select((file) => [
+                file.cast<string>("inputFile.path", "text").as("path"),
+                digestText(file.ref("inputFile.sha256")).as("digest"),
+                "blob.originalSizeBytes as sizeBytes",
+              ])
+              .whereRef("inputFile.jobId", "=", "job.id"),
+          ).as("files"),
+        ])
+        .where("job.id", "=", jobId)
+        .executeTakeFirst(),
+    );
+    if (!inputs) return yield* Effect.fail(new NotFound());
+    return {
+      input: inputs.input,
+      files: Array.sortWith(inputs.files, ({ path }) => path, Order.String).map((file) => ({
+        ...file,
+        mediaType: getMimeType(file.path, SHOWN_MEDIA_TYPES),
+      })),
+    };
+  });
+}
+
+/**
+ * The job `jobId`'s Input file at `path`: its size, the media type a browser may show it as, and its
+ * bytes, read a chunk at a time as they are asked for; fails with `NOT_FOUND` when there is none.
+ */
+export function readInputFile(jobId: JobId, path: InputFilePath) {
+  return Effect.gen(function* () {
+    const database = yield* Db;
+    const file = yield* database.query((db) =>
+      db
+        .selectFrom("inputFile")
+        .innerJoin("blob", "blob.sha256", "inputFile.sha256")
+        .innerJoin("upload", "upload.sha256", "inputFile.sha256")
+        .select([
+          "blob.originalSizeBytes as sizeBytes",
+          "upload.id as uploadId",
+          "upload.chunkBytes",
+        ])
+        .where("inputFile.jobId", "=", jobId)
+        .where("inputFile.path", "=", path)
+        .limit(1)
+        .executeTakeFirst(),
+    );
+    if (!file) return yield* Effect.fail(new NotFound());
+    return {
+      sizeBytes: file.sizeBytes,
+      mediaType: getMimeType(path, SHOWN_MEDIA_TYPES),
+      body: readStoredFile(file).pipe(Stream.provideService(Db, database)),
+    };
+  });
 }
 
 /**

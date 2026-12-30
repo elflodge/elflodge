@@ -439,6 +439,24 @@ export function getBatch(id: string) {
   });
 }
 
+/** The agent of the Batch `id`, as its creation gave it. */
+export function getBatchAgent(id: string) {
+  return Effect.gen(function* () {
+    const database = yield* Db;
+    const agent = yield* database.query((db) =>
+      db
+        .selectFrom("batch")
+        .select(["instructions", "outputContract", "runTimeoutSeconds", "modelBudgetUsd"])
+        // A deployment serves one Organization, so the public ID alone finds the Batch (ADR 0007).
+        .where("id", "=", id)
+        .limit(1)
+        .executeTakeFirst(),
+    );
+    if (!agent) return yield* Effect.fail(new NotFound());
+    return agent;
+  });
+}
+
 /**
  * Creates or matches the Batch by its ID and creation content, then submits the requested jobs
  * under their custom IDs. Invalid inputs or a new Batch above the configured limits get 400.

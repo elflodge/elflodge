@@ -41,6 +41,36 @@ function hubServing(served: string): RequestListener {
   };
 }
 
+test("jobs download --input-files saves the files a job was given, whatever its status", async () => {
+  const cwd = await mkdtemp(path.join(tmpdir(), "jobs-download-"));
+  onTestFinished(() => rm(cwd, { recursive: true }));
+  const files = [
+    {
+      path: "claims/q3.md",
+      digest: `sha256:${createHash("sha256").update(REPORT).digest("hex")}`,
+      sizeBytes: REPORT.length,
+    },
+  ];
+  const given = await runCli(
+    ["jobs", "download", "--id", "0197a3c4-0000-7000-8000-000000000001", "--input-files"],
+    {
+      cwd,
+      hub: (request, response) => {
+        if (request.url?.endsWith("/inputs/claims/q3.md")) {
+          response.writeHead(200, { "content-type": "text/plain; charset=utf-8" }).end(REPORT);
+        } else if (request.url?.endsWith("/inputs")) {
+          response
+            .writeHead(200, { "content-type": "application/json" })
+            .end(JSON.stringify({ input: null, files }));
+        } else response.writeHead(404).end();
+      },
+    },
+  );
+  expect(given).toMatchObject({ exitCode: 0 });
+  expect(JSON.parse(given.stdout)).toEqual(files);
+  expect(await readFile(path.join(cwd, "claims/q3.md"), "utf8")).toBe(REPORT);
+});
+
 test("jobs download saves a job's files at their paths, and never overwrites a file, writes outside the folder or keeps a damaged one", async () => {
   const cwd = await mkdtemp(path.join(tmpdir(), "jobs-download-"));
   onTestFinished(() => rm(cwd, { recursive: true }));

@@ -44,6 +44,7 @@ import {
   cancelBatch,
   createBatch,
   getBatch,
+  getBatchAgent,
   controlBatch,
   listBatches,
 } from "./batches.ts";
@@ -59,7 +60,7 @@ import {
   RunnerId,
   UploadChunkIndex,
 } from "./db/types.ts";
-import { readInputFileChunk } from "./input-files.ts";
+import { readInputFile, readInputFileChunk, readJobInputs } from "./input-files.ts";
 import { InvalidInput, invalidInput } from "./invalid-input.ts";
 import { listInvitations, previewInvitation } from "./invitations.ts";
 import {
@@ -131,6 +132,39 @@ function hintRunners(hint: RunnerId | "live" | undefined) {
 
 function hintRunnersForNewJobs({ jobs }: Pick<AddedJobs, "jobs">) {
   return jobs.some(({ created }) => created) ? hintRunners("live") : Effect.void;
+}
+
+/**
+ * The answer of a download of the stored file at `path`: its `sizeBytes` bytes `body`, shown by a
+ * browser that opens it as `mediaType`, or saved without one. The file is served from the origin
+ * where members' sessions are, and neither an agent's file nor a caller's is to be trusted there: a
+ * `mediaType` is only one whose content runs nothing, and the policy lets nothing run or load.
+ */
+function fileDownload(
+  path: string,
+  sizeBytes: number,
+  body: Stream.Stream<Uint8Array>,
+  mediaType?: string,
+) {
+  return {
+    headers: {
+      "content-type": mediaType ?? "application/octet-stream",
+      "content-disposition": generateContentDisposition(
+        path.slice(path.lastIndexOf("/") + 1),
+        mediaType === undefined ? "attachment" : "inline",
+      ),
+      "content-length": String(sizeBytes),
+      // Not every browser's PDF viewer works in a sandbox, so a PDF is served without one and with
+      // the inline styles a viewer may use, as Gitea serves it.
+      "content-security-policy":
+        mediaType === "application/pdf"
+          ? "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'"
+          : "default-src 'none'; sandbox; frame-ancestors 'self'",
+      "x-content-type-options": "nosniff",
+      "cache-control": "private, no-store",
+    },
+    body: Stream.toReadableStream(body),
+  };
 }
 
 /**
@@ -302,6 +336,9 @@ const router = implement<typeof hubContract, ApiContext>(hubContract)
       get: os.batches.get.effect(function* ({ input }) {
         return yield* getBatch(input.id);
       }),
+      agent: os.batches.agent.effect(function* ({ input }) {
+        return yield* getBatchAgent(input.id);
+      }),
       pause: os.batches.pause.effect(function* ({ input }) {
         return (yield* controlBatch(input.id, "pause")).batch;
       }),
@@ -375,25 +412,20 @@ const router = implement<typeof hubContract, ApiContext>(hubContract)
           input.order,
         );
       }),
+      inputs: os.jobs.inputs.effect(function* ({ input }) {
+        // The ID enters the hub here.
+        return yield* readJobInputs(JobId(input.id));
+      }),
+      downloadInputFile: os.jobs.downloadInputFile.effect(function* ({ input }) {
+        // The IDs enter the hub here.
+        const file = yield* readInputFile(JobId(input.id), InputFilePath(input.path));
+        return fileDownload(input.path, file.sizeBytes, file.body, file.mediaType);
+      }),
       downloadArtifact: os.jobs.downloadArtifact.effect(function* ({ input }) {
         // The IDs enter the hub here.
         const { sizeBytes, body } = yield* readArtifact(JobId(input.id), ArtifactPath(input.path));
-        return {
-          // Always a file to save, never a page: what an agent wrote must not run on the hub's
-          // origin, where members' sessions are.
-          headers: {
-            "content-type": "application/octet-stream",
-            "content-disposition": generateContentDisposition(
-              input.path.slice(input.path.lastIndexOf("/") + 1),
-              "attachment",
-            ),
-            "content-length": String(sizeBytes),
-            "content-security-policy": "default-src 'none'; sandbox",
-            "x-content-type-options": "nosniff",
-            "cache-control": "private, no-store",
-          },
-          body: Stream.toReadableStream(body),
-        };
+        // Always a file to save, never a page: what an agent wrote is not the caller's own.
+        return fileDownload(input.path, sizeBytes, body);
       }),
     },
     usage: {
@@ -699,7 +731,7 @@ export function createApp<Bindings extends object>(platform: HubPlatform<Binding
   app.on("PUT", ["/blobs/:digest", "/blobs/:digest/", "/jobs/:id/artifacts/*"], (c) =>
     serve(c, uploads),
   );
-  app.get("/jobs/:id/artifacts/*", (c) => serveDownload(c));
+  app.on("GET", ["/jobs/:id/artifacts/*", "/jobs/:id/inputs/*"], (c) => serveDownload(c));
   app.all("*", (c) => serve(c, api));
 
   return app;

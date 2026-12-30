@@ -518,12 +518,12 @@ function waitCommand() {
     );
 }
 
-/** `jobs download`: saves a succeeded job's artifacts, and prints the list of them. */
+/** `jobs download`: saves a succeeded job's artifacts, or a job's Input files, and prints their list. */
 function downloadCommand() {
   return os
     .meta({
       description:
-        "Downloads the files a succeeded job's agent left for you, its artifacts, and prints the list of them. A file that already exists is never overwritten.",
+        "Downloads the files a succeeded job's agent left for you, its artifacts, or with `--input-files` the files the job was given, and prints the list of them. A file that already exists is never overwritten.",
     })
     .input(
       z.extend(jobRefSchema, {
@@ -534,12 +534,29 @@ function downloadCommand() {
               "The folder to save the files in, at their paths, made if absent; the current one by default",
             ),
           ),
+        inputFiles: z
+          ._default(z.boolean(), false)
+          .check(
+            z.describe(
+              "Save the job's Input files, as they were uploaded, in place of its artifacts; for a job of any status",
+            ),
+          ),
       }),
     )
-    .handler(({ input: { id, outputDir } }) =>
+    .handler(({ input: { id, outputDir, inputFiles } }) =>
       runToEnd(
         Effect.gen(function* () {
           const client = yield* apiClient;
+          if (inputFiles) {
+            const { files } = yield* hubCall((signal) =>
+              client.jobs.inputs({ id }, { signal }),
+            ).pipe(Effect.retry(retryTransient));
+            yield* saveFiles(files, outputDir, (path, signal) =>
+              client.jobs.downloadInputFile({ id, path }, { signal }),
+            );
+            yield* printStep(files);
+            return;
+          }
           const job = yield* hubCall((signal) => client.jobs.get({ id }, { signal })).pipe(
             Effect.retry(retryTransient),
           );
@@ -559,25 +576,38 @@ function downloadCommand() {
     );
 }
 
-/**
- * Downloads the job `id`'s `artifacts` into the folder `dir`, at their paths, each checked against
- * its digest; a file that fails is removed, and one already there is left as it is and fails.
- */
-const saveArtifacts = Effect.fnUntraced(function* (
+/** Saves the job `id`'s `artifacts` in the folder `dir`, as `saveFiles` does. */
+const saveArtifacts = (
   client: ApiClient,
   id: string,
   artifacts: readonly Artifact[],
   dir: string,
+) =>
+  saveFiles(artifacts, dir, (path, signal) =>
+    client.jobs.downloadArtifact({ id, path }, { signal }),
+  );
+
+/**
+ * Downloads `files` with `download` into the folder `dir`, at their paths, each checked against its
+ * digest; a file that fails is removed, and one already there is left as it is and fails.
+ */
+const saveFiles = Effect.fnUntraced(function* (
+  files: readonly Pick<Artifact, "path" | "digest">[],
+  dir: string,
+  download: (
+    path: string,
+    signal: AbortSignal,
+  ) => ReturnType<ApiClient["jobs"]["downloadArtifact"]>,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const root = path.resolve(dir);
-  const save = Effect.fnUntraced(function* (artifact: Artifact) {
+  const save = Effect.fnUntraced(function* ({ path: filePath, digest }: (typeof files)[number]) {
     // The contract checks each path as it arrives (`filePathSchema`): relative, without `..`.
     // Checked again here, where it becomes a place to write.
-    const target = path.resolve(root, artifact.path);
+    const target = path.resolve(root, filePath);
     if (!target.startsWith(root.endsWith(path.sep) ? root : `${root}${path.sep}`)) {
-      yield* Effect.fail(new Error(`The artifact ${artifact.path} is not inside ${dir}`));
+      yield* Effect.fail(new Error(`The file ${filePath} is not inside ${dir}`));
     }
     // Before any folder is made: a link already in `dir` would lead the path elsewhere.
     for (let folder = path.dirname(target); folder !== root; folder = path.dirname(folder)) {
@@ -596,9 +626,7 @@ const saveArtifacts = Effect.fnUntraced(function* (
         ),
       );
     const hash = createHash("sha256");
-    yield* hubCall((signal) =>
-      client.jobs.downloadArtifact({ id, path: artifact.path }, { signal }),
-    ).pipe(
+    yield* hubCall((signal) => download(filePath, signal)).pipe(
       Effect.map(({ body }) =>
         Stream.fromReadableStream({
           evaluate: () => (body instanceof Blob ? body.stream() : body),
@@ -612,23 +640,17 @@ const saveArtifacts = Effect.fnUntraced(function* (
       }),
       Effect.andThen(
         Effect.suspend(() =>
-          `sha256:${hash.digest("hex")}` === artifact.digest
+          `sha256:${hash.digest("hex")}` === digest
             ? Effect.void
-            : Effect.fail(
-                new Error(`${artifact.path} arrived with other bytes than the hub lists`),
-              ),
+            : Effect.fail(new Error(`${filePath} arrived with other bytes than the hub lists`)),
         ),
       ),
       Effect.onError(() => Effect.ignore(fs.remove(target))),
     );
   }, Effect.scoped);
-  yield* Effect.forEach(
-    artifacts,
-    (artifact) => save(artifact).pipe(Effect.retry(retryTransient)),
-    {
-      concurrency: SUGGESTED_AT_ONCE,
-    },
-  );
+  yield* Effect.forEach(files, (file) => save(file).pipe(Effect.retry(retryTransient)), {
+    concurrency: SUGGESTED_AT_ONCE,
+  });
 });
 
 /**
