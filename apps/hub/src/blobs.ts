@@ -4,7 +4,7 @@ import { zstdCompressSync, zstdDecompressSync } from "node:zlib";
 
 import { chunkFromAsync } from "chunk-data";
 import { Cause, Effect, Stream } from "effect";
-import { type ExpressionBuilder, type Kysely } from "kysely";
+import { type Expression, type ExpressionBuilder, expressionBuilder, type Kysely } from "kysely";
 
 import { Db, greatest } from "./db/database.ts";
 import {
@@ -66,6 +66,16 @@ export function sha256Of(digest: string): BlobSha256 {
 /** The digest naming the blob at `sha256`. */
 export function digestOf(sha256: Buffer): string {
   return `sha256:${sha256.toString("hex")}`;
+}
+
+/** `digestOf` in SQL, of a column. */
+export function digestText(sha256: Expression<BlobSha256>) {
+  const eb = expressionBuilder<Database>();
+  return eb.fn<string>("concat", [
+    // Typed, as `concat` takes any type and so cannot infer a parameter's.
+    eb.cast(eb.val("sha256:"), "text"),
+    eb.fn("encode", [sha256, eb.val("hex")]),
+  ]);
 }
 
 /**
@@ -360,7 +370,7 @@ async function publishUpload(
 }
 
 /** The original bytes of chunk `index` of the published upload `uploadId`. */
-export function readChunk(uploadId: UploadId, index: UploadChunkIndex) {
+function readChunk(uploadId: UploadId, index: UploadChunkIndex) {
   return Db.use((database) =>
     database.query((db) =>
       db
@@ -372,6 +382,20 @@ export function readChunk(uploadId: UploadId, index: UploadChunkIndex) {
         .executeTakeFirstOrThrow(),
     ),
   ).pipe(Effect.map(({ bytes }) => zstdDecompressSync(Buffer.from(bytes, "base64"))));
+}
+
+/** Where a stored file's bytes are, and how many. */
+export interface StoredFile {
+  uploadId: UploadId;
+  chunkBytes: number;
+  sizeBytes: number;
+}
+
+/** The original bytes of `file`, read a chunk at a time as they are asked for. */
+export function readStoredFile({ uploadId, chunkBytes, sizeBytes }: StoredFile) {
+  return Stream.range(0, Math.ceil(sizeBytes / chunkBytes) - 1).pipe(
+    Stream.mapEffect((index) => readChunk(uploadId, UploadChunkIndex(index))),
+  );
 }
 
 /**

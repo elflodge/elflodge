@@ -231,6 +231,35 @@ exports[`the commands and their flags 1`] = `
         {
           "arguments": [],
           "commands": [],
+          "description": "Reads the agent a Batch was created with, which never changes: its instructions, its Output contract and the limits its jobs take. The model and tools are the Runner's, and not in it.",
+          "name": "agent",
+          "options": [
+            {
+              "attributeName": "id",
+              "description": "The Batch's ID.; Min length: 1; Max length: 100; Pattern: ^[A-Za-z0-9_][A-Za-z0-9_\\-]*$",
+              "flags": "--id <string>",
+              "name": "id",
+              "negate": false,
+              "optional": false,
+              "required": true,
+              "variadic": false,
+            },
+            {
+              "attributeName": "json",
+              "description": "Provide the complete procedure input as JSON - other flags and positional arguments are unavailable when using this option",
+              "flags": "--json <json>",
+              "name": "json",
+              "negate": false,
+              "optional": false,
+              "required": true,
+              "variadic": false,
+            },
+          ],
+          "usage": "[options]",
+        },
+        {
+          "arguments": [],
+          "commands": [],
           "description": "Pauses a Batch and answers with it. Its jobs not yet sent to a Runner, and those added later, are blocked: they stay \`queued\`, with \`blockedBy: batchPausedByCaller\`. Jobs already being sent or running carry on to their own ends, so a pause stops only the jobs not already being sent. A pause changes no job's status. Pausing a paused Batch changes nothing; a cancelled one is refused.",
           "name": "pause",
           "options": [
@@ -412,7 +441,7 @@ exports[`the commands and their flags 1`] = `
           "usage": "[options] [file...]",
         },
       ],
-      "description": "Available subcommands: create, add-jobs, list, get, pause, resume, cancel, submit",
+      "description": "Available subcommands: create, add-jobs, list, get, agent, pause, resume, cancel, submit",
       "name": "batches",
       "options": [],
       "usage": "[options] [command]",
@@ -444,6 +473,35 @@ exports[`the commands and their flags 1`] = `
           "commands": [],
           "description": "Reads a job.",
           "name": "get",
+          "options": [
+            {
+              "attributeName": "id",
+              "description": "The job's ID.; Format: uuid; Pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "flags": "--id <string>",
+              "name": "id",
+              "negate": false,
+              "optional": false,
+              "required": true,
+              "variadic": false,
+            },
+            {
+              "attributeName": "json",
+              "description": "Provide the complete procedure input as JSON - other flags and positional arguments are unavailable when using this option",
+              "flags": "--json <json>",
+              "name": "json",
+              "negate": false,
+              "optional": false,
+              "required": true,
+              "variadic": false,
+            },
+          ],
+          "usage": "[options]",
+        },
+        {
+          "arguments": [],
+          "commands": [],
+          "description": "Reads what a job gave its Batch's agent to work on, which never changes: its input text and the list of its Input files. Submitting one of the files again takes its \`path\`, \`digest\` and \`sizeBytes\`. \`GET /batches/{id}/agent\` reads what the agent was told. Not found once the job is deleted.",
+          "name": "inputs",
           "options": [
             {
               "attributeName": "id",
@@ -824,7 +882,7 @@ exports[`the commands and their flags 1`] = `
         {
           "arguments": [],
           "commands": [],
-          "description": "Downloads the files a succeeded job's agent left for you, its artifacts, and prints the list of them. A file that already exists is never overwritten.",
+          "description": "Downloads the files a succeeded job's agent left for you, its artifacts, or with \`--input-files\` the files the job was given, and prints the list of them. A file that already exists is never overwritten.",
           "name": "download",
           "options": [
             {
@@ -849,6 +907,16 @@ exports[`the commands and their flags 1`] = `
               "variadic": false,
             },
             {
+              "attributeName": "inputFiles",
+              "description": "Save the job's Input files, as they were uploaded, in place of its artifacts; for a job of any status",
+              "flags": "--input-files [boolean]",
+              "name": "input-files",
+              "negate": false,
+              "optional": true,
+              "required": false,
+              "variadic": false,
+            },
+            {
               "attributeName": "json",
               "description": "Provide the complete procedure input as JSON - other flags and positional arguments are unavailable when using this option",
               "flags": "--json <json>",
@@ -862,7 +930,7 @@ exports[`the commands and their flags 1`] = `
           "usage": "[options]",
         },
       ],
-      "description": "Available subcommands: submit, get, pause, resume, cancel, delete, events, list, counts, limits, wait, download",
+      "description": "Available subcommands: submit, get, inputs, pause, resume, cancel, delete, events, list, counts, limits, wait, download",
       "name": "jobs",
       "options": [],
       "usage": "[options] [command]",

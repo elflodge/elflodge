@@ -295,6 +295,80 @@ test("an upload whose bytes are not those its digest names stores nothing", asyn
   ).rejects.toMatchObject({ code: "BAD_REQUEST" });
 });
 
+test("a caller reads back what a job was given, and a browser is shown only files that cannot act as a member", async () => {
+  const key = await system.newJobsKey();
+  const client = system.client({ "x-api-key": key });
+  const page = "<script>alert(1)</script>";
+  // Bytes that are not UTF-8, in a file of more than two chunks.
+  const binary = new Uint8Array(2_500_000).map((_, index) => (index * 31) % 256);
+  const contents = { "claims/façade #2.PDF": binary, "drawing.svg": page, "page.html": page };
+  const { id, batchId } = await submitJob(client, {
+    ...SUBMISSION,
+    instructions: "Sum it up.",
+    runTimeoutSeconds: 60,
+    modelBudgetUsd: 0.5,
+    files: Object.entries(contents).map(([name, content]) => fileAt(name, content)),
+  });
+
+  expect(await client.batches.agent({ id: batchId })).toEqual({
+    instructions: "Sum it up.",
+    outputContract: SUBMISSION.outputContract,
+    runTimeoutSeconds: 60,
+    modelBudgetUsd: 0.5,
+  });
+  expect(await client.jobs.inputs({ id })).toEqual({
+    input: SUBMISSION.input,
+    files: [
+      { path: "claims/façade #2.PDF", ...blobRef(binary), inlineMediaType: "application/pdf" },
+      { path: "drawing.svg", ...blobRef(page) },
+      { path: "page.html", ...blobRef(page), inlineMediaType: "text/plain; charset=utf-8" },
+    ],
+  });
+
+  // What was left out reads as left out, so an agent read back creates another Batch.
+  const { id: bare } = await client.batches.create({
+    agent: { outputContract: SUBMISSION.outputContract },
+  });
+  const agent = await client.batches.agent({ id: bare });
+  await client.batches.create({ agent });
+
+  const open = async (name: string) =>
+    await system.hub.fetch(
+      `/jobs/${id}/inputs/${name.split("/").map(encodeURIComponent).join("/")}`,
+      {
+        headers: { "x-api-key": key },
+      },
+    );
+  const served = await Promise.all(
+    Object.keys(contents).map(async (name) => {
+      const response = await open(name);
+      expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(response.headers.get("content-security-policy")).toContain("default-src 'none'");
+      expect(response.headers.has("strict-transport-security")).toBe(false);
+      // The length a browser shows a download's progress by, which compressed text goes without.
+      if (name.endsWith(".PDF")) {
+        expect(response.headers.get("content-length")).toBe(String(binary.length));
+      }
+      return [
+        response.headers.get("content-type"),
+        response.headers.get("content-disposition")?.split(";")[0],
+        digestOf(new Uint8Array(await response.arrayBuffer())),
+      ];
+    }),
+  );
+  expect(served).toEqual([
+    ["application/pdf", "inline", digestOf(binary)],
+    ["application/octet-stream", "attachment", digestOf(page)],
+    ["text/plain; charset=utf-8", "inline", digestOf(page)],
+  ]);
+  expect((await open("missing.txt")).status).toBe(404);
+
+  await client.jobs.cancel({ id });
+  await client.jobs.delete({ id });
+  await expect(client.jobs.inputs({ id })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  expect((await open("page.html")).status).toBe(404);
+});
+
 test("deleting a job keeps its files' content while an upload holds it, and the sweep deletes what nothing holds", async () => {
   const client = await system.clientWithNewJobsKey();
   const shared = "Shared between both jobs.";

@@ -150,11 +150,16 @@ export const artifactPathSchema = filePathSchema.check(
 export const artifactSchema = z.extend(blobRefSchema, { path: artifactPathSchema });
 export type Artifact = z.infer<typeof artifactSchema>;
 
+/** A file's bytes, as a stream or a `Blob`. Its JSON Schema is a file's, of no media type. */
+export const fileBodySchema = z
+  .union([z.instanceof(ReadableStream<Uint8Array>), z.instanceof(Blob)])
+  .check(z.meta({ type: "string", format: "binary" }));
+
 /**
  * An upload's request: the file's size, and its bytes as a stream, as a program reading a file sends
  * them, or a `Blob`, such as a `File`, as a browser sends them: the browser knows a `Blob`'s size and
  * sends the `Content-Length` the hub requires. The hub reads either as a stream, which oRPC hands
- * over without reading it first. The body's JSON Schema is a file's.
+ * over without reading it first.
  */
 export const uploadRequestShape = {
   headers: z.object({
@@ -162,11 +167,9 @@ export const uploadRequestShape = {
     // from a `Blob` body, and drops one its caller sets.
     "content-length": fileSizeBytesSchema.check(z.describe("The file's size in bytes.")),
   }),
-  body: z
-    .union([z.instanceof(ReadableStream<Uint8Array>), z.instanceof(Blob)])
-    .check(
-      z.meta({ type: "string", format: "binary", contentMediaType: "application/octet-stream" }),
-    ),
+  body: fileBodySchema.check(
+    z.meta({ type: "string", format: "binary", contentMediaType: "application/octet-stream" }),
+  ),
 };
 
 /**

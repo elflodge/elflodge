@@ -9,6 +9,8 @@ import {
   blobRefSchema,
   customIdSchema,
   digestSchema,
+  fileBodySchema,
+  filePathSchema,
   inputFilesSchema,
   inputSchema,
   instructionsSchema,
@@ -21,6 +23,7 @@ import {
   MAX_FILE_BYTES,
   MAX_LABELS,
   modelBudgetUsdSchema,
+  outputContractSchema,
   runTimeoutSecondsSchema,
   strictBlobRefSchema,
   strictOutputContractSchema,
@@ -396,6 +399,54 @@ export const agentSchema = z
   })
   .register(z.globalRegistry, { id: "Agent" });
 export type Agent = z.infer<typeof agentSchema>;
+
+/**
+ * A Batch's agent as the hub reports it: as the creation gave it, with the limits it left out. It
+ * has the form a creation takes, so instructions the creation left out are absent, not null.
+ */
+const batchAgentSchema = z
+  .object({
+    /** What the agent is told for every job; absent when the creation gave none. */
+    instructions: z.optional(instructionsSchema),
+    outputContract: outputContractSchema,
+    /** The timeout and model budget each job took when it was added; a job's resume may give it others. */
+    runTimeoutSeconds: runTimeoutSecondsSchema,
+    modelBudgetUsd: modelBudgetUsdSchema,
+  })
+  .register(z.globalRegistry, { id: "BatchAgent" });
+export type BatchAgent = z.infer<typeof batchAgentSchema>;
+
+/** An artifact as its download answers it: its bytes, whatever they are, and its headers. */
+const artifactDownloadSchema = z.object({
+  headers: z.record(z.string(), z.string()),
+  body: uploadRequestShape.body,
+});
+
+/** An Input file as its download answers it, whose media type its headers say. */
+const inputFileDownloadSchema = z.extend(artifactDownloadSchema, {
+  body: fileBodySchema,
+});
+
+/** What a job gave its Batch's agent to work on, as it was added. */
+const jobInputsSchema = z
+  .object({
+    /** The job's input text; absent, as in its submission, when it gave none, only files. */
+    input: z.optional(inputSchema),
+    /** The job's Input files, by path; `GET /jobs/{id}/inputs/{path}` downloads one. */
+    files: z.array(
+      z.extend(blobRefSchema, {
+        path: filePathSchema,
+        /**
+         * The media type the file is served as, for a browser to show, not what the file is: present
+         * only for a PDF, a common image or text, by the file's name, and `text/plain` for any text.
+         * Any other file is served as a download.
+         */
+        inlineMediaType: z.optional(z.string()),
+      }),
+    ),
+  })
+  .register(z.globalRegistry, { id: "JobInputs" });
+export type JobInputs = z.infer<typeof jobInputsSchema>;
 
 /** The failure breaker's defaults: a Canary of 5 jobs, then at most 10% of jobs failed. */
 export const BREAKER_DEFAULTS = { canary: 5, maxFailurePercent: 10 } as const;
@@ -1221,6 +1272,19 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
       )
       .input(batchRefSchema)
       .output(batchSchema),
+    agent: forMembers
+      .errors({ [NotFound.code]: NotFound })
+      .meta(
+        openapi({
+          method: "GET",
+          path: "/batches/{id}/agent",
+          description:
+            "Reads the agent a Batch was created with, which never changes: its instructions, its Output contract and the limits its jobs take. The model and tools are the Runner's, and not in it.",
+        }),
+        ...byKeyOrMember({ job: ["read"] }),
+      )
+      .input(batchRefSchema)
+      .output(batchAgentSchema),
     pause: forMembers
       .errors({ [NotFound.code]: NotFound, [ControlRefused.code]: ControlRefused })
       .meta(
@@ -1270,6 +1334,39 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
       )
       .input(jobRefSchema)
       .output(jobSchema),
+    inputs: forMembers
+      .errors({ [NotFound.code]: NotFound })
+      .meta(
+        openapi({
+          method: "GET",
+          path: "/jobs/{id}/inputs",
+          description:
+            "Reads what a job gave its Batch's agent to work on, which never changes: its input text and the list of its Input files. Submitting one of the files again takes its `path`, `digest` and `sizeBytes`. `GET /batches/{id}/agent` reads what the agent was told. Not found once the job is deleted.",
+        }),
+        ...byKeyOrMember({ job: ["read"] }),
+      )
+      .input(jobRefSchema)
+      .output(jobInputsSchema),
+    downloadInputFile: forMembers
+      .errors({ [NotFound.code]: NotFound })
+      .meta(
+        openapi({
+          method: "GET",
+          path: "/jobs/{id}/inputs/{+path}",
+          outputStructure: "detailed",
+          responseBodyHint: "octet-stream",
+          description:
+            "Downloads one of a job's Input files, as it was uploaded, by its path in the job's `inputs`. A browser shows a file whose entry there has an `inlineMediaType`, text always as plain text, and saves any other. Not found once the job is deleted.",
+        }),
+        ...byKeyOrMember({ job: ["read"] }),
+      )
+      .input(
+        z.strictObject({
+          ...jobRefSchema.shape,
+          path: filePathSchema.check(z.describe("The file's path, its `/` unencoded.")),
+        }),
+      )
+      .output(inputFileDownloadSchema),
     downloadArtifact: forMembers
       .errors({ [NotFound.code]: NotFound })
       .meta(
@@ -1289,12 +1386,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           path: artifactPathSchema.check(z.describe("The artifact's path, its `/` unencoded.")),
         }),
       )
-      .output(
-        z.object({
-          headers: z.record(z.string(), z.string()),
-          body: uploadRequestShape.body,
-        }),
-      ),
+      .output(artifactDownloadSchema),
     pause: forMembers
       .errors({ [NotFound.code]: NotFound, [ControlRefused.code]: ControlRefused })
       .meta(

@@ -1,3 +1,5 @@
+import { posix } from "node:path";
+
 import { catchORPCErrorCode, middlewareGen, type WithEffectContext } from "@orpc/effect";
 import "@orpc/effect/extensions/effect";
 import { OpenAPIReferenceHandlerPlugin } from "@orpc/openapi/plugins";
@@ -22,6 +24,7 @@ import { type Context as HonoContext, Hono } from "hono";
 import { problemDetails, problemDetailsHandler } from "hono-problem-details";
 import { except } from "hono/combine";
 import { csrf } from "hono/csrf";
+import { secureHeaders } from "hono/secure-headers";
 
 import { createApiHandler } from "./api-handler.ts";
 import { listServiceKeys } from "./api-keys.ts";
@@ -44,6 +47,7 @@ import {
   cancelBatch,
   createBatch,
   getBatch,
+  getBatchAgent,
   controlBatch,
   listBatches,
 } from "./batches.ts";
@@ -59,7 +63,7 @@ import {
   RunnerId,
   UploadChunkIndex,
 } from "./db/types.ts";
-import { readInputFileChunk } from "./input-files.ts";
+import { readInputFile, readInputFileChunk, readJobInputs } from "./input-files.ts";
 import { InvalidInput, invalidInput } from "./invalid-input.ts";
 import { listInvitations, previewInvitation } from "./invitations.ts";
 import {
@@ -131,6 +135,33 @@ function hintRunners(hint: RunnerId | "live" | undefined) {
 
 function hintRunnersForNewJobs({ jobs }: Pick<AddedJobs, "jobs">) {
   return jobs.some(({ created }) => created) ? hintRunners("live") : Effect.void;
+}
+
+/**
+ * The answer of a download of the stored file at `path`: its `sizeBytes` bytes `body`, shown by a
+ * browser that opens it as `inlineMediaType`, or saved without one. The file is served from the
+ * origin where members' sessions are, and neither an agent's file nor a caller's is to be trusted
+ * there, so `inlineMediaType` is only one whose content cannot act on that origin: a PDF's own
+ * scripts stay in the browser's viewer. The download routes add the security headers.
+ */
+function fileDownload(
+  path: string,
+  sizeBytes: number,
+  body: Stream.Stream<Uint8Array>,
+  inlineMediaType?: string,
+) {
+  return {
+    headers: {
+      "content-type": inlineMediaType ?? "application/octet-stream",
+      "content-disposition": generateContentDisposition(
+        posix.basename(path),
+        inlineMediaType === undefined ? "attachment" : "inline",
+      ),
+      "content-length": String(sizeBytes),
+      "cache-control": "private, no-store",
+    },
+    body: Stream.toReadableStream(body),
+  };
 }
 
 /**
@@ -302,6 +333,9 @@ const router = implement<typeof hubContract, ApiContext>(hubContract)
       get: os.batches.get.effect(function* ({ input }) {
         return yield* getBatch(input.id);
       }),
+      agent: os.batches.agent.effect(function* ({ input }) {
+        return yield* getBatchAgent(input.id);
+      }),
       pause: os.batches.pause.effect(function* ({ input }) {
         return (yield* controlBatch(input.id, "pause")).batch;
       }),
@@ -375,25 +409,21 @@ const router = implement<typeof hubContract, ApiContext>(hubContract)
           input.order,
         );
       }),
+      inputs: os.jobs.inputs.effect(function* ({ input }) {
+        // The ID enters the hub here.
+        return yield* readJobInputs(JobId(input.id));
+      }),
+      downloadInputFile: os.jobs.downloadInputFile.effect(function* ({ input }) {
+        // The IDs enter the hub here.
+        const file = yield* readInputFile(JobId(input.id), InputFilePath(input.path));
+        return fileDownload(input.path, file.sizeBytes, file.body, file.inlineMediaType);
+      }),
       downloadArtifact: os.jobs.downloadArtifact.effect(function* ({ input }) {
         // The IDs enter the hub here.
         const { sizeBytes, body } = yield* readArtifact(JobId(input.id), ArtifactPath(input.path));
-        return {
-          // Always a file to save, never a page: what an agent wrote must not run on the hub's
-          // origin, where members' sessions are.
-          headers: {
-            "content-type": "application/octet-stream",
-            "content-disposition": generateContentDisposition(
-              input.path.slice(input.path.lastIndexOf("/") + 1),
-              "attachment",
-            ),
-            "content-length": String(sizeBytes),
-            "content-security-policy": "default-src 'none'; sandbox",
-            "x-content-type-options": "nosniff",
-            "cache-control": "private, no-store",
-          },
-          body: Stream.toReadableStream(body),
-        };
+        // Always a file to save, never a page: what an agent wrote must not run on the hub's
+        // origin, where members' sessions are (ADR 0055).
+        return fileDownload(input.path, sizeBytes, body);
       }),
     },
     usage: {
@@ -509,6 +539,11 @@ export interface HubPlatform<Bindings> {
    * platforms where upgrade requests reach the app.
    */
   acceptRunner(env: Bindings, request: Request, runnerId: RunnerId): Promise<Response>;
+  /**
+   * A stream to pass a download of `sizeBytes` bytes through, on platforms that send a response's
+   * `Content-Length` only when its body's stream knows it.
+   */
+  fixedLengthStream?(sizeBytes: number): TransformStream<Uint8Array, Uint8Array>;
   /** The hub's public URL, its `HUB_URL` setting. */
   hubUrl(env: Bindings): string;
   /**
@@ -684,7 +719,10 @@ export function createApp<Bindings extends object>(platform: HubPlatform<Binding
               resolve(response);
               return;
             }
-            const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+            const sizeBytes = response.headers.get("content-length");
+            const { readable, writable } =
+              (sizeBytes === null ? undefined : platform.fixedLengthStream?.(Number(sizeBytes))) ??
+              new TransformStream<Uint8Array, Uint8Array>();
             const sent = response.body.pipeTo(writable);
             resolve(new Response(readable, response));
             // A failed read breaks off the response itself, which tells its caller.
@@ -699,7 +737,22 @@ export function createApp<Bindings extends object>(platform: HubPlatform<Binding
   app.on("PUT", ["/blobs/:digest", "/blobs/:digest/", "/jobs/:id/artifacts/*"], (c) =>
     serve(c, uploads),
   );
-  app.get("/jobs/:id/artifacts/*", (c) => serveDownload(c));
+  app.on(
+    "GET",
+    ["/jobs/:id/artifacts/:path{.+}", "/jobs/:id/inputs/:path{.+}"],
+    secureHeaders({
+      // No `sandbox`, which breaks showing a PDF in at least Safari, by a comment in Gitea's source.
+      // The inline styles are for a browser's PDF viewer, as Gitea allows them.
+      contentSecurityPolicy: {
+        defaultSrc: ["'none'"],
+        styleSrc: ["'unsafe-inline'"],
+        frameAncestors: ["'self'"],
+      },
+      // It would bind the whole host to HTTPS, which is for whoever runs the hub to choose.
+      strictTransportSecurity: false,
+    }),
+    (c) => serveDownload(c),
+  );
   app.all("*", (c) => serve(c, api));
 
   return app;
