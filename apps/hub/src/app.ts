@@ -739,11 +739,10 @@ export function createApp<Bindings extends object>(platform: HubPlatform<Binding
   );
   app.on(
     "GET",
-    ["/jobs/:id/artifacts/*", "/jobs/:id/inputs/*"],
+    ["/jobs/:id/artifacts/:path{.+}", "/jobs/:id/inputs/:path{.+}"],
     secureHeaders({
-      // Nothing in a file runs or loads, and only the hub's own pages frame it. There is no
-      // `sandbox`, which breaks showing a PDF in at least Safari, by a comment in Gitea's source;
-      // the inline styles are for a browser's PDF viewer, as Gitea allows them.
+      // No `sandbox`, which breaks showing a PDF in at least Safari, by a comment in Gitea's source.
+      // The inline styles are for a browser's PDF viewer, as Gitea allows them.
       contentSecurityPolicy: {
         defaultSrc: ["'none'"],
         styleSrc: ["'unsafe-inline'"],
