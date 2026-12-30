@@ -32,7 +32,7 @@ export async function showPdf(container: HTMLDivElement, address: string, signal
   const eventBus = new EventBus();
   const linkService = new PDFLinkService({ eventBus });
   linkService.externalLinkEnabled = false;
-  const viewer = new PDFViewer({
+  const options = {
     container,
     eventBus,
     linkService,
@@ -40,8 +40,21 @@ export async function showPdf(container: HTMLDivElement, address: string, signal
     annotationMode: AnnotationMode.ENABLE,
     annotationEditorMode: AnnotationEditorType.DISABLE,
     enableAutoLinking: false,
-  });
+    // The icons of notes in a PDF.
+    imageResourcesPath: `${files}images/`,
+    // Stops the viewer watching its container. Its types leave this out, which an object passed by
+    // name may.
+    abortSignal: signal,
+  };
+  const viewer = new PDFViewer(options);
   linkService.setViewer(viewer);
+  // PDF.js makes each page a stop for the Tab key; the container, which scrolls them, is one already.
+  eventBus.on(
+    "textlayerrendered",
+    ({ source }: { source: { textLayer?: { div: HTMLElement } } }) => {
+      if (source.textLayer) source.textLayer.div.tabIndex = -1;
+    },
+  );
   const loading = getDocument({
     url: address,
     cMapUrl: `${files}cmaps/`,
@@ -61,7 +74,8 @@ export async function showPdf(container: HTMLDivElement, address: string, signal
   signal.throwIfAborted();
   viewer.setDocument(document);
   linkService.setDocument(document);
-  await viewer.firstPagePromise;
+  // Only the second rejects when the first page cannot be read.
+  await Promise.race([viewer.firstPagePromise, viewer.pagesPromise]);
   signal.throwIfAborted();
   // Reports the size it starts from too, which fits the first page.
   resized.observe(container);

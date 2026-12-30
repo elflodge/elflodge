@@ -25,7 +25,7 @@ import { formatCount } from "../format.ts";
 import { orpc } from "../query.ts";
 import { jobFileAddress } from "./JobRecord.tsx";
 import { Notice } from "./Notice.tsx";
-import { WrittenText } from "./TextPreview.tsx";
+import { type ShownLines, WrittenText } from "./TextPreview.tsx";
 
 type InputFile = JobInputs["files"][number];
 
@@ -138,7 +138,7 @@ export function JobGiven(props: { job: Job; besideOutput: boolean; children: JSX
 function JobInstructions(props: {
   instructions: string | undefined;
   outputSchema: unknown;
-  lines: number;
+  lines: ShownLines;
 }) {
   const schema = createMemo(() => JSON.stringify(props.outputSchema, null, 2));
   return (
@@ -158,7 +158,7 @@ function JobInstructions(props: {
 }
 
 /** The job's own input text. */
-function JobInput(props: { text: string; lines: number }) {
+function JobInput(props: { text: string; lines: ShownLines }) {
   return (
     <section class="record-section" aria-labelledby="job-input">
       <h2 id="job-input">Input</h2>
@@ -351,7 +351,7 @@ function JobInputFiles(props: {
 
 /** A file, in a pane no taller than `--file-view-height`. */
 function ShownFile(props: { jobId: string; file: InputFile }) {
-  const [failed, setFailed] = createSignal(false);
+  const [failed, setFailed] = createSignal<"unread" | "locked">();
   const address = () => jobFileAddress(props.jobId, "inputs", props.file.path);
   const label = () => `Input file ${props.file.path}`;
   let pane: HTMLDivElement | undefined;
@@ -365,19 +365,28 @@ function ShownFile(props: { jobId: string; file: InputFile }) {
       <Show
         when={!failed()}
         fallback={
-          <Unread
-            what={props.file.path}
-            onRetry={() => {
-              setFailed(false);
-              flush();
-              focusIfLost(pane);
-            }}
-          />
+          <Show
+            when={failed() === "unread"}
+            fallback={
+              <Notice role="alert">
+                {props.file.path} needs a password. Open it by its name to enter it.
+              </Notice>
+            }
+          >
+            <Unread
+              what={props.file.path}
+              onRetry={() => {
+                setFailed(undefined);
+                flush();
+                focusIfLost(pane);
+              }}
+            />
+          </Show>
         }
       >
         <Switch>
           <Match when={kindOf(props.file) === "pdf"}>
-            <ShownPdf address={address()} label={label()} onError={() => setFailed(true)} />
+            <ShownPdf address={address()} label={label()} onError={setFailed} />
           </Match>
           <Match when={kindOf(props.file) === "image"}>
             <div class={`${FRAME} max-h-(--file-view-height) overflow-y-auto`}>
@@ -386,7 +395,7 @@ function ShownFile(props: { jobId: string; file: InputFile }) {
                 class="mx-auto block h-auto max-w-full bg-white"
                 src={address()}
                 alt={label()}
-                onError={() => setFailed(true)}
+                onError={() => setFailed("unread")}
               />
             </div>
           </Match>
@@ -406,7 +415,11 @@ function ShownFile(props: { jobId: string; file: InputFile }) {
 const FRAME = "overflow-hidden rounded-lg border border-input bg-muted";
 
 /** A PDF, its pages fitted to the pane's width and scrolling in it. */
-function ShownPdf(props: { address: string; label: string; onError: () => void }) {
+function ShownPdf(props: {
+  address: string;
+  label: string;
+  onError: (why: "unread" | "locked") => void;
+}) {
   const [drawn, setDrawn] = createSignal(false);
   let container: HTMLDivElement | undefined;
   onSettled(() => {
@@ -421,7 +434,9 @@ function ShownPdf(props: { address: string; label: string; onError: () => void }
       } catch (error) {
         if (left.signal.aborted) return;
         console.error(error);
-        props.onError();
+        // PDF.js's name for a PDF that asks for a password.
+        const locked = error instanceof Error && error.name === "PasswordException";
+        props.onError(locked ? "locked" : "unread");
       }
     };
     if (container) void show(container, props.address);
@@ -429,7 +444,14 @@ function ShownPdf(props: { address: string; label: string; onError: () => void }
   });
   return (
     // As tall as an A4 page at this width: PDF.js lays its pages out in a box of a set height.
-    <div class={`${FRAME} relative aspect-[1/1.414] max-h-(--file-view-height) w-full`}>
+    <div
+      class={cn(
+        FRAME,
+        "relative aspect-[1/1.414] max-h-(--file-view-height) w-full",
+        // On the frame, which would clip a ring around what scrolls in it.
+        "has-[>:focus-visible]:border-ring has-[>:focus-visible]:ring-3 has-[>:focus-visible]:ring-ring/50",
+      )}
+    >
       <div
         ref={(element) => {
           container = element;
@@ -438,7 +460,7 @@ function ShownPdf(props: { address: string; label: string; onError: () => void }
         tabindex={0}
         role="region"
         aria-label={props.label}
-        class="absolute inset-0 overflow-auto"
+        class="absolute inset-0 overflow-auto outline-none"
       >
         <div class="pdfViewer" />
       </div>
