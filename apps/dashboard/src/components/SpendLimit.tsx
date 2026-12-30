@@ -160,7 +160,7 @@ function ShownLimit(props: { limit: Limit }) {
           <Field
             label="Limit for each month"
             unit="USD"
-            hint="Running jobs finish. A queued job waits while its model budget does not fit in what is left. Leave it empty for no limit."
+            hint="Running jobs finish. A queued job waits while its model budget does not fit in what is left. Costs are estimates from list prices, also for jobs on a subscription. Leave it empty for no limit."
             error={fields.refused("monthlyUsd")}
           >
             <FieldControl
