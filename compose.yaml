@@ -86,11 +86,11 @@ services:
     environment:
       HUB_URL: http://hub:8787
       RUNNER_REGISTRATION_KEY:
-      RUNNER_MODEL_PROVIDER:
-      RUNNER_MODEL_ID:
-      # The model provider's key, as Pi reads it; another provider's is added the same way. Or
-      # sign in to the provider instead, with
-      # `docker compose run --rm --no-deps runner node dist/main.mjs login`.
+      # The providers whose keys are below, separated by commas: the Runner offers their models.
+      RUNNER_MODEL_PROVIDERS:
+      # A model provider's key, as Pi reads it; another provider's is added the same way. Or sign
+      # in to a provider instead, which needs no name above, with
+      # `docker compose run --rm --no-deps runner node dist/main.mjs login --provider openrouter`.
       OPENROUTER_API_KEY:
       # The folder of the Pi extensions each job runs with: the image's has pi-web-access, which
       # reads web pages. To change the extensions, copy it with
@@ -99,8 +99,8 @@ services:
       # (apps/runner/README.md).
       RUNNER_EXTENSIONS_DIR: /app/extensions
       # The providers jobs may search the web through, such as brave, with their keys above, such
-      # as BRAVE_API_KEY. Unset, web search is off, except through a ChatGPT subscription the
-      # model runs on.
+      # as BRAVE_API_KEY. Unset, web search is off, except for jobs whose model runs on a ChatGPT
+      # subscription, which search through it.
       # RUNNER_WEB_SEARCH: brave
     volumes:
       - runner-data:/data

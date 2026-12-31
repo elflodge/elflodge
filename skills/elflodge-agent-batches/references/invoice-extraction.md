@@ -17,7 +17,7 @@ cp -R elflodge-example-src/examples/invoices invoice-pilot
 cd invoice-pilot
 ```
 
-Connect to the user's existing authenticated hub, or follow the skill's local stack setup. Use the configured model unless changing it is part of the user's request; the model is a Runner setting, not a Batch option.
+Connect to the user's existing authenticated hub, or follow the skill's local stack setup. Use the default model unless the user asks for another, which `--provider` and `--model` name.
 
 ```sh
 npx elflodge batches submit \
