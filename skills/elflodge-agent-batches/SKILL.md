@@ -81,6 +81,8 @@ Ask the user only for what neither has.
 
 To collect, repeat the original `batches submit` command with the same ID, inputs, instructions and schema, `--wait`, and a fresh `--output-dir`. With `--each`, give the same paths too: a job's `customId` is its path, so the same file at another path is submitted as a new job. A destination that already holds `output.jsonl`, `error.jsonl` or `artifacts` is refused, including after a partial save. Keep those files as evidence and pick a new directory each attempt.
 
+When you cannot repeat that command, because a file or the permission to submit is missing, read each finished job instead: `jobs get --id JOB_ID` prints its output or failure, and `jobs download --id JOB_ID --output-dir DIR` saves its artifacts.
+
 When the waiter exits:
 
 - `0`: all jobs succeeded.
