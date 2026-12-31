@@ -127,7 +127,11 @@ A Runner runs 8 jobs at a time by default. That is the concurrency limit, and it
 RUNNER_MAX_JOBS=100 npx elflodge stack start --env RUNNER_MAX_JOBS
 ```
 
-`--env` replaces the list of forwarded variables, so name every one you forward, such as `--env RUNNER_MAX_JOBS --env OPENROUTER_API_KEY`.
+`--env` replaces the list of forwarded variables. If you forward your model key instead of signing in with `stack login`, give both:
+
+```sh
+RUNNER_MAX_JOBS=100 OPENROUTER_API_KEY="$MY_KEY" npx elflodge stack start --env RUNNER_MAX_JOBS --env OPENROUTER_API_KEY
+```
 
 ## `inputs.map(agent)`: job postings
 

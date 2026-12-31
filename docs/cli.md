@@ -78,7 +78,7 @@ All jobs of a Batch run on one model, which the Batch names as Pi does, by provi
 
 ## A hub and a Runner on this machine
 
-`elflodge stack start` runs a hub, a Runner and Postgres with Docker, from the images released with this version of the command. It returns once the hub is healthy and the Runner has started, and leaves the stack running in the background. The containers restart with Docker unless explicitly stopped. `--provider` and `--model` set the default model, using Pi's exact names; a first start sets `openrouter/free` from `openrouter`, and a start without them leaves the default as it is. `--port` sets the local hub port, initially 8787.
+`elflodge stack start` runs a hub, a Runner and Postgres with Docker, from the images released with this version of the command. It returns once the hub is healthy and the Runner has started, and leaves the stack running in the background. The containers restart with Docker unless explicitly stopped. `--provider` and `--model` together set the default model, using Pi's exact names. Without them, a start leaves the default as it is, or sets `openrouter/free` from `openrouter` while there is none. `--port` sets the local hub port, initially 8787.
 
 ```sh
 elflodge stack start
@@ -89,7 +89,7 @@ The `stack` commands manage this machine regardless of the hub selected for `job
 
 ### Credentials
 
-An interactive start that sets the default model offers login if its provider has no credentials. `stack login --provider NAME` adds or replaces a provider's credentials, also before the first start, and a running Runner then offers that provider's models beside the others. Pi supplies the supported methods: provider API keys, account sign-in, or a choice between them. Typed keys are hidden. Login saves to the Runner's volume, using a temporary container that is removed afterwards. For scripted setup, `stack login --provider NAME --with-api-key` reads a provider API key from stdin and saves it; providers needing additional inputs require interactive login. `stack logout --provider NAME` removes only that provider's saved credential.
+An interactive start that sets the default model offers login if its provider has no credentials. `stack login --provider NAME` adds another provider or replaces one's credentials, also before the first start, and a running Runner then offers that provider's models beside the others. Pi supplies the supported methods: provider API keys, account sign-in, or a choice between them. Typed keys are hidden. Login saves to the Runner's volume, using a temporary container that is removed afterwards. For scripted setup, `stack login --provider NAME --with-api-key` reads a provider API key from stdin and saves it; providers needing additional inputs require interactive login. `stack logout --provider NAME` removes only that provider's saved credential.
 
 For externally managed credentials, repeat `--env NAME` to forward variables under Pi's existing names, only to the Runner:
 
@@ -97,9 +97,9 @@ For externally managed credentials, repeat `--env NAME` to forward variables und
 OPENROUTER_API_KEY="$MY_KEY" elflodge stack start --env OPENROUTER_API_KEY
 ```
 
-The Runner offers models through forwarded keys only for providers `stack start` was given with `--provider`.
+A forwarded key serves the providers of the models `stack start` was given, which is `openrouter` for a first start without any. To add a second provider, use `stack login`.
 
-The stack imports no provider keys merely because they exist in your shell. It saves forwarded names, never their values. Docker retains the values in the existing container, so an unchanged start or a restart after `stack stop` needs no original variables. Recreating the Runner requires them again. Omitting `--env` retains the names; an explicit list replaces them and refreshes their values; `--clear-env` removes them. Saved provider login takes precedence over ordinary environment credentials, as in Pi. A failed sign-in refresh requires repair rather than silently switching to an environment key.
+The stack imports no provider keys merely because they exist in your shell. It saves forwarded names, never their values. Docker retains the values in the existing container, so an unchanged start or a restart after `stack stop` needs no original variables. Recreating the Runner requires them again. Omitting `--env` retains the names; an explicit list replaces them and refreshes their values; `--clear-env` removes them. A start that would leave a provider's running jobs without authentication this way is refused, and changes nothing. Saved provider login takes precedence over ordinary environment credentials, as in Pi. A failed sign-in refresh requires repair rather than silently switching to an environment key.
 
 ### Operating the stack
 
