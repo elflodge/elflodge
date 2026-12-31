@@ -5,7 +5,6 @@ import {
   type Model,
   type Models,
   type ModelSettings,
-  type RunnerCapabilities,
 } from "contract";
 import { Effect } from "effect";
 import { type Expression, expressionBuilder, type Kysely, type SqlBool } from "kysely";
@@ -82,35 +81,6 @@ export function modelUnavailable(
           ),
         ),
     ),
-  );
-}
-
-/**
- * Whether jobs the Runner runs on a model of `provider` may search the web, as its capabilities
- * report it: search is on, for every job or for those on this provider's models. False for a Runner
- * that reported nothing about it, never null.
- */
-function searchesOn(
-  capabilities: Expression<RunnerCapabilities | null>,
-  provider: Expression<string>,
-): Expression<SqlBool> {
-  const eb = expressionBuilder<Database>();
-  const webSearch = eb.fn("jsonb_extract_path", [capabilities, eb.val("webSearch")]);
-  const onlyFor = eb.fn<string | null>("jsonb_extract_path_text", [
-    webSearch,
-    eb.val("onlyForModelsOf"),
-  ]);
-  return eb.fn.coalesce(
-    eb.and([
-      // Compared as JSON: a cast of its text would fail the read on a value that is no boolean.
-      eb(
-        eb.fn("jsonb_extract_path", [webSearch, eb.val("enabled")]),
-        "=",
-        eb.cast(eb.val("true"), "jsonb"),
-      ),
-      eb.or([eb(onlyFor, "is", null), eb(onlyFor, "=", provider)]),
-    ]),
-    eb.lit(false),
   );
 }
 
@@ -216,19 +186,36 @@ function selectModels(db: Kysely<Database>): Promise<Models> {
             (lateral) => modelsIn(lateral.ref("r.availableModels")).as("offered"),
             (join) => join.onTrue(),
           )
-          .select((model) => [
-            "offered.provider",
-            "offered.modelId",
-            model.fn
-              .agg<boolean>("bool_or", [connectedOf(model.ref("r.lastSeenAt"), now)])
-              .as("connected"),
-            // Every Runner that offers it, so that it holds whichever of them takes a job.
-            model.fn
-              .agg<boolean>("bool_and", [
-                searchesOn(model.ref("r.capabilities"), model.ref("offered.provider")),
-              ])
-              .as("webSearch"),
-          ])
+          .select((model) => {
+            // Text, which only capabilities the hub has parsed are stored to give.
+            const webSearch = model.ref("r.capabilities", "->>").key("webSearch");
+            const onlyFor = webSearch.key("onlyForModelsOf");
+            return [
+              "offered.provider",
+              "offered.modelId",
+              model.fn
+                .agg<boolean>("bool_or", [connectedOf(model.ref("r.lastSeenAt"), now)])
+                .as("connected"),
+              // Whether jobs the Runner runs on the model may search: search is on, for every job
+              // or for those on this provider's models. Every Runner that offers it, so that it
+              // holds whichever of them takes a job, and false for one that reported nothing, which
+              // `bool_and` would pass over.
+              model.fn
+                .agg<boolean>("bool_and", [
+                  model.fn.coalesce(
+                    model.and([
+                      model.cast<boolean>(webSearch.key("enabled"), "boolean"),
+                      model.or([
+                        model(onlyFor, "is", null),
+                        model(onlyFor, "=", model.ref("offered.provider")),
+                      ]),
+                    ]),
+                    model.lit(false),
+                  ),
+                ])
+                .as("webSearch"),
+            ];
+          })
           .groupBy(["offered.provider", "offered.modelId"])
           .orderBy("offered.provider")
           .orderBy("offered.modelId"),
