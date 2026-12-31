@@ -11,11 +11,14 @@ import { fieldText } from "../form.ts";
 import { USD_THRESHOLD, formatCount } from "../format.ts";
 import { useJobLimits } from "../job-limits.ts";
 import { Field } from "./Field.tsx";
+import { ModelFields, modelSettingsIn } from "./ModelFields.tsx";
 
 /** The names of the agent's fields, which are the paths of the creation's input they edit. */
 export const agentFields = {
   instructions: "agent[instructions]",
   outputSchema: "agent[outputContract][schema]",
+  model: "agent[model]",
+  thinkingLevel: "agent[thinkingLevel]",
   modelBudgetUsd: "agent[modelBudgetUsd]",
   runTimeoutSeconds: "agent[runTimeoutSeconds]",
 } as const;
@@ -71,6 +74,7 @@ export function agentOf(
     agent: {
       instructions: fieldText(data, agentFields.instructions) || undefined,
       outputContract: { schema },
+      ...modelSettingsIn(data, agentFields),
       modelBudgetUsd: figureIn(form, agentFields.modelBudgetUsd),
       runTimeoutSeconds: figureIn(form, agentFields.runTimeoutSeconds),
     },
@@ -83,8 +87,8 @@ function formatSeconds(value: number) {
 }
 
 /**
- * The agent a job runs, or every job of a Batch: its Instructions, Output schema, Model budget and
- * Run timeout, with the hub's limits in the hints. Submit a job and Submit a Batch send these alike.
+ * The agent a job runs, or every job of a Batch: its Instructions, Output schema, model, Model budget
+ * and Run timeout, with the hub's limits in the hints. Submit a job and Submit a Batch send these alike.
  */
 export function AgentFields(props: {
   /** Whose agent it is: one job's, or that of each job of a Batch. */
@@ -146,6 +150,7 @@ export function AgentFields(props: {
         />
       </Field>
       {props.afterSchema}
+      <ModelFields names={agentFields} pending={props.pending} refused={props.refused} />
       <Field
         label="Model budget"
         unit={words().budget}

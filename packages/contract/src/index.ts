@@ -24,6 +24,7 @@ export {
   labelsSchema,
   type ListedInputFile,
   type Model,
+  modelSchema,
   type ModelSettings,
   type OutputContract,
   jobIdSchema,

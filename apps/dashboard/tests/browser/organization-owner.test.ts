@@ -1,7 +1,15 @@
 import { expect } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser/context";
 
-import { aMember, anApiKey, memberOf, roster, signedIn, withoutMembership } from "../records.ts";
+import {
+  aMember,
+  anApiKey,
+  memberOf,
+  MODELS,
+  roster,
+  signedIn,
+  withoutMembership,
+} from "../records.ts";
 import { advanceTo, focus, readAgain, test, texts, UNCERTAIN, check } from "./dashboard.tsx";
 import { arrangeOrganization } from "./organization.ts";
 
@@ -65,6 +73,29 @@ test("removing a member identifies their active keys and explains what happens t
   await expect
     .element(page.getByRole("listitem").filter({ hasText: "Importer" }))
     .toMatchTextContent("Mei Tanaka (no longer a member)");
+});
+
+test("an owner changes the default model, and the page shows the new one", async ({
+  hub,
+  open,
+}) => {
+  arrangeOrganization(hub, signedIn("owner"));
+  const page = await open("organization");
+  const section = page.getByRole("region", { name: "Default model" });
+  await expect.element(section).toMatchTextContent(/openrouter\/free openrouter\s*thinking medium/);
+  await section.getByRole("button", { name: "Change the default" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: /^Model/ }).click();
+  await page.getByRole("option", { name: /gpt-6-sol/ }).click();
+  await dialog.getByLabelText("Thinking").selectOptions("high");
+  const chosen = { provider: "openai-codex", modelId: "gpt-6-sol", thinkingLevel: "high" } as const;
+  hub.models.setDefault.answers({ ...MODELS, defaultModel: chosen });
+  await dialog.getByRole("button", { name: "Save the default" }).click();
+  await expect.element(dialog).toHaveLength(0);
+  expect(hub.models.setDefault.calls).toEqual([chosen]);
+  await expect
+    .element(section.getByText(/gpt-6-sol openai-codex\s*thinking high\s*Web search/))
+    .toHaveFocus();
 });
 
 test("Rename keeps the name read-only while the hub answers, and its notice takes focus before the session is read again", async ({

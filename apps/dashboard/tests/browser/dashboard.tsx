@@ -9,7 +9,7 @@ import { DASHBOARD_BASE } from "../../../hub/src/dashboard.ts";
 import { getRouter } from "../../src/router.tsx";
 import type { Dropped } from "../../vite.config.ts";
 import { createHub } from "../hub.ts";
-import { AN_AGENT, AN_INPUT, NO_JOBS, NO_SPEND_LIMIT, NOW, signedIn } from "../records.ts";
+import { AN_AGENT, AN_INPUT, MODELS, NO_JOBS, NO_SPEND_LIMIT, NOW, signedIn } from "../records.ts";
 
 declare module "vite-plus/test/browser" {
   interface BrowserCommands {
@@ -67,6 +67,8 @@ export const test = base
     // What a job's page reads beside the job, until a test is about them.
     standIn.hub.jobs.inputs.answers(AN_INPUT);
     standIn.hub.batches.agent.answers(AN_AGENT);
+    // What the forms that choose a model read, and the Organization page.
+    standIn.hub.models.list.answers(MODELS);
     return standIn;
   })
   .extend("hub", async ({ standIn }) => standIn.hub)

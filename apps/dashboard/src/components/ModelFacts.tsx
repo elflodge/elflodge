@@ -1,0 +1,49 @@
+import { useQuery } from "@tanstack/solid-query";
+import { Show, createMemo } from "solid-js";
+
+import { offeredAs, useModels } from "../models.ts";
+import { orpc } from "../query.ts";
+import { ModelAvailability, ModelName } from "./Model.tsx";
+
+/**
+ * The model a Batch's jobs run on and how hard it thinks, as two facts of a record's list. While
+ * jobs of it are `waiting` to start, it also says when no connected Runner offers the model.
+ */
+export function ModelFacts(props: { batchId: string; waiting?: boolean }) {
+  // A Batch keeps the model it was created with, so it is read once and not again.
+  const agentRead = useQuery(() =>
+    orpc.batches.agent.queryOptions({ input: { id: props.batchId }, staleTime: "static" }),
+  );
+  const agent = createMemo(() => (agentRead.dataUpdatedAt ? agentRead.data : undefined));
+  return (
+    <Show when={agent()} keyed>
+      {(read) => (
+        <>
+          <dt>Model</dt>
+          <dd>
+            <ModelName model={read.model} />
+            <Show when={props.waiting}>
+              <Availability model={read.model} />
+            </Show>
+          </dd>
+          <dt>Thinking</dt>
+          <dd>{read.thinkingLevel}</dd>
+        </>
+      )}
+    </Show>
+  );
+}
+
+/** Read only where it is asked for: a record whose jobs do not wait needs no list of models. */
+function Availability(props: { model: { provider: string; modelId: string } }) {
+  const models = useModels();
+  return (
+    <Show when={models.held()}>
+      {(held) => (
+        <span class="block">
+          <ModelAvailability standing={offeredAs(held().models, props.model)} />
+        </span>
+      )}
+    </Show>
+  );
+}

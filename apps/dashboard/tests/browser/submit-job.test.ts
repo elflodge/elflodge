@@ -1,8 +1,9 @@
 import { expect, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser/context";
 
+import type { Hub } from "../hub.ts";
 import { aBatch, aJob, JOB_LIMITS, jobsCounted, NO_JOBS_LISTED } from "../records.ts";
-import { historyIndex, descriptionOnFocus, liveRegions, test } from "./dashboard.tsx";
+import { historyIndex, descriptionOnFocus, liveRegions, type Open, test } from "./dashboard.tsx";
 
 // Submit a job: the hub's refusals at their fields, and leaving a draft. What the hub does with the
 // job is in tests/journeys.
@@ -74,6 +75,73 @@ test("a member can correct the limits the hub refused without retyping the job",
     },
     jobs: [{ customId: "invoice-17", input: "Invoice 17" }],
   });
+});
+
+/** Arranges the hub to take a job, and returns what the page sent for its agent once it shows. */
+async function agentSent(hub: Hub, page: Awaited<ReturnType<Open>>) {
+  const job = aJob("invoice-17", { batchId: "invoice-17" });
+  hub.batches.create.answers({
+    ...aBatch("invoice-17", { jobCounts: jobsCounted({ queued: 1 }) }),
+    jobs: [{ created: true, job: { id: job.id, customId: "invoice-17" } }],
+  });
+  hub.jobs.get.answers(job);
+  hub.jobs.events.answers({ events: [], hasMore: false, status: job.status, job });
+  await page.getByRole("button", { name: "Submit job" }).click();
+  await expect.element(page.getByRole("heading", { level: 1 })).toMatchTextContent("invoice-17");
+  return hub.batches.create.calls.at(-1)?.agent;
+}
+
+test("a job submitted without choosing a model names none, leaving it to the Organization's default", async ({
+  hub,
+  open,
+}) => {
+  hub.jobs.limits.answers(JOB_LIMITS);
+  const page = await open("jobs/new");
+  await page.getByLabelText("Input", { exact: true }).fill("Invoice 17");
+  await expect
+    .element(page.getByRole("button", { name: /^Model/ }))
+    .toMatchTextContent(/^Default openrouter\/free openrouter\s*$/);
+  await expect.element(page.getByLabelText("Thinking")).toHaveDisplayValue("Default (medium)");
+  const agent = await agentSent(hub, page);
+  expect(agent).not.toHaveProperty("model");
+  expect(agent).not.toHaveProperty("thinkingLevel");
+});
+
+test("a member picks the model and the thinking level a job runs on", async ({ hub, open }) => {
+  hub.jobs.limits.answers(JOB_LIMITS);
+  const page = await open("jobs/new");
+  await page.getByLabelText("Input", { exact: true }).fill("Invoice 17");
+  const model = page.getByRole("button", { name: /^Model/ });
+  await model.click();
+  await page.getByRole("combobox", { name: "Search" }).fill("sol");
+  const found = page.getByRole("listbox").getByRole("option");
+  await expect.element(found).toHaveLength(1);
+  await found.click();
+  await expect.element(model).toMatchTextContent(/^gpt-6-sol openai-codex\s+Web search$/);
+  await page.getByLabelText("Thinking").selectOptions("high");
+  expect(await agentSent(hub, page)).toMatchObject({
+    model: { provider: "openai-codex", modelId: "gpt-6-sol" },
+    thinkingLevel: "high",
+  });
+});
+
+test("a model the hub refuses is said at the Model field, and choosing another ends it", async ({
+  hub,
+  open,
+}) => {
+  hub.jobs.limits.answers(JOB_LIMITS);
+  const refusal =
+    'No registered Runner offers the model "openrouter/free" of the provider "openrouter". It is the Organization\'s default model';
+  hub.batches.create.refusesInput([{ message: refusal, path: ["agent", "model"] }]);
+  const page = await open("jobs/new");
+  await page.getByLabelText("Input", { exact: true }).fill("Invoice 17");
+  await page.getByRole("button", { name: "Submit job" }).click();
+  const model = page.getByRole("button", { name: /^Model/ });
+  await expect.element(model).toHaveFocus();
+  await expect.element(model).toHaveAccessibleDescription(refusal);
+  await model.click();
+  await page.getByRole("option", { name: /gpt-6-sol/ }).click();
+  await expect.element(model).not.toHaveAccessibleDescription();
 });
 
 test("a member leaving typed input, by a link or by Back, can stay with the draft or discard it", async ({
