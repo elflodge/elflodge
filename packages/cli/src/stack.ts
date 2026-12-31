@@ -8,7 +8,7 @@ import * as NodeFileSystem from "@effect/platform-node-shared/NodeFileSystem";
 import * as NodePath from "@effect/platform-node-shared/NodePath";
 import * as NodeRuntime from "@effect/platform-node-shared/NodeRuntime";
 import { createORPCClient } from "@orpc/client";
-import { type ContractRouterClient, ValidationError } from "@orpc/contract";
+import type { ContractRouterClient } from "@orpc/contract";
 import { writeFile } from "atomically";
 import { createAuthClient } from "better-auth/client";
 import { setCookieToHeader } from "better-auth/cookies";
@@ -965,19 +965,14 @@ function readRunner({ port, runnerReadKey }: StateWithReadKey) {
 }
 
 /**
- * The providers the running Runner offers, as the hub says: none before the stack has a key to ask
- * with, or from a hub of an earlier release, whose answer lacks them and so does not validate. Fails
- * when the hub does not answer, as the new Runner could then leave running jobs without their
- * provider unnoticed.
+ * The providers the running Runner offers, as the hub says; none before the stack has a key to ask
+ * with. Fails when the hub does not answer, as the new Runner could then leave running jobs without
+ * their provider unnoticed.
  */
 function offeredProviders(state: State) {
   if (!hasReadKey(state)) return Effect.succeed([]);
   return readRunner(state).pipe(
     Effect.map((runner) => Object.keys(runner?.availableModels ?? {})),
-    Effect.catchIf(
-      (error) => error.cause instanceof ValidationError,
-      () => Effect.succeed([]),
-    ),
     Effect.mapError(
       (error) =>
         new Error(
