@@ -329,10 +329,7 @@ function Capabilities(props: { capabilities: RunnerCapabilities | null }) {
 
 /** The providers whose models a Runner offers: the models themselves are in a form's list. */
 function OfferedProviders(props: { models: Runner["availableModels"] }) {
-  const providers = () =>
-    Object.entries(props.models)
-      .filter(([, modelIds]) => modelIds.length > 0)
-      .map(([provider]) => provider);
+  const providers = () => Object.keys(props.models);
   return (
     <Show when={providers().length > 0} fallback={<p class="text-unknown">No models</p>}>
       <p>

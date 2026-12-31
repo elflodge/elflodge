@@ -68,7 +68,7 @@ export const Route = createFileRoute("/_signed-in/_member/organization")({
         ),
       // Wait for counts, but let the page show a failed keys read alongside the roster.
       managesKeys && queryClient.query(orpc.apiKeys.list.queryOptions(PAGE_LOAD)).catch(noop),
-      // As the keys: its own section says when it could not be read.
+      // As the keys: the page shows without its section, under a notice of the failed read.
       queryClient.query(orpc.models.list.queryOptions(PAGE_LOAD)).catch(noop),
     ]);
   },

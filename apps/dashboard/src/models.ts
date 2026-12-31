@@ -1,9 +1,9 @@
-import { noop, useQuery, useQueryClient, type QueryClient } from "@tanstack/solid-query";
+import { noop, useQuery, type QueryClient } from "@tanstack/solid-query";
 import { type Model, type Models, modelSchema } from "contract";
-import { createMemo } from "solid-js";
+import { createMemo, latest, snapshot } from "solid-js";
 import * as z from "zod/mini";
 
-import { orpc } from "./query.ts";
+import { REFRESH_INTERVAL_MS, orpc } from "./query.ts";
 
 // Apart from the fields that choose a model: a route's loader is in the code every page loads, which
 // would otherwise carry the fields and their list with it.
@@ -24,18 +24,18 @@ export function preloadModels(context: { member?: unknown; queryClient: QueryCli
 
 /**
  * The models the Runners offer and the Organization's default, as last read, kept through a failed
- * background read, and the read itself, for its failure.
+ * background read, and the read itself, for its failure. While `poll` holds, they are read again as
+ * often as the Runners are.
  */
-export function useModels() {
-  const client = useQueryClient();
-  const read = useQuery(() => orpc.models.list.queryOptions());
-  // The cache's own answer, plain objects, taken again whenever a read lands, not the query's
-  // store: a Runner can offer hundreds of models, and one computation that read each one's fields
-  // through the store would track thousands of sources (Solid's HUGE_FAN_IN). Query keeps the
-  // objects of an unchanged answer, so nothing that reads this runs again for a read that changed
-  // nothing.
+export function useModels(poll: () => boolean = () => false) {
+  const read = useQuery(() =>
+    orpc.models.list.queryOptions({ refetchInterval: poll() && REFRESH_INTERVAL_MS }),
+  );
+  // `snapshot` where other reads take `deep`: a Runner can offer hundreds of models, and `deep`
+  // tracks every field of each one in this computation, thousands of sources, which Solid reports
+  // as `HUGE_FAN_IN`. A read that lands changes `dataUpdatedAt`, so a plain copy stays current.
   const held = createMemo(() =>
-    read.dataUpdatedAt ? client.getQueryData(orpc.models.list.queryKey()) : undefined,
+    read.dataUpdatedAt ? latest(() => snapshot(read.data)) : undefined,
   );
   return { held, query: read };
 }
