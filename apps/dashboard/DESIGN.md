@@ -120,6 +120,8 @@ Both are Solid UI’s Select, read-only while the form is sent, and a sheet on a
 
 A form that creates a Batch starts on Default, with the default’s model beside it in muted text, and sends no model for it, so the hub applies the default as it stands when the Batch is created. Thinking’s first item, “Default” with the level in brackets, sends no level. Until the models are read, it says “Default” alone, and the open list of models says it is loading. With no model to choose and none named, one sentence that links to Runners stands in for the control; the hub’s refusal takes its place. A model once named stays in its control, with its standing, whatever the Runners offer later, so a form sent again sends what it shows.
 
+The Select’s trigger is 44px high on a touch screen, as an Input is, and takes a second line for a long ID; in the list, a long ID wraps in its row. The search box has no ring and, in the light theme, no fill. The browser’s message for a missing model appears under the control.
+
 `ModelName` (`src/components/Model.tsx`) writes a model as its ID in the mono with its provider as `span.sid`. After it comes only what a reader would act on: “Web search” in an `outline` Badge on a model whose jobs can search the web, “Runner not connected” in the unknown colour, and “No Runner offers it” in the destructive colour.
 
 ### Notices
