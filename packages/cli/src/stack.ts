@@ -840,8 +840,8 @@ function start(version: string, flags: StartFlags) {
     if (replaceRunner) {
       yield* requireForwardedEnvironment(state.env);
       // The new Runner's settings are checked in its own environment, before anything stops. It must
-      // offer the default this start sets, and the providers the running one offers, whose jobs
-      // would fail without them.
+      // offer the default given or a new stack's first, and the providers the running one offers,
+      // whose jobs would fail without them.
       const model = given ?? (saved.apiKey === undefined ? DEFAULT_MODEL : undefined);
       const kept = runner?.running ? yield* offeredProviders(saved) : [];
       yield* runRunnerCommand(

@@ -105,7 +105,7 @@ RUNNER_MODEL_PROVIDERS=openrouter OPENROUTER_API_KEY="$MY_KEY" elflodge stack st
 
 Only the Runner gets them. The stack imports no provider keys merely because they exist in your shell. It saves forwarded names, never their values. Docker retains the values in the existing container, so an unchanged start or a restart after `stack stop` needs no original variables. Recreating the Runner requires them again. Omitting `--env` retains the names; an explicit list replaces them and refreshes their values; `--clear-env` removes them. Saved provider login takes precedence over ordinary environment credentials, as in Pi. A failed sign-in refresh requires repair rather than silently switching to an environment key.
 
-Before a start creates or replaces the Runner, it checks that the new one would offer the default model it sets and every provider the running one offers. If not, it changes nothing and says what to add. To retire a provider, run `stack stop` first.
+Before a start creates or replaces the Runner, it checks that the new one would offer the model you give, or a new stack's `openrouter/free`, and every provider the running one offers. If not, it changes nothing and says what to add. To retire a provider, run `stack stop` first.
 
 ### Operating the stack
 
