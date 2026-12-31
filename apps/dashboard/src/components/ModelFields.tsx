@@ -116,7 +116,6 @@ export function ModelFields(props: {
             required={props.setting !== undefined}
             readOnly={props.pending}
             presentation="auto"
-            placeholder="Choose a model"
           >
             <SelectTrigger
               // A model's ID can be longer than a phone is wide, and its end tells two apart, so the
@@ -124,8 +123,8 @@ export function ModelFields(props: {
               class="min-h-8 w-full py-1 whitespace-normal data-[size=default]:h-auto *:data-[slot=select-value]:line-clamp-none"
             >
               <SelectValue>
-                {(state) => (
-                  <Show when={choice()} keyed fallback={state.label}>
+                {() => (
+                  <Show when={choice()} keyed fallback="Choose a model">
                     {(current) => (
                       <span class="flex flex-wrap items-center gap-x-2">
                         <Show when={current === THE_DEFAULT}>Default</Show>
@@ -206,6 +205,7 @@ export function ModelFields(props: {
             props.setting ? (props.setting.current?.thinkingLevel ?? DEFAULT_THINKING_LEVEL) : ""
           }
           readOnly={props.pending}
+          presentation="auto"
         >
           <SelectTrigger class="w-full">
             {/* A level is its own name; the default's words change when the models arrive. */}
