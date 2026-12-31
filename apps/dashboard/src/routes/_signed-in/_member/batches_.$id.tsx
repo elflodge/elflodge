@@ -99,17 +99,6 @@ function BatchPage() {
   // reads every field inside `latest`. A changed field gives its object a new identity, as on the
   // job page.
   const batch = createMemo(() => latest(() => deep(read.data)));
-  // What the facts show of the Batch's agent (`ModelFacts`), read here as well for its failure. A
-  // Batch keeps its agent, so it is read once, and a read that failed is asked again as often as
-  // the Batch.
-  const agentRead = useQuery(() =>
-    orpc.batches.agent.queryOptions({
-      input: { id: params().id },
-      enabled: session().membership.status === "member",
-      staleTime: "static",
-      refetchInterval: (query) => query.state.status === "error" && REFRESH_INTERVAL_MS,
-    }),
-  );
   const online = browserOnline();
   const fresh = readIsFresh(() => read.dataUpdatedAt);
   const current = () => online() && fresh() && !read.isPaused && !read.isRefetchError;
@@ -124,13 +113,6 @@ function BatchPage() {
           detail={hubFailureDetail(read.error)}
           failedAt={read.errorUpdatedAt}
           readAt={read.dataUpdatedAt}
-        />
-      </Show>
-      <Show when={agentRead.isError}>
-        <FailedReadNotice
-          what="The model"
-          detail={hubFailureDetail(agentRead.error)}
-          failedAt={agentRead.errorUpdatedAt}
         />
       </Show>
       <div class="record-with-aside">
