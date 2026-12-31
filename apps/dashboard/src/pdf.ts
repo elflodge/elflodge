@@ -32,7 +32,7 @@ export async function showPdf(container: HTMLDivElement, address: string, signal
   const eventBus = new EventBus();
   const linkService = new PDFLinkService({ eventBus });
   linkService.externalLinkEnabled = false;
-  const options = {
+  const viewer = new PDFViewer({
     container,
     eventBus,
     linkService,
@@ -42,19 +42,8 @@ export async function showPdf(container: HTMLDivElement, address: string, signal
     enableAutoLinking: false,
     // The icons of notes in a PDF.
     imageResourcesPath: `${files}images/`,
-    // Stops the viewer watching its container. Its types leave this out, which an object passed by
-    // name may.
-    abortSignal: signal,
-  };
-  const viewer = new PDFViewer(options);
+  });
   linkService.setViewer(viewer);
-  // PDF.js makes each page a stop for the Tab key; the container, which scrolls them, is one already.
-  eventBus.on(
-    "textlayerrendered",
-    ({ source }: { source: { textLayer?: { div: HTMLElement } } }) => {
-      if (source.textLayer) source.textLayer.div.tabIndex = -1;
-    },
-  );
   const loading = getDocument({
     url: address,
     cMapUrl: `${files}cmaps/`,

@@ -33,9 +33,8 @@ type InputFile = JobInputs["files"][number];
  * What a job was given: its input and Input files, and its Batch's instructions. `children` is what
  * it answered, once it has an Output (`besideOutput`), for a reader to check against them.
  *
- * It keeps its elements when the Output arrives: that comes before them and the styles move
- * them beside it, so the browser keeps a reader's place in them, a file they opened and a text they
- * unfolded.
+ * It keeps its elements when the Output arrives, so a file the reader opened and a text they unfolded
+ * stay open, and the browser can keep their place.
  */
 export function JobGiven(props: { job: Job; besideOutput: boolean; children: JSX.Element }) {
   // What the job was given never changes, so each part is read once and not again.
