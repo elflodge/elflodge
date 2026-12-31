@@ -187,7 +187,7 @@ function selectModels(db: Kysely<Database>): Promise<Models> {
             (join) => join.onTrue(),
           )
           .select((model) => {
-            // Text, which only capabilities the hub has parsed are stored to give.
+            // Read as text. The cast is safe: the hub stores only capabilities it has parsed.
             const webSearch = model.ref("r.capabilities", "->>").key("webSearch");
             const onlyFor = webSearch.key("onlyForModelsOf");
             return [
