@@ -486,7 +486,9 @@ const authCheck = (options: {
       const confirmed = yield* Prompt.run(
         Prompt.Confirm({ message: `No authentication for ${provider}. Log in now?` }),
       ).pipe(
-        Effect.provide(terminalLayer),
+        // A terminal of its own, closed with this prompt. The command line's shared one would leave
+        // raw mode a moment later, when the login's prompt already reads keys in it.
+        Effect.provide(terminalLayer, { local: true }),
         Effect.catch(() => refuse("Login cancelled.")),
       );
       if (confirmed) {
