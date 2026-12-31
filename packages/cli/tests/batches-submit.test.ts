@@ -103,6 +103,7 @@ function fakeHub(
   // The ID the first creation gave; the hub creates one Batch.
   let batchId = "";
   const batchIds: string[] = [];
+  const agents: unknown[] = [];
   const held = new Set(stored);
   const uploads: { digest: string; bytes: Uint8Array }[] = [];
   const adds: AddedJob[][] = [];
@@ -136,8 +137,9 @@ function fakeHub(
     }
     const creation = request.url === "/batches";
     if (request.method === "POST" && creation) {
-      const { id } = z.parse(z.object({ id: z.string() }), json());
+      const { id, agent } = z.parse(z.object({ id: z.string(), agent: z.unknown() }), json());
       batchIds.push(id);
+      agents.push(agent);
       batchId ||= id;
     }
     if (request.method === "POST" && (creation || request.url === `/batches/${batchId}/jobs`)) {
@@ -208,7 +210,7 @@ function fakeHub(
     }
     response.writeHead(404).end();
   };
-  return { listener, uploads, adds, requestSizes, batchIds, batchRead };
+  return { listener, uploads, adds, requestSizes, batchIds, agents, batchRead };
 }
 
 /** A new folder holding `files`, by path, and an Output schema. */
@@ -370,6 +372,28 @@ test.each([0, 1])(
     else expect(Math.max(...hub.requestSizes)).toBeLessThanOrEqual(MAX_BODY_BYTES);
   },
 );
+
+test("batches submit names the model its flags give, whole or not at all", async () => {
+  const cwd = await folderWith({ "jobs.jsonl": JSON.stringify({ customId: "one", input: "1" }) });
+  const hub = fakeHub(() => ({ status: "succeeded", output: {} }));
+  const model = ["--model", "openrouter/free"];
+  const halfNamed = await submit(hub.listener, cwd, ["jobs.jsonl", ...model]);
+  expect(halfNamed.exitCode).toBe(1);
+  expect(halfNamed.stderr).toContain("--provider and --model together");
+  expect(hub.agents).toEqual([]);
+
+  const flags = ["--provider", "openrouter", ...model, "--thinking", "low"];
+  expect((await submit(hub.listener, cwd, ["jobs.jsonl", ...flags])).exitCode).toBe(0);
+  expect((await submit(hub.listener, cwd, ["jobs.jsonl"])).exitCode).toBe(0);
+  expect(hub.agents).toEqual([
+    {
+      model: { provider: "openrouter", modelId: "openrouter/free" },
+      thinkingLevel: "low",
+      outputContract: { schema: {} },
+    },
+    { outputContract: { schema: {} } },
+  ]);
+});
 
 test("batches submit refuses an agent and first job that exceed the create limit together before creating anything", async () => {
   const cwd = await folderWith({

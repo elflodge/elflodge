@@ -36,7 +36,8 @@ const env: NodeJS.ProcessEnv = {
   XDG_DATA_HOME: stateHome,
   ELFLODGE_STACK_PROJECT: PROJECT,
   ELFLODGE_VERSION: VERSION,
-  // The Runner starts only with a key for its provider; the job's paused Batch keeps it from running.
+  // The Runner offers a provider's models only with a key for it; the job's paused Batch keeps it
+  // from running.
   OPENROUTER_API_KEY: "not-a-key",
 };
 
@@ -117,8 +118,30 @@ describe.skipIf(inject("hub") !== "node" || process.platform !== "linux")("elflo
     const listed = await elflodge("runners", "list");
     expect(JSON.parse(listed.stdout)).toMatchObject([{ connected: true }]);
 
+    // The first start made its model the default. Another needs the owner, whose password changed.
+    const first = { provider: "openrouter", modelId: "openrouter/free" };
+    const models = async () => {
+      const { stdout } = await elflodge("models", "list");
+      return z.parse(
+        z.object({
+          models: z.array(z.looseObject({ connected: z.boolean() })),
+          defaultModel: z.unknown(),
+        }),
+        JSON.parse(stdout),
+      );
+    };
+    expect(await models()).toMatchObject({
+      models: expect.arrayContaining([{ ...first, connected: true }]),
+      defaultModel: { ...first, thinkingLevel: "medium" },
+    });
+    await expect(elflodge("stack", "start", "--model", "openrouter/auto")).rejects.toMatchObject({
+      code: 1,
+      stderr: expect.stringContaining("set the default model in the dashboard"),
+    });
+    expect((await models()).defaultModel).toMatchObject(first);
+
     // Jobs search the web only through providers named here, which reach the settings the
-    // Runner's extensions read.
+    // Runner's extensions read; by default only a ChatGPT subscription's jobs do, through it.
     const webSearch = async () => {
       const { stdout } = await run("docker", [
         "compose",
@@ -138,8 +161,12 @@ describe.skipIf(inject("hub") !== "node" || process.platform !== "linux")("elflo
       );
       return { tools: settings.tools, webSearch: settings.webSearch };
     };
-    const off = { webSearch: { enabled: false }, sourceCheck: { enabled: false } };
-    expect(await webSearch()).toEqual({ tools: off, webSearch: undefined });
+    const byDefault = {
+      tools: { webSearch: { enabled: true }, sourceCheck: { enabled: true } },
+      webSearch: { allowedProviders: ["openai"] },
+    };
+    expect(started.stderr).toContain("only for jobs on a model of openai-codex");
+    expect(await webSearch()).toEqual(byDefault);
     const searching = await elflodge("stack", "start", "--search", "brave");
     expect(searching.stderr).toContain("Web search is on through brave.");
     expect(await webSearch()).toEqual({
@@ -147,7 +174,7 @@ describe.skipIf(inject("hub") !== "node" || process.platform !== "linux")("elflo
       webSearch: { allowedProviders: ["brave"] },
     });
     await elflodge("stack", "start", "--reset-search");
-    expect(await webSearch()).toEqual({ tools: off, webSearch: undefined });
+    expect(await webSearch()).toEqual(byDefault);
 
     await elflodge("stack", "logout", "--provider", "openrouter");
     await elflodge("stack", "start", "--env", "OPENROUTER_API_KEY");
@@ -292,7 +319,8 @@ describe.skipIf(inject("hub") !== "node" || process.platform !== "linux")("elflo
     ]);
     await elflodge("stack", "logout");
     // Checking a running Runner must not stop its jobs just because the saved login is gone.
-    await expect(elflodge("stack", "start")).rejects.toMatchObject({
+    const choosing = ["stack", "start", "--model", "openrouter/free"];
+    await expect(elflodge(...choosing)).rejects.toMatchObject({
       code: 1,
       stderr: expect.stringContaining("elflodge stack login --provider openrouter"),
     });
@@ -305,7 +333,7 @@ describe.skipIf(inject("hub") !== "node" || process.platform !== "linux")("elflo
     await elflodge("stack", "stop");
     // Without forwarded inputs, preflight can find missing authentication before starting
     // any service, and must leave the deployment's endpoint and containers unchanged.
-    await expect(elflodge("stack", "start")).rejects.toMatchObject({
+    await expect(elflodge(...choosing)).rejects.toMatchObject({
       code: 1,
       stderr: expect.stringContaining("elflodge stack login --provider openrouter"),
     });
@@ -320,20 +348,14 @@ describe.skipIf(inject("hub") !== "node" || process.platform !== "linux")("elflo
     expect(await dockerIds("ps", "--filter", "status=running")).toEqual(storedLoginContainers);
     expect((await elflodge("stack", "status")).stdout).toContain("source: stored credential");
 
-    // An unrelated forwarded variable cannot supply authentication. Its retained value
-    // forces startup through the real container, rather than the temporary preflight path.
-    env.ELFLODGE_TEST_FORWARDING = "retained-noncredential";
-    await elflodge("stack", "start", "--env", "ELFLODGE_TEST_FORWARDING");
-    delete env.ELFLODGE_TEST_FORWARDING;
-    const forwardedContainers = await dockerIds("ps");
-    const [forwardedRunner] = await dockerIds(
+    // Cut off the hub before stopping the Runner. On restart it retries connecting without
+    // becoming ready or exiting; --no-recreate keeps it disconnected.
+    const [disconnectedRunner] = await dockerIds(
       "ps",
       "--filter",
       "label=com.docker.compose.service=runner",
     );
-    // Keep the stored login but cut off the hub before stopping the Runner. On restart it
-    // retries connecting without becoming ready or exiting; --no-recreate keeps it disconnected.
-    await run("docker", ["network", "disconnect", `${PROJECT}_default`, forwardedRunner]);
+    await run("docker", ["network", "disconnect", `${PROJECT}_default`, disconnectedRunner]);
     await elflodge("stack", "stop");
     // Cancelling a readiness wait must finish cleanup before another command takes the lock.
     const interruptedRestart = elflodge("stack", "start");
@@ -341,7 +363,7 @@ describe.skipIf(inject("hub") !== "node" || process.platform !== "linux")("elflo
       .poll(
         async () =>
           (
-            await run("docker", ["inspect", "--format", "{{.State.Status}}", forwardedRunner])
+            await run("docker", ["inspect", "--format", "{{.State.Status}}", disconnectedRunner])
           ).stdout.trim(),
         { timeout: 30_000 },
       )
@@ -356,48 +378,36 @@ describe.skipIf(inject("hub") !== "node" || process.platform !== "linux")("elflo
     });
     expect(
       (
-        await run("docker", ["inspect", "--format", "{{.State.Status}}", forwardedRunner])
+        await run("docker", ["inspect", "--format", "{{.State.Status}}", disconnectedRunner])
       ).stdout.trim(),
     ).toBe("exited");
 
-    await run("docker", [
-      "network",
-      "connect",
-      "--alias",
-      "runner",
-      `${PROJECT}_default`,
-      forwardedRunner,
-    ]);
-    await elflodge("stack", "logout");
-
-    // Readiness must fail before the subprocess watchdog, without leaving a restart loop.
-    const failedRestart = elflodge("stack", "start");
-    await expect(failedRestart).rejects.toMatchObject({
+    // A Runner that refuses to start must not be left in a restart loop.
+    env.RUNNER_MAX_JOBS = "many";
+    await expect(elflodge("stack", "start", "--env", "RUNNER_MAX_JOBS")).rejects.toMatchObject({
       code: 1,
       stderr: expect.stringContaining("The Runner was stopped"),
     });
-    await expect(failedRestart).rejects.toMatchObject({
-      stderr: expect.stringContaining("elflodge stack login --provider openrouter"),
-    });
-    expect(await dockerIds("ps")).toEqual(forwardedContainers);
+    delete env.RUNNER_MAX_JOBS;
     expect(await dockerIds("ps", "--filter", "status=running")).toHaveLength(2);
-    expect(
-      (
-        await run("docker", ["inspect", "--format", "{{.State.Status}}", forwardedRunner])
-      ).stdout.trim(),
-    ).toBe("exited");
     expect(JSON.parse((await elflodge("jobs", "get", "--id", id)).stdout)).toMatchObject({
       id,
       status: "queued",
     });
     expect((await elflodge("stack", "env")).stdout).toBe(exports.replace(url, replacementUrl));
 
-    const forwardedRepair = elflodge("stack", "login", "--with-api-key");
-    forwardedRepair.child.stdin?.end("repaired-provider-key\n");
-    await forwardedRepair;
-    await elflodge("stack", "start");
-    expect(await dockerIds("ps", "--filter", "status=running")).toEqual(forwardedContainers);
-    expect((await elflodge("stack", "status")).stdout).toContain("source: stored credential");
+    // Signed in to nothing, the stack still starts and names the login it needs, which the running
+    // Runner then notices.
+    await elflodge("stack", "logout");
+    const signedOut = await elflodge("stack", "start", "--clear-env");
+    expect(signedOut.stderr).toContain("elflodge stack login --provider openrouter");
+    expect((await models()).models.filter(({ connected }) => connected)).toEqual([]);
+    const lastLogin = elflodge("stack", "login", "--with-api-key");
+    lastLogin.child.stdin?.end("repaired-provider-key\n");
+    await lastLogin;
+    await expect
+      .poll(async () => (await models()).models, { timeout: 120_000, interval: 2_000 })
+      .toContainEqual({ ...first, connected: true });
 
     await elflodge("stack", "delete");
     expect(await dockerIds("ps")).toEqual([]);
