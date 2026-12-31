@@ -9,24 +9,24 @@ description: Automate repeated tasks with parallel agents through Elflodge (form
 
 Turn a repeated task into independent agent jobs with structured results. Each job has files and shell tools in an isolated workspace. Keep deterministic work in ordinary code; use agents for the parts that need judgment.
 
-Take one path:
+Start with the case at hand:
 
-- **New work**: follow [Start new work](#start-new-work) in order, then [Collect](#collect-and-recover).
-- **A Batch that already exists** (a wait that ended, a failure, a pause, results to fetch): start at [Collect](#collect-and-recover) with its Batch ID. Its jobs are already submitted, so leave them in place and work from that ID.
+- **New work**: follow the steps below in order.
+- **A Batch that already exists**, such as one whose wait ended, that failed or paused, or whose results are still to be fetched: read [Recover a Batch](references/recover.md) and work from its ID. Its jobs are already submitted.
 
-## Start new work
+## 1. Prepare the unit of work
 
-### 1. Prepare the unit of work
+Identify one unit of work, the files it needs, and what a correct answer looks like.
 
-Identify one unit of work, the files it needs, and what a correct answer looks like. Choose an output schema that represents uncertainty: for extraction, allow `null` for missing facts and include a reason when useful. Put task definitions and edge cases in the instructions; field names in the schema carry too little.
+Put the task and its edge cases in the instructions; field names in the schema carry too little. Choose an output schema that represents uncertainty: for extraction, allow `null` for missing facts and include a reason when useful. If a job should also return files, such as a report or an image, have the instructions tell the agent to put them in its `artifacts` folder.
 
 Note whether the job needs to read images or rendered PDF pages, fetch web pages, or search the web. Step 2 checks the setup against those needs.
 
 For PDF extraction or a runnable sample batch, read [the invoice example](references/invoice-extraction.md) for tooling requirements, commands and output checks.
 
-Done when you can state the unit, its input files, the schema, and the needs noted above.
+Done when you can state the unit, its input files, the schema, any files to return, and the needs noted above.
 
-### 2. Connect and check the setup
+## 2. Connect and check the setup
 
 Use an existing hub when `ELFLODGE_URL` and `ELFLODGE_API_KEY` are set, and keep credentials out of output. Otherwise, with Docker and Node 22.19 or later, check `npx elflodge stack status`, then run `npx elflodge stack start` if needed. First start offers provider sign-in; even the default free OpenRouter models need authentication. The owner completes interactive authentication.
 
@@ -44,57 +44,42 @@ Work with the model, search and network the setup already has. When a need is un
 
 Continue when the hub answers and each requirement needed for the work is supported. If a requirement is unmet, resolve the setup or adapt the task before submitting dependent jobs.
 
-### 3. Pilot
+## 3. Pilot
 
-Run a small pilot as its own Batch: ordinary and difficult cases with known expected answers. The pilot tests substantive quality. The built-in first-five Canary tests only execution: it catches jobs that fail to run, establishes nothing about whether answers are right, and does not pause for review when it succeeds.
+Run a small pilot as its own Batch, submitted as in step 4: ordinary and difficult cases with known expected answers. When the user already has a tested agent, reuse that work as the evidence. The Canary, the first five jobs that a Batch by default runs ahead of the rest, does not replace a pilot: it catches jobs that fail to run, and says nothing about whether answers are right.
 
-When the user already has a tested agent, reuse that work as the pilot evidence.
-
-Read every pilot output beside its source and expected answer, and sort what is off:
+Read every output beside its source and expected answer, and sort what is off:
 
 - **Plainly wrong**: it contradicts the source or the instructions. Revise the instructions or the schema yourself.
 - **The user's call**: the source allows more than one answer, and the right one depends on what they want, such as which of two dates counts. Bring them only these cases, each as a question with your recommendation and a link to the job, `<hub URL>/dashboard/jobs/<id>`, with the `id` from its result line. After sign-in, that page shows the output beside the job's input, files and instructions. Write their answer into the instructions, so it holds for every job.
 
-After any revision, run a new pilot Batch and check its outputs before scaling. Proceed when the task’s acceptance criteria are met, or report the remaining limitations so the user can decide whether they are acceptable.
+After any revision, run a new pilot Batch and read its outputs the same way.
 
-### 4. Run the batch
+Done when the outputs meet the task's acceptance criteria, or the user has accepted the limitations you reported.
 
-Expand the intended paths and confirm the job count before submitting. Each file after `--each` becomes one job. Each directory becomes one job holding that directory's files, so a parent directory yields one job, not one per file. Use a directory per job for related files that must be reasoned over together. A glob such as `invoices/*.pdf` is not recursive. For deep or very large collections, inventory the files first and use the CLI reference's JSONL submission; a shell argument list has a size limit. Keep source-to-preprocessed-input mappings, and keep sidecar files out of the job list.
+## 4. Run the batch
 
-Give the full run its own stable Batch ID. Instructions and schema are immutable for a Batch; use a new ID after changing them. Repeating the same command with the same ID and unchanged inputs fills in missing submissions without duplicating existing jobs, and leaves successful jobs as they are.
+```sh
+npx elflodge batches submit --id invoices-2026-q1 --each invoices/*.pdf \
+  --instructions "$(cat instructions.txt)" --output-schema schema.json \
+  --wait --output-dir ./results
+```
 
-Scale within the user's intended workload and model budget. Default Runner concurrency is eight. Raising it needs host resources and provider capacity, so choose it from measured workload behavior, not from input count.
+**Jobs.** Each file after `--each` becomes one job. Each directory becomes one job holding that directory's files, so a parent directory yields one job, not one per file; use a directory per job for related files that must be reasoned over together. A glob such as `invoices/*.pdf` is not recursive. Expand the paths and confirm the job count before submitting, keep sidecar files out of the list, and keep a mapping from sources to any preprocessed inputs. For deep or very large collections, inventory the files first and use the CLI reference's JSONL submission; a shell argument list has a size limit.
 
-After submission, verify the Batch ID and submitted count match the intended work.
+**Batch ID.** Give the full run its own stable ID, and save the command with its files. The same command with the same ID adds only the jobs the Batch lacks and leaves the others as they are. A Batch's instructions and schema cannot change; use a new ID after changing them.
 
-## Collect and recover
+**Scale.** Stay within the user's intended workload and model budget. Default Runner concurrency is eight. Raising it needs host resources and provider capacity, so choose it from measured workload behavior, not from input count.
 
-`output.jsonl` holds success records shaped as `{customId, id, status, output}`; `error.jsonl` holds the other outcomes, with failure reasons where available. A file is absent when it has no records. To get files back, such as reports or images, tell the agent in the instructions to put them in its `artifacts` folder; they are saved in `artifacts/<id>/`, and the record lists them as `artifacts`. Check `output`, not the wrapper, against the task's expected answer: schema validation checks structure, not truth or completeness.
+If the wait ends with an exit code other than `0`, read [Recover a Batch](references/recover.md).
 
-For an existing Batch, first inspect `batches get --id ID`. Recover the original submission details from saved files, and what those lack from the hub:
+Done when the Batch ID and job count match the intended work, and every job has ended or its state is explained.
 
-- `batches agent --id ID` prints the Batch's instructions and schema.
-- `jobs list --batch-id ID` lists its jobs, each with its `id` and `customId`; while `hasMore` is true, read on with `--after` and the last `id`.
-- `jobs inputs --id JOB_ID` prints a job's input text and its list of files, and `jobs download --id JOB_ID --input-files --output-dir DIR` saves those files. Give each job its own folder, as two can hold a file of the same name.
+## 5. Check and report
 
-Ask the user only for what neither has.
+The output directory holds one JSON line per job: successes in `output.jsonl` as `{customId, id, status, output}`, and the other outcomes in `error.jsonl`, with failure reasons where available. A file that would be empty is absent. Files the agents returned are in `artifacts/<id>/`, listed as `artifacts` on the job's line.
 
-To collect, repeat the original `batches submit` command with the same ID, inputs, instructions and schema, `--wait`, and a fresh `--output-dir`. With `--each`, give the same paths too: a job's `customId` is its path, so the same file at another path is submitted as a new job. A destination that already holds `output.jsonl`, `error.jsonl` or `artifacts` is refused, including after a partial save. Keep those files as evidence and pick a new directory each attempt.
-
-When you cannot repeat that command, because a file or the permission to submit is missing, read each finished job instead: `jobs get --id JOB_ID` prints its output or failure, and `jobs download --id JOB_ID --output-dir DIR` saves its artifacts.
-
-When the waiter exits:
-
-- `0`: all jobs succeeded.
-- `1`: a job failed, the Batch was cancelled or its breaker paused it, or saving results failed. Read the actual reason before acting: `batches get --id ID` for the Batch, `jobs get --id ID` or `jobs events --id ID` for a job. For a paused Batch, address the cause, then follow the CLI's resume guidance.
-- `124`: the wait timed out and jobs may still be running. Inspect, then collect as above. The Batch is intact; only the local wait ended.
-- `130` / Ctrl-C: waiting stopped, not the Batch. Inspect and collect as above.
-
-Once the run has ended, also when some jobs failed, read a sample of the outputs beside their sources and sort it as in the [pilot](#3-pilot): some ordinary ones, and those most likely to be wrong, such as ones with nulls, notes or unusual inputs.
-
-A job that failed with `journalLost` had a missing or stale journal, and can resume only once its operator restores that journal on its Runner. Its agent may already have done part of the work, including anything it sent outside the workspace. Inspect completed work and possible external effects before proposing a rerun. Report affected IDs and unresolved effects; a resubmission under a new ID is a fresh execution, not a continuation.
-
-`stack stop` preserves local data. `stack delete` destroys volumes and credentials without confirmation and is never a recovery step.
+Schema validation checks an output's structure, not its truth or completeness. So read a sample beside its sources, also when some jobs failed, and sort it as in the [pilot](#3-pilot): some ordinary outputs, and those most likely to be wrong, such as ones with nulls, notes or unusual inputs.
 
 Done when you have reported: submitted count, outcomes by kind, output paths, unresolved failures, and which outputs you read beside their sources, with what you found. A submission that returned successfully is not a completed batch.
 
