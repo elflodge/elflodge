@@ -156,7 +156,7 @@ describe.skipIf(inject("hub") !== "node" || process.platform !== "linux")("elflo
       elflodge("stack", "start", "--provider", "openrouter", "--model", "openrouter/auto"),
     ).rejects.toMatchObject({
       code: 1,
-      stderr: expect.stringContaining(`PUT ${url}/models/default`),
+      stderr: expect.stringContaining(`${url}/dashboard/organization`),
     });
     expect((await models()).defaultModel).toMatchObject(first);
     // The default is no setting of the Runner's, whose jobs would stop with it.

@@ -77,12 +77,7 @@ The hub and a Runner from their published images on one machine, as a deployment
    )
    ```
 
-   Then set the default model, which Batches that name none run on, in the shell of step 2. `ELFLODGE_URL="$HUB" npx elflodge models list` shows the models to choose from.
-
-   ```sh
-   curl -sS --fail-with-body -b cookies -X PUT -H 'content-type: application/json' \
-     -d '{"provider":"openrouter","modelId":"openrouter/free"}' "$HUB/models/default"
-   ```
+   Then set the default model, which Batches that name none run on: open `http://localhost:8787/dashboard/organization`, sign in with the email and password of step 2, and choose **Set a default** under **Default model**.
 
    Jobs read web pages with pi-web-access, from the image's folder of extensions. Web search is off, except for jobs whose model runs on a ChatGPT subscription, which search through it. To let every job search through a provider, set `RUNNER_WEB_SEARCH`, such as `brave`, as the comment in `compose.yaml` shows, and add its key. To change the extensions, copy that folder out of the image you run with `docker compose cp runner:/app/extensions ./extensions`, edit the copy, mount it with `./extensions:/extensions:ro` in the runner's `volumes` and set `RUNNER_EXTENSIONS_DIR: /extensions`. When you upgrade the image, compare your own settings files, if any, with its defaults, and copy its folder to a new path, such as `./extensions-0.9.0`, and carry your edits over: its lockfile may pin newer extensions, and `docker compose cp` into an existing folder nests the copy inside it. The Runner's README covers [extensions](../apps/runner/README.md#extensions).
 
