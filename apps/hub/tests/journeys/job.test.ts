@@ -1,13 +1,29 @@
 import type { Browser } from "playwright";
 import { expect as expectBrowser } from "playwright/test";
-import { afterAll, beforeAll, onTestFinished, test } from "vite-plus/test";
+import { afterAll, beforeAll, expect, onTestFinished, test } from "vite-plus/test";
 
 import { launchDashboardBrowser, newMember, signInAt } from "../dashboard-browser.ts";
 import { startSystem, submitJob, untilStatus } from "../harness.ts";
 import { callTool, untilAborted } from "../scripted-model.ts";
 
 // What the hub and a Runner take from the job page: a member's Pause stops the job on its Runner,
-// and a Resume carries it on there to its Output.
+// and a Resume carries it on there to its Output. And what the page takes from the hub: a file the
+// job was given, which the browser loads from the hub itself.
+
+/** A PDF from a stranger: one page, all of it a link to another site. */
+const PDF = Buffer.from(`%PDF-1.7
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
+3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R
+  /Resources << /Font << /F1 5 0 R >> >> /Annots [6 0 R] >> endobj
+4 0 obj << /Length 45 >> stream
+BT /F1 24 Tf 60 760 Td (Seventeen invoices) Tj ET
+endstream endobj
+5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj
+6 0 obj << /Type /Annot /Subtype /Link /Rect [0 0 595 842]
+  /A << /S /URI /URI (https://elsewhere.example/) >> >> endobj
+trailer << /Root 1 0 R >>
+`);
 
 const system = startSystem();
 let browser: Browser;
@@ -21,7 +37,7 @@ afterAll(async () => {
   await system.stop();
 });
 
-test("a member pauses a listed job, finds it paused in its Batch, and resumes it to its Output", async () => {
+test("a member pauses a listed job, finds it paused in its Batch, and resumes it to its Output, beside a file it was given", async () => {
   const client = await system.clientWithNewJobsKey();
   await system.startRunner();
   onTestFinished(() => system.stopRunner());
@@ -30,6 +46,7 @@ test("a member pauses a listed job, finds it paused in its Batch, and resumes it
     customId: "april-invoices",
     input: "Count the invoices.",
     outputContract: { schema: { type: "integer" } },
+    files: [{ path: "scans/april.pdf", content: PDF }],
   });
   await untilStatus(client, job.id, "running");
 
@@ -56,4 +73,11 @@ test("a member pauses a listed job, finds it paused in its Batch, and resumes it
   // The page follows the job's Events every five seconds.
   await page.clock.fastForward(5_000);
   await expectBrowser(page.getByLabel("Output", { exact: true }).locator("code")).toHaveText("17");
+  // With an Output to check, the page shows the file, and nothing in it leads the member away.
+  const file = page.getByRole("region", { name: "Input file scans/april.pdf" });
+  await expectBrowser(file).toContainText("Seventeen invoices");
+  const address = page.url();
+  await file.locator(".linkAnnotation").click();
+  await expectBrowser(file).toContainText("Seventeen invoices");
+  expect(page.url()).toBe(address);
 }, 45_000);

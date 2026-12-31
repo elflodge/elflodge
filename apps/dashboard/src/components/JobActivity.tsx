@@ -7,7 +7,8 @@ import { Instant } from "./Instant.tsx";
 function ObservedChange(props: { changedAt: string }) {
   return (
     <span class="note">
-      Runner saw this change at <Instant value={new Date(props.changedAt)} format={TIME_SECONDS} />.
+      <span class="sr-only">Runner saw this change at </span>
+      <Instant value={new Date(props.changedAt)} format={TIME_SECONDS} />
     </span>
   );
 }

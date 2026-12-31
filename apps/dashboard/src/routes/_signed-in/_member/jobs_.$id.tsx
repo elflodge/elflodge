@@ -13,12 +13,15 @@ import {
   onSettled,
 } from "solid-js";
 
+import { cn } from "~/lib/utils";
+
 import { HubReadError, hubFailureDetail } from "../../../api-client.ts";
 import { FailedReadNotice, ReadErrorPage } from "../../../components/FailedReadNotice.tsx";
 import { FallbackPage } from "../../../components/FallbackPage.tsx";
 import { Instant } from "../../../components/Instant.tsx";
 import { JobActivity } from "../../../components/JobActivity.tsx";
 import { JobControls } from "../../../components/JobControls.tsx";
+import { JobGiven } from "../../../components/JobGiven.tsx";
 import {
   JobArtifacts,
   JobFacts,
@@ -31,7 +34,7 @@ import { JobTimeline } from "../../../components/JobTimeline.tsx";
 import { RecordCrumbs } from "../../../components/RecordCrumbs.tsx";
 import { LoadingRecord, RecordHeading } from "../../../components/RecordDetails.tsx";
 import { focusIfLost } from "../../../form.ts";
-import { TIME_ZONED, timeZoneNote } from "../../../format.ts";
+import { TIME_ZONED } from "../../../format.ts";
 import { readJobEvent } from "../../../job-event-record.ts";
 import { useJobEvents } from "../../../job-events.ts";
 import { groupJobEvents } from "../../../job-runs.ts";
@@ -178,6 +181,18 @@ function JobPage() {
     const record = job();
     return record.status === "failed" ? record.failure : undefined;
   };
+  const kept = () => member() && !deletedHere() && !job().deletedAt;
+  // With an Output, the page is for checking it: the Output leads, beside what it was made from.
+  const compares = () => output() !== undefined && !job().deletedAt;
+  const limits = () => (
+    <Show when={!job().deletedAt || job().startedAt}>
+      <JobLimits
+        job={job()}
+        resumeOffered={resumeOffered()}
+        countFrom={running() && jobEvents.isAtLatest() ? groups().countFrom : undefined}
+      />
+    </Show>
+  );
   return (
     <Show
       when={!(read.isError && problemOf(read.error)?.status === 404)}
@@ -199,7 +214,6 @@ function JobPage() {
       >
         <RunSentence run={groups().sentenceRun} status={job().status} />
       </Show>
-      <p class="note">{timeZoneNote()}</p>
       <Switch>
         <Match when={!online()}>
           <p class="note text-unknown">
@@ -223,7 +237,14 @@ function JobPage() {
         </Match>
       </Switch>
       <div class="record-with-aside">
-        <div class="record-sections">
+        <div
+          class={cn(
+            // The limits leave when the Output arrives, and could take the browser's scroll anchor
+            // along.
+            "record-sections [overflow-anchor:none]",
+            compares() && "lg:col-span-full",
+          )}
+        >
           <div class="notice-flow">
             <JobControls
               job={job()}
@@ -237,24 +258,40 @@ function JobPage() {
           <Show when={running()}>
             <JobActivity job={job()} />
           </Show>
-          <Show when={!job().deletedAt || job().startedAt}>
-            <JobLimits
-              job={job()}
-              resumeOffered={resumeOffered()}
-              countFrom={running() && jobEvents.isAtLatest() ? groups().countFrom : undefined}
-            />
-          </Show>
-          <Show when={output()} keyed>
-            {(text) => <JobOutputOrFailure text={text} />}
-          </Show>
-          <Show when={artifacts().length > 0}>
-            <JobArtifacts jobId={job().id} artifacts={artifacts()} />
-          </Show>
+          <Show when={!compares()}>{limits()}</Show>
           <Show when={failure()?.message} keyed>
             {(message) => <JobOutputOrFailure text={message} failure />}
           </Show>
         </div>
-        <JobFacts job={job()} readAt={read.dataUpdatedAt} />
+        <Show when={kept()}>
+          <JobGiven job={job()} besideOutput={compares()}>
+            <Show when={compares()}>
+              <div class="record-sections content-start lg:col-start-1 lg:row-start-1">
+                <Show when={output()} keyed>
+                  {(text) => <JobOutputOrFailure text={text} />}
+                </Show>
+                <Show when={artifacts().length > 0}>
+                  <JobArtifacts jobId={job().id} artifacts={artifacts()} />
+                </Show>
+              </div>
+            </Show>
+          </JobGiven>
+        </Show>
+        <Show when={compares()}>
+          <div class="record-sections">{limits()}</div>
+        </Show>
+        <JobFacts
+          job={job()}
+          readAt={read.dataUpdatedAt}
+          class={cn(
+            // Beside the Events and what stands above them, but for an Output and what the job was
+            // given, which take the whole width.
+            !job().deletedAt &&
+              (compares()
+                ? "lg:col-start-2 lg:row-[3/span_2]"
+                : "lg:col-start-2 lg:row-[1/span_3]"),
+          )}
+        />
         <Show when={!job().deletedAt}>
           <JobTimeline job={job()} running={running()} events={jobEvents} groups={groups()} />
         </Show>

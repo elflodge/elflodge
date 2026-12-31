@@ -128,23 +128,6 @@ meter::-moz-meter-bar {
   min-width: 1px;
 }
 
-/* Clip inside the padding. The full line stays measurable and selecting text
-   cannot scroll the collapsed preview past its first lines. */
-.preview {
-  --job-preview-lines: 8;
-}
-.preview:not(:has([aria-expanded="true"])) code {
-  max-block-size: calc(var(--job-preview-lines) * 1lh);
-  overflow-y: clip;
-}
-
-@variant lg {
-  .record-with-aside:has(.tl) > .facts-aside {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-  }
-}
-
 /* The old controls still size the row when the last page replaces them. */
 .events-edge-note > * {
   grid-area: 1 / 1;

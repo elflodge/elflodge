@@ -93,6 +93,8 @@ test("a member confirms deletion and sees when the job has gone", async ({ hub, 
   hub.jobs.delete.answers({ ...cancelled, deletedAt: NOW });
   // An address names a job's UUID in either case.
   const page = await open(`jobs/${queued.id.toUpperCase()}`);
+  const input = page.getByRole("region", { name: "Input", exact: true });
+  await expect.element(input).toMatchTextContent("Count the invoices.");
   await page.getByRole("button", { name: "Cancel the job" }).click();
   const cancellation = page.getByRole("alertdialog");
   const confirm = cancellation.getByRole("button", { name: "Cancel the job" });
@@ -117,12 +119,17 @@ test("a member confirms deletion and sees when the job has gone", async ({ hub, 
   await expect
     .element(page.getByRole("status").filter({ hasText: "Deleted. Its Usage record stays." }))
     .toHaveFocus();
+  // What it was given went with it.
+  await expect.element(input).toHaveLength(0);
+  await expect.element(page.getByRole("region", { name: "Instructions" })).toHaveLength(0);
   // No Runner holds its files, so the page's next read of it finds none.
   hub.jobs.get.refuses("NOT_FOUND");
   await vi.advanceTimersByTimeAsync(5_000);
   await expect.element(page.getByRole("heading", { name: "This job was deleted" })).toBeVisible();
   await expect.element(page.getByRole("main").getByRole("link", { name: "Jobs" })).toBeVisible();
   expect(hub.jobs.delete.calls).toEqual([{ id: queued.id }]);
+  // Read once, whatever the page read of the job since.
+  expect(hub.jobs.inputs.calls).toEqual([{ id: queued.id }]);
 });
 
 test("Cancel on a running job asks first, and a stray Enter keeps it running", async ({
@@ -845,12 +852,17 @@ test("a member reading earlier Events can jump to new ones, and sees the Output 
   await notice.getByText("Go to them").click();
   await expect.element(page.getByCSS("#event-260")).toHaveFocus();
 
+  // Back at the earlier Event as the job ends.
+  (await first.findElement()).scrollIntoView({ block: "center" });
+  const place = (await first.findElement()).getBoundingClientRect().top;
   journal.events.push(aSuccess(267, 17));
   journal.job = succeededJob("live-events", 17);
   await vi.advanceTimersByTimeAsync(5_000);
   await expect.element(eventNumbers(page).last()).toHaveTextContent("267");
   await expect.element(statusWord(page, "Succeeded")).toBeVisible();
   await expect.element(output(page)).toHaveTextContent("17");
+  // The Output arrives above, beside what the job was given, and the Event stays where it was read.
+  expect((await first.findElement()).getBoundingClientRect().top).toBeCloseTo(place, 0);
   await expect.element(page.getByCSS("#latest, #job-activity")).toHaveLength(0);
   // The Events it follows carry the job, which it does not read on its own.
   expect(hub.jobs.get.calls).toHaveLength(jobReads);
@@ -860,7 +872,7 @@ test("a member can read the whole Output when it extends past the preview", asyn
   hub,
   open,
 }) => {
-  const values = Array.from({ length: 20 }, (_, index) => index);
+  const values = Array.from({ length: 40 }, (_, index) => index);
   const job = succeededJob("long-output", values);
   const page = await openJob(hub, open, { job, events: [...history(1), aSuccess(11, values)] });
   const code = await output(page).findElement();
@@ -883,6 +895,52 @@ test("a member downloads the files a succeeded job's agent left, each by its who
   await expect
     .element(artifacts.getByRole("link", { name: "charts/50% of q3 #1.png" }))
     .toHaveAttribute("href", `/jobs/${job.id}/artifacts/charts/50%25%20of%20q3%20%231.png`);
+});
+
+test("a member checks an Output against a file the job was given, shown beside it, and downloads one the page cannot show", async ({
+  hub,
+  open,
+}) => {
+  const digest = `sha256:${"0".repeat(64)}`;
+  const job = succeededJob("invoice-117", { total: 405 });
+  hub.jobs.inputs.answers({
+    files: [
+      { path: "scans/invoice 117.xlsx", digest, sizeBytes: 2048 },
+      {
+        path: "invoice-117.txt",
+        digest,
+        sizeBytes: 39,
+        inlineMediaType: "text/plain; charset=utf-8",
+      },
+    ],
+  });
+  hub.jobs.downloadInputFile.answers({
+    headers: {},
+    body: new Blob(["Invoice 117: 3 oak shelves, 405.00 EUR."]),
+  });
+  const page = await openJob(hub, open, {
+    job,
+    events: [...history(1), aSuccess(11, { total: 405 })],
+  });
+  const files = page.getByRole("region", { name: "Input files 2" });
+  // The first file the page can show is open without a press, to the right of the Output.
+  const shown = files.getByLabelText("Input file invoice-117.txt");
+  await expect.element(shown).toHaveTextContent("Invoice 117: 3 oak shelves, 405.00 EUR.");
+  await expect.element(shown).toBeInViewport();
+  await expect.element(output(page)).toBeInViewport();
+  expect((await shown.findElement()).getBoundingClientRect().left).toBeGreaterThan(
+    (await output(page).findElement()).getBoundingClientRect().right,
+  );
+  expect(hub.jobs.downloadInputFile.calls).toEqual([{ id: job.id, path: "invoice-117.txt" }]);
+
+  const download = files.getByRole("link", { name: "scans/invoice 117.xlsx" });
+  await expect
+    .element(download)
+    .toHaveAttribute("href", `/jobs/${job.id}/inputs/scans/invoice%20117.xlsx`);
+  await expect.element(download).toHaveAttribute("download");
+  await expect.element(files.getByRole("button", { name: /invoice 117\.xlsx/ })).toHaveLength(0);
+  await files.getByRole("button", { name: "Hide invoice-117.txt" }).click();
+  await expect.element(shown).toHaveLength(0);
 });
 
 test("a member following an ended job sees another member resume it before its next Event", async ({

@@ -2,7 +2,9 @@ import solid from "@solidjs/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/solid-start/plugin/vite";
 import { createFixture, type FileTree } from "fs-fixture";
+import { version as pdfjsVersion } from "pdfjs-dist/package.json";
 import type { BrowserContext } from "playwright";
+import { viteStaticCopy } from "vite-plugin-static-copy";
 import { configDefaults, defineConfig } from "vite-plus";
 import { playwright } from "vite-plus/test/browser-playwright";
 import type { SerializedLocator } from "vite-plus/test/browser/context";
@@ -176,5 +178,22 @@ export default defineConfig({
       spa: { enabled: true, prerender: { outputPath: "/index" } },
     }),
     solid({ ssr: true }),
+    // What PDF.js loads by name when a PDF needs it: character maps, fonts a PDF names but does not
+    // carry, the decoders of scans and colour profiles, and the icons of notes. Not the engine for a
+    // PDF's scripts, which do not run. The hub lets browsers keep an asset for a year, so the
+    // version is in the address.
+    viteStaticCopy({
+      targets: [
+        ["cmaps", "cmaps/*"],
+        ["iccs", "iccs/*"],
+        ["images", "legacy/web/images/annotation-*.svg"],
+        ["standard_fonts", "standard_fonts/*"],
+        ["wasm", "wasm/!(quickjs-eval)*"],
+      ].map(([folder, from]) => ({
+        src: `node_modules/pdfjs-dist/${from}`,
+        dest: `${DASHBOARD_ASSETS}/pdfjs-${pdfjsVersion}/${folder}`,
+        rename: { stripBase: true },
+      })),
+    }),
   ],
 });

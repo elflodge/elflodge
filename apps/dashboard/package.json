@@ -27,6 +27,7 @@
     "clsx": "catalog:",
     "contract": "workspace:*",
     "effect": "catalog:",
+    "pdfjs-dist": "catalog:",
     "solid-js": "catalog:",
     "tailwind-merge": "catalog:",
     "tw-animate-css": "catalog:",
@@ -45,6 +46,7 @@
     "playwright": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
+    "vite-plugin-static-copy": "catalog:",
     "vite-plus": "catalog:"
   }
 }

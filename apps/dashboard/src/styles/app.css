@@ -97,7 +97,7 @@
    third-party notices: the build keeps only comments at the start of a stylesheet. */
 /* UI SDK's layer first, as its docs ask, with the rules its closed parts need before they mount. */
 @import "@ui-sdk/core/layer.css";
-@layer ui-sdk, theme, base, dashboard, components, utilities;
+@layer ui-sdk, theme, base, pdfjs, dashboard, components, utilities;
 @import "tailwindcss" source("../");
 @import "./solid-ui.css";
 /* Outside the layers, as Solid UI's theme is, and after it, so that its values win. */

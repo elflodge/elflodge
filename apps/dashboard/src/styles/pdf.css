@@ -1,0 +1,3 @@
+/* PDF.js's own styles for the pages it draws, loaded with it (../pdf.ts). In a layer after the
+   resets, which would undo them, and before the dashboard's, which they must not change. */
+@import "pdfjs-dist/legacy/web/pdf_viewer.css" layer(pdfjs);
