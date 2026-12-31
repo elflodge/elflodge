@@ -54,6 +54,7 @@ test("on the defaults, search goes through a ChatGPT sign-in only, never a key",
     },
     openaiSearchProviders: ["openai-codex"],
     openaiUseProviderBaseUrl: true,
+    toolActivation: "eager",
   });
 });
 

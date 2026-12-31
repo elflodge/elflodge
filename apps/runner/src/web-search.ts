@@ -82,7 +82,10 @@ export function planWebSearch(input: WebSearchInput): Result.Result<WebSearchPla
   if (!chosen && !isOn(settings)) {
     const { settings: pinned, capability } = searchThrough(settings, [OPENAI_SEARCH], true);
     return Result.succeed({
-      settings: pinned,
+      // Every job gets pi-web-access's tools from its first request. On models that take tools
+      // mid-conversation it would start with `web_enable` alone, which offers search and answers with
+      // an error in a job without the tools that search. Deferred tools need that loader too.
+      settings: patched(pinned, { toolActivation: "eager", toolExposure: null }),
       capability: { ...capability, onlyForModelsOf: CHATGPT_PROVIDER },
       message: `Web search is off, except for jobs whose model runs on a ChatGPT subscription (${CHATGPT_PROVIDER}), which search through it and use its limits. ${TURN_ON}`,
     });

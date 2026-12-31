@@ -17,6 +17,12 @@ const REFUSED = "192.0.2.1";
 const system = startSystem();
 
 beforeAll(async () => {
+  // As Pi's catalog describes a model that takes tools mid-conversation, such as `kimi-k3`:
+  // pi-web-access can start those with its loader, `web_enable`, in place of its tools.
+  Object.assign(system.model.getModel(), {
+    api: "openai-completions",
+    compat: { supportsMidConvoSystemMessages: true, supportsMidConvoToolAdditions: true },
+  });
   // pi-web-access sends a host `NO_PROXY` names past any proxy, so the Runner's must not reach it.
   vi.stubEnv("NO_PROXY", REFUSED);
   await system.start();
