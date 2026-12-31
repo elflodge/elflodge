@@ -25,6 +25,14 @@ import { isSameModel, modelText, offeredAs, useModels } from "../models.ts";
 import { Field } from "./Field.tsx";
 import { ModelName, ModelStanding, NoModels } from "./Model.tsx";
 
+/**
+ * For an item of the Model list: its text shrinks and wraps, where Solid UI's keeps to one line, so
+ * a long model ID stays inside a phone's sheet. An item's standing is hidden while empty, or it
+ * would take a line of its own under a wrapped ID.
+ */
+const WRAPPING_ITEM =
+  "*:data-[slot=select-item-text]:min-w-0 *:data-[slot=select-item-text]:shrink *:data-[slot=select-item-text]:flex-wrap *:data-[slot=select-item-text]:whitespace-normal";
+
 /** The choice that names no model, so the Batch takes the Organization's default. */
 const THE_DEFAULT: Model = { provider: "", modelId: "" };
 
@@ -70,8 +78,21 @@ export function ModelFields(props: {
     if (props.setting) return props.setting.current;
     return takesDefault() ? THE_DEFAULT : null;
   });
+  // Whether the member named a model, which choosing the default is not.
+  const named = () => {
+    const own = picked();
+    return own != null && own !== THE_DEFAULT;
+  };
   // The model the choice comes to: the default's own for the default.
   const model = () => (choice() === THE_DEFAULT ? organizationDefault() : choice());
+  // The level likewise: the member's, or until then the one the form starts on, the default's own
+  // in the form that sets it, so that an untouched form follows a default set meanwhile whole.
+  const [pickedLevel, setPickedLevel] = createSignal<ThinkingLevel | "">();
+  const chosenLevel = () => {
+    const own = pickedLevel();
+    if (own !== undefined) return own;
+    return props.setting ? (props.setting.current?.thinkingLevel ?? DEFAULT_THINKING_LEVEL) : "";
+  };
   const byProvider = createMemo(() => Map.groupBy(offered(), (each) => each.provider));
   // What the hub gives a Batch that names no level: the default's own with the default model,
   // and otherwise the same for every model. Not known until the models are read.
@@ -96,10 +117,10 @@ export function ModelFields(props: {
     <>
       <Field label="Model" error={refusal()}>
         <Show
-          // The control stays with a choice made in it, which a send repeats whatever the Runners
+          // The control stays with a model named in it, which a send repeats whatever the Runners
           // offer by then, and in the form that sets the default, which the browser keeps from
           // sending without a model.
-          when={props.setting || picked() || offered().length > 0 || !read.held()}
+          when={props.setting || named() || offered().length > 0 || !read.held()}
           fallback={
             // Without a model to choose, the way to one stands in for the control. A refusal of the
             // form takes its place, so the field never says two things.
@@ -172,19 +193,23 @@ export function ModelFields(props: {
               >
                 <Show when={takesDefault() && organizationDefault()} keyed>
                   {(taken) => (
-                    // Found by its model's name and provider too, as the models are.
-                    <SelectItem
-                      value={THE_DEFAULT}
-                      label={`Default ${taken.modelId} ${taken.provider}`}
-                    >
-                      Default
-                      <span class="text-muted-foreground">
-                        <ModelName model={taken} />
-                      </span>
-                      <span class="ms-auto flex items-center gap-2 text-xs">
-                        <ModelStanding standing={offeredAs(offered(), taken)} />
-                      </span>
-                    </SelectItem>
+                    // In a group, as the models are, so the rows share an edge. Found by its
+                    // model's name and provider too.
+                    <SelectGroup>
+                      <SelectItem
+                        value={THE_DEFAULT}
+                        label={`Default ${taken.modelId} ${taken.provider}`}
+                        class={WRAPPING_ITEM}
+                      >
+                        Default
+                        <span class="text-muted-foreground">
+                          <ModelName model={taken} />
+                        </span>
+                        <span class="ms-auto flex items-center gap-2 text-xs empty:hidden">
+                          <ModelStanding standing={offeredAs(offered(), taken)} />
+                        </span>
+                      </SelectItem>
+                    </SelectGroup>
                   )}
                 </Show>
                 <For each={[...byProvider()]}>
@@ -194,9 +219,13 @@ export function ModelFields(props: {
                       <For each={models}>
                         {(item) => (
                           // The label is what a search reads, so a provider's name finds its models.
-                          <SelectItem value={item} label={`${item.modelId} ${provider}`}>
+                          <SelectItem
+                            value={item}
+                            label={`${item.modelId} ${provider}`}
+                            class={WRAPPING_ITEM}
+                          >
                             <span class="font-mono wrap-anywhere">{item.modelId}</span>
-                            <span class="ms-auto flex items-center gap-2 text-xs">
+                            <span class="ms-auto flex items-center gap-2 text-xs empty:hidden">
                               <ModelStanding standing={item} />
                             </span>
                           </SelectItem>
@@ -213,9 +242,8 @@ export function ModelFields(props: {
       <Field label="Thinking" error={props.refused(props.names.thinkingLevel)}>
         <Select<ThinkingLevel | "">
           name={props.names.thinkingLevel}
-          defaultValue={
-            props.setting ? (props.setting.current?.thinkingLevel ?? DEFAULT_THINKING_LEVEL) : ""
-          }
+          value={chosenLevel()}
+          onValueChange={(next) => setPickedLevel(next ?? "")}
           readOnly={props.pending}
           presentation="auto"
         >
