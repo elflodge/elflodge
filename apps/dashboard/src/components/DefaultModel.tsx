@@ -29,6 +29,7 @@ export function DefaultModel(props: { models: Models; canSet: boolean }) {
       },
     }),
   );
+  const choosable = () => props.models.models.length > 0;
   const controller = createDialogController();
   let shown: HTMLElement | undefined;
   return (
@@ -41,7 +42,20 @@ export function DefaultModel(props: { models: Models; canSet: boolean }) {
         tabindex={-1}
         class="flex flex-wrap items-center gap-x-2 gap-y-1"
       >
-        <Show when={props.models.defaultModel} keyed fallback="None set.">
+        <Show
+          when={props.models.defaultModel}
+          keyed
+          // One sentence either way: to someone who could set it, the way to a model to choose.
+          fallback={
+            props.canSet && !choosable() ? (
+              <span>
+                <NoModels />
+              </span>
+            ) : (
+              "None set."
+            )
+          }
+        >
           {(model) => (
             <>
               <span>
@@ -55,12 +69,10 @@ export function DefaultModel(props: { models: Models; canSet: boolean }) {
           )}
         </Show>
       </p>
-      <Show when={props.canSet}>
-        <Show when={props.models.models.length > 0} fallback={<NoModels />}>
-          <DialogTrigger controller={controller} class={buttonVariants({ variant: "outline" })}>
-            {props.models.defaultModel ? "Change the default" : "Set a default"}
-          </DialogTrigger>
-        </Show>
+      <Show when={props.canSet && choosable()}>
+        <DialogTrigger controller={controller} class={buttonVariants({ variant: "outline" })}>
+          {props.models.defaultModel ? "Change the default" : "Set a default"}
+        </DialogTrigger>
       </Show>
       <FormDialog
         controller={controller}

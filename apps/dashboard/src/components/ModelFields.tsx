@@ -97,7 +97,9 @@ export function ModelFields(props: {
             // Without a model to choose, the way to one stands in for the control. A refusal of the
             // form takes its place, so the field never says two things.
             <Show when={!refusal()}>
-              <NoModels />
+              <p>
+                <NoModels />
+              </p>
             </Show>
           }
         >

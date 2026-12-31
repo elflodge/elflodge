@@ -271,7 +271,7 @@ Before a populated list, a skip link leads to the list’s end (`jobs-end` or `b
 
 Let names and addresses wrap in full and keep actions together after each record. Use UI SDK’s announcer for the result of copying an invitation link. A live region inside the row could keep it out of what an open confirmation makes inert.
 
-Default model, before Members, shows the default’s model, thinking level and standing to every member, or “None set.” Owners and admins have a button under it that opens a `FormDialog` with `ModelFields`, which starts on the default set now. Its Model is required, which the browser says in its own words. The saved default takes focus.
+Default model, before Members, shows the default’s model, thinking level and standing to every member, or “None set.” Owners and admins have a button under it that opens a `FormDialog` with `ModelFields`, which starts on the default set now; while the Runners offer no model there is no button, and the sentence that links to Runners stands in for “None set.” Its Model is required, which the browser says in its own words. The saved default takes focus.
 
 A dialog offering roles labels Solid UI’s `RadioGroup` with a `Field`. Use a horizontal Field for each choice with a `RadioGroupItem` beside the label and permission description in `FieldContent`. Pressing the permission text selects the role. The group stays read-only while the Hub answers so the selection still shows what was sent. Each field names the radio by its role and describes its permissions on the next line.
 

@@ -50,11 +50,11 @@ export function ModelStanding(props: { standing: OfferedModel | undefined }) {
   );
 }
 
-/** What stands where a model would be chosen while the Runners offer none. */
+/** The sentence that stands where a model would be chosen while the Runners offer none. */
 export function NoModels() {
   return (
-    <p>
+    <>
       <Link to="/runners">Add a Runner</Link> to choose a model.
-    </p>
+    </>
   );
 }
