@@ -10,6 +10,8 @@ import {
 } from "contract";
 import { For, Show, createMemo, latest } from "solid-js";
 
+import { cn } from "~/lib/utils";
+
 import { duration, spokenDuration } from "../duration.ts";
 import { formatBytes } from "../format-bytes.ts";
 import {
@@ -30,7 +32,7 @@ import { RecordLabels } from "./RecordDetails.tsx";
 import { TextPreview } from "./TextPreview.tsx";
 import { ToolCallsLedger } from "./ToolCallsLedger.tsx";
 
-export function JobFacts(props: { job: Job; readAt: number }) {
+export function JobFacts(props: { job: Job; readAt: number; class?: string }) {
   const runners = useQuery(() => orpc.runners.list.queryOptions());
   // Through `latest`, as the job page reads its job: the hub strip polls this list.
   const listed = createMemo(() =>
@@ -42,7 +44,7 @@ export function JobFacts(props: { job: Job; readAt: number }) {
     return shortIds([...listed(), id]).get(id);
   });
   return (
-    <aside class="facts-aside" aria-labelledby="job-facts">
+    <aside class={cn("facts-aside", props.class)} aria-labelledby="job-facts">
       <h2 id="job-facts">The job</h2>
       <dl>
         <dt>ID</dt>

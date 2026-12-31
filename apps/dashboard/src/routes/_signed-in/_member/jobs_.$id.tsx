@@ -236,8 +236,15 @@ function JobPage() {
           </p>
         </Match>
       </Switch>
-      <div class={cn("record-with-aside", compares() && "job-compares")}>
-        <div class="job-head record-sections">
+      <div class="record-with-aside">
+        <div
+          class={cn(
+            // The limits leave when the Output arrives, and could take the browser's scroll anchor
+            // along.
+            "record-sections [overflow-anchor:none]",
+            compares() && "lg:col-span-full",
+          )}
+        >
           <div class="notice-flow">
             <JobControls
               job={job()}
@@ -259,7 +266,7 @@ function JobPage() {
         <Show when={kept()}>
           <JobGiven job={job()} besideOutput={compares()}>
             <Show when={compares()}>
-              <div class="job-answer record-sections">
+              <div class="record-sections content-start lg:col-start-1 lg:row-start-1">
                 <Show when={output()} keyed>
                   {(text) => <JobOutputOrFailure text={text} />}
                 </Show>
@@ -273,7 +280,18 @@ function JobPage() {
         <Show when={compares()}>
           <div class="record-sections">{limits()}</div>
         </Show>
-        <JobFacts job={job()} readAt={read.dataUpdatedAt} />
+        <JobFacts
+          job={job()}
+          readAt={read.dataUpdatedAt}
+          class={cn(
+            // Beside the Events and what stands above them, but for an Output and what the job was
+            // given, which take the whole width.
+            !job().deletedAt &&
+              (compares()
+                ? "lg:col-start-2 lg:row-[3/span_2]"
+                : "lg:col-start-2 lg:row-[1/span_3]"),
+          )}
+        />
         <Show when={!job().deletedAt}>
           <JobTimeline job={job()} running={running()} events={jobEvents} groups={groups()} />
         </Show>

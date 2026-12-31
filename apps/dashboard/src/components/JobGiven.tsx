@@ -25,7 +25,7 @@ import { formatCount } from "../format.ts";
 import { orpc } from "../query.ts";
 import { jobFileAddress } from "./JobRecord.tsx";
 import { Notice } from "./Notice.tsx";
-import { type ShownLines, WrittenText } from "./TextPreview.tsx";
+import { WrittenText } from "./TextPreview.tsx";
 
 type InputFile = JobInputs["files"][number];
 
@@ -33,7 +33,7 @@ type InputFile = JobInputs["files"][number];
  * What a job was given: its input and Input files, and its Batch's instructions. `children` is what
  * it answered, once it has an Output (`besideOutput`), for a reader to check against them.
  *
- * It keeps its elements when the Output arrives: that comes before them and the page's styles move
+ * It keeps its elements when the Output arrives: that comes before them and the styles move
  * them beside it, so the browser keeps a reader's place in them, a file they opened and a text they
  * unfolded.
  */
@@ -59,14 +59,31 @@ export function JobGiven(props: { job: Job; besideOutput: boolean; children: JSX
   let givenPart: HTMLElement | undefined;
   let toldPart: HTMLElement | undefined;
   return (
-    <div class="job-compare">
+    <div
+      class={cn(
+        // No box of its own where its parts stack: when all of it was in view, the browser would keep
+        // that box in place, and the Output arriving at its top would move the part being read.
+        "contents min-w-0 gap-4 lg:grid",
+        // The instructions' row takes the height a shown file adds, so nothing parts them from the
+        // Output.
+        props.besideOutput &&
+          "lg:col-span-full lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:grid-rows-[auto_1fr] lg:gap-x-8",
+      )}
+    >
       {props.children}
       <div
         ref={(element) => {
           givenPart = element;
         }}
         tabindex={-1}
-        class="job-given record-sections"
+        class={cn(
+          // A column before the Output arrives too: an element whose kind of box changes is built anew
+          // by the browser, which then holds no reader's place in it.
+          "record-sections flex flex-col",
+          // The height of the Output and the instructions, so a file shown here stays in view while
+          // they are read.
+          props.besideOutput && "lg:col-start-2 lg:row-[1/span_2]",
+        )}
       >
         <Show
           when={inputs()}
@@ -104,7 +121,10 @@ export function JobGiven(props: { job: Job; besideOutput: boolean; children: JSX
             toldPart = element;
           }}
           tabindex={-1}
-          class="job-told record-sections"
+          class={cn(
+            "record-sections content-start",
+            props.besideOutput && "lg:col-start-1 lg:row-start-2",
+          )}
         >
           <Show
             when={agent()}
@@ -138,7 +158,7 @@ export function JobGiven(props: { job: Job; besideOutput: boolean; children: JSX
 function JobInstructions(props: {
   instructions: string | undefined;
   outputSchema: unknown;
-  lines: ShownLines;
+  lines: 6 | 20;
 }) {
   const schema = createMemo(() => JSON.stringify(props.outputSchema, null, 2));
   return (
@@ -158,7 +178,7 @@ function JobInstructions(props: {
 }
 
 /** The job's own input text. */
-function JobInput(props: { text: string; lines: ShownLines }) {
+function JobInput(props: { text: string; lines: 6 | 20 }) {
   return (
     <section class="record-section" aria-labelledby="job-input">
       <h2 id="job-input">Input</h2>

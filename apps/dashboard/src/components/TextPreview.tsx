@@ -72,14 +72,17 @@ function WholeTextButton(props: {
   );
 }
 
-/** How many lines a shortened text can show. */
-const SHOWN_LINES = {
-  6: "[--preview-lines:6]",
-  8: "[--preview-lines:8]",
-  20: "[--preview-lines:20]",
-  30: "[--preview-lines:30]",
+// The classes that shorten a text, in full, as Tailwind makes only those it finds written out. They
+// clip inside the padding, so the whole text stays measurable, and selecting it cannot scroll a
+// shortened one past its first lines.
+const CODE_SHORTENED = {
+  8: "[&>code]:max-h-[8lh] [&>code]:overflow-y-clip",
+  30: "[&>code]:max-h-[30lh] [&>code]:overflow-y-clip",
 };
-export type ShownLines = keyof typeof SHOWN_LINES;
+const TEXT_SHORTENED = {
+  6: "max-h-[6lh] overflow-y-clip",
+  20: "max-h-[20lh] overflow-y-clip",
+};
 
 /**
  * A text shortened to `lines` rendered lines, as one logical line can fill a phone screen when it
@@ -89,15 +92,20 @@ export function TextPreview(props: {
   id: string;
   text: string;
   label: string;
-  lines: ShownLines;
+  lines: keyof typeof CODE_SHORTENED;
   wraps?: boolean;
   wholeTextLabel?: string;
 }) {
   const { lines, measured } = createRenderedLines();
   const [expanded, setExpanded] = createSignal(false);
   return (
-    <CodeBlock class={cn("preview mt-2", SHOWN_LINES[props.lines])}>
-      <CodeBlockContent id={props.id} wrap={props.wraps} aria-label={props.label}>
+    <CodeBlock class="mt-2">
+      <CodeBlockContent
+        id={props.id}
+        wrap={props.wraps}
+        aria-label={props.label}
+        class={cn(!expanded() && CODE_SHORTENED[props.lines])}
+      >
         <CodeBlockLine ref={measured}>{props.text}</CodeBlockLine>
       </CodeBlockContent>
       <Show when={lines() > props.lines}>
@@ -122,12 +130,22 @@ export function TextPreview(props: {
  * A little narrower than prose elsewhere, so a job's input keeps its lines in the column it moves to
  * when the job succeeds.
  */
-export function WrittenText(props: { id: string; text: string; lines: ShownLines }) {
+export function WrittenText(props: {
+  id: string;
+  text: string;
+  lines: keyof typeof TEXT_SHORTENED;
+}) {
   const { lines, measured } = createRenderedLines();
   const [expanded, setExpanded] = createSignal(false);
   return (
-    <div class={cn("preview", SHOWN_LINES[props.lines])}>
-      <p id={props.id} class="preview-text max-w-[33rem] whitespace-pre-wrap wrap-anywhere">
+    <div>
+      <p
+        id={props.id}
+        class={cn(
+          "max-w-[33rem] whitespace-pre-wrap wrap-anywhere",
+          !expanded() && TEXT_SHORTENED[props.lines],
+        )}
+      >
         <span class="block" ref={measured}>
           {props.text}
         </span>
