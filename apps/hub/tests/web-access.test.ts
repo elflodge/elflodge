@@ -1,5 +1,6 @@
 import path from "node:path";
 
+import { getCurrentTools } from "@earendil-works/pi-ai";
 import { afterAll, beforeAll, expect, test, vi } from "vite-plus/test";
 
 import { startSystem, submitJob } from "./harness.ts";
@@ -29,11 +30,22 @@ afterAll(async () => {
 });
 
 // A fetch that took any route around the proxy would fail to connect instead of being refused.
-test("fetch_content is refused what jobs' commands are refused", async () => {
+test("fetch_content is refused what jobs' commands are refused, and a job not on a ChatGPT subscription has no web search", async () => {
+  let tools: string[] = [];
+  let fetched = "";
   system.model.setResponses([
-    callTool("fetch_content", { url: `http://${REFUSED}/`, mode: "raw" }),
+    (context) => {
+      tools = getCurrentTools(context.messages).map(({ name }) => name);
+      return callTool("fetch_content", { url: `http://${REFUSED}/`, mode: "raw" });
+    },
+    (context) => {
+      fetched = lastToolResult(context.messages).text;
+      return callTool("web_search", { query: "anything" });
+    },
     (context) =>
-      callTool("submit_output", { value: { fetched: lastToolResult(context.messages).text } }),
+      callTool("submit_output", {
+        value: { fetched, searched: lastToolResult(context.messages).text },
+      }),
   ]);
   const client = await system.clientWithNewJobsKey();
   const { id } = await submitJob(client, {
@@ -41,8 +53,8 @@ test("fetch_content is refused what jobs' commands are refused", async () => {
     outputContract: {
       schema: {
         type: "object",
-        properties: { fetched: { type: "string" } },
-        required: ["fetched"],
+        properties: { fetched: { type: "string" }, searched: { type: "string" } },
+        required: ["fetched", "searched"],
       },
     },
   });
@@ -51,6 +63,12 @@ test("fetch_content is refused what jobs' commands are refused", async () => {
     .toMatch(/^(succeeded|failed)$/);
   expect(await client.jobs.get({ id })).toMatchObject({
     status: "succeeded",
-    output: { fetched: expect.stringContaining("Documentation addresses are blocked for jobs") },
+    output: {
+      fetched: expect.stringContaining("Documentation addresses are blocked for jobs"),
+      searched: expect.stringContaining("web_search is not available"),
+    },
   });
+  expect(tools).toContain("fetch_content");
+  expect(tools).not.toContain("web_search");
+  expect(tools).not.toContain("source_check");
 }, 90_000);

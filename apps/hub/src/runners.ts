@@ -68,6 +68,7 @@ export const listRunners = Db.use((database) =>
         "apikey.createdAt as registeredAt",
         "runner.lastSeenAt",
         "runner.capabilities",
+        "runner.availableModels",
         connectedOf(eb.ref("runner.lastSeenAt"), now).as("connected"),
       ])
       .execute();

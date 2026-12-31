@@ -1,9 +1,20 @@
-import type { CredentialStore } from "@earendil-works/pi-ai";
+import type { CredentialStore, Models } from "@earendil-works/pi-ai";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
-import { Effect, type Scope } from "effect";
+import type { AvailableModels } from "contract";
+import { Array, Effect, Order, type Scope } from "effect";
+import ensureError from "ensure-error";
 
-// The Runner's Pi models: a Pi coding-agent `ModelRuntime` for each job, and one for its startup
-// check and credential commands, all on the Runner's credential store.
+// The Runner's Pi models: a Pi coding-agent `ModelRuntime` for each job, one for what the Runner
+// offers, and one for its startup check and credential commands, all on the Runner's credential
+// store.
+
+/**
+ * Pi's coding agent signs in to the Google AI Ultra plan, and renews the sign-in, with an OAuth
+ * client Google approved for Pi only (`PI_GOOGLE_AI_ULTRA_CLIENT`), which `ModelRuntime.create`
+ * always uses; other apps must register their own. Elflodge has none, so the Runner neither signs in
+ * to the plan nor offers its models.
+ */
+export const GOOGLE_AI_ULTRA_PROVIDER = "google-ai-ultra";
 
 /**
  * Makes Pi's coding-agent models on `credentials`, so a key or sign-in `login` saves, and a sign-in
@@ -23,7 +34,7 @@ export function acquireModelRuntime(
         // providers unseen. Without the file, Pi keeps its model catalog cache in memory too.
         modelsPath: null,
         // No model catalog from pi.dev as a runtime is made, which happens for every job: the
-        // Runner's model is one of Pi's built-in ones, and a request would hold up each job's start.
+        // Runner offers Pi's built-in models, and a request would hold up each job's start.
         allowModelNetwork: false,
         // No availability snapshot as a runtime is made: it reads every provider's credentials, and
         // only `ModelRuntime`'s own snapshot readers use it (virtual-model routing, sign-in status),
@@ -60,21 +71,62 @@ export function pinProviderToUrlWithApiKey(models: ModelRuntime, provider: strin
   });
 }
 
+/** The one provider whose models the Runner calls at another URL than its own. */
+export interface ProviderAtUrl {
+  provider: string;
+  baseUrl: URL;
+}
+
 /**
  * Makes the models one job runs on, its own, so the providers its Pi extensions register reach no
- * other job, as Pi gives each session a runtime of its own; with `baseUrl`, `provider`'s models are
- * pinned there (`pinProviderToUrlWithApiKey`). Kept until the scope closes, as
+ * other job, as Pi gives each session a runtime of its own; the models of `atUrl`'s provider, if
+ * given, are pinned there (`pinProviderToUrlWithApiKey`). Kept until the scope closes, as
  * `acquireModelRuntime` keeps them.
  */
 export function acquireJobModels(
   credentials: CredentialStore,
-  { provider, baseUrl }: { provider: string; baseUrl?: URL },
+  atUrl?: ProviderAtUrl,
 ): Effect.Effect<ModelRuntime, never, Scope.Scope> {
   return acquireModelRuntime(credentials).pipe(
     Effect.tap((models) =>
       Effect.sync(() => {
-        if (baseUrl) pinProviderToUrlWithApiKey(models, provider, baseUrl);
+        if (atUrl) pinProviderToUrlWithApiKey(models, atUrl.provider, atUrl.baseUrl);
       }),
     ),
   );
+}
+
+/**
+ * The models the Runner offers now: every chat model of the providers `login` saved a credential
+ * for, and of the providers its settings name (`named`), where Pi finds their authentication. A key
+ * that is only in the environment offers nothing: it may be there for something else, and running
+ * jobs on it spends money. Read afresh each time, and cheaply, as Pi renews no sign-in for it, so a
+ * sign-in that no longer renews is still offered and fails its jobs.
+ */
+export function offeredModels(
+  models: Models,
+  credentials: CredentialStore,
+  named: readonly string[],
+): Effect.Effect<AvailableModels, Error> {
+  return Effect.gen(function* () {
+    const saved = yield* Effect.tryPromise({
+      try: (signal) => credentials.list({ signal }),
+      catch: ensureError,
+    });
+    // In one order, so the same models compare as equal however they came to be offered.
+    const providers = Array.sort(
+      new Set([...named, ...saved.map(({ providerId }) => providerId)]),
+      Order.String,
+    ).filter((provider) => provider !== GOOGLE_AI_ULTRA_PROVIDER);
+    const offered = yield* Effect.forEach(providers, (provider) =>
+      Effect.tryPromise({
+        try: async (signal) => {
+          const available = await models.getAvailable(provider, { signal });
+          return [provider, available.map(({ id }) => id)] as const;
+        },
+        catch: ensureError,
+      }),
+    );
+    return Object.fromEntries(offered.filter(([, ids]) => ids.length > 0));
+  });
 }

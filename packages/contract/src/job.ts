@@ -1,4 +1,5 @@
 import { isJsonValue, type JsonValue } from "@earendil-works/chord/json";
+import { MODEL_THINKING_LEVELS } from "@earendil-works/pi-ai/providers/model-schema";
 import isValidFilename from "valid-filename";
 import * as z from "zod/mini";
 
@@ -63,6 +64,40 @@ export const runTimeoutSecondsSchema = z.int32().check(z.positive());
 
 /** The most a job's model calls may cost over its whole life, in US dollars: above zero. */
 export const modelBudgetUsdSchema = z.number().check(z.positive("Must be above 0"));
+
+/**
+ * A model by Pi's names. The provider and the model's ID stay two fields, as an ID can hold any
+ * separator that could join them, such as OpenRouter's `openrouter/free`.
+ */
+export const modelSchema = z.object({
+  provider: textSchema.check(
+    z.minLength(1),
+    z.describe("The model's provider, as Pi names it, such as `openrouter`."),
+  ),
+  modelId: textSchema.check(
+    z.minLength(1),
+    z.describe("The model's ID at that provider, as Pi names it, such as `openrouter/free`."),
+  ),
+});
+export type Model = z.infer<typeof modelSchema>;
+
+/** How hard a model thinks before it answers: Pi's own levels, from its list. */
+export const thinkingLevelSchema = z.enum(MODEL_THINKING_LEVELS);
+export type ThinkingLevel = z.infer<typeof thinkingLevelSchema>;
+
+/**
+ * The level for a model named without one: what Pi's coding agent starts on, whose own constant it
+ * does not export.
+ */
+export const DEFAULT_THINKING_LEVEL = "medium" satisfies ThinkingLevel;
+
+/** What a job's model calls run on: a model, and how hard it thinks. */
+export const modelSettingsSchema = z.extend(modelSchema, { thinkingLevel: thinkingLevelSchema });
+export type ModelSettings = z.infer<typeof modelSettingsSchema>;
+
+/** The models a Runner offers: each provider's model IDs, by the provider's name. */
+export const availableModelsSchema = z.record(textSchema, z.array(textSchema));
+export type AvailableModels = z.infer<typeof availableModelsSchema>;
 
 /** File systems limit a file name to 255 bytes of UTF-8; `valid-filename` counts UTF-16 units. */
 const MAX_NAME_BYTES = 255;

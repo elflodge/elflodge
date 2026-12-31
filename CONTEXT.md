@@ -58,8 +58,12 @@ Jobs that run one agent, added to it over one or more requests, and released, pa
 _Avoid_: group, campaign, members (a member is a person)
 
 **Agent**:
-What every job of a Batch runs: its instructions, Output contract, limits and shared Input files, set when the Batch is created and never changed. A Runner's own instructions, model and tools complete it.
+What every job of a Batch runs: its instructions, model, Output contract, limits and shared Input files, set when the Batch is created and never changed. A Runner's own instructions and tools complete it.
 _Avoid_: template
+
+**Default model**:
+The model and thinking level a Batch takes when it is created without naming a model, set for the Organization by an owner or admin. A Batch keeps what it took when the default changes.
+_Avoid_: Runner's model (a Runner has none)
 
 **Instructions**:
 What an agent is told on every job, after the Runner's own instructions.
@@ -74,7 +78,7 @@ The caller's own ID for a job, unique in its Batch. Giving it again with the sam
 _Avoid_: key, idempotency key (a key is an API key)
 
 **Blocked**:
-Kept from being sent to a Runner: a queued job whose Batch is paused, by a caller or by its failure breaker, or that waits for its Batch's Canary or for the Spend limit. It stays queued, so the reason is shown beside its status.
+Kept from being sent to a Runner: a queued job whose Batch is paused, by a caller or by its failure breaker, or that waits for its Batch's Canary, for the Spend limit or for a Runner that offers its model. It stays queued, so the reason is shown beside its status.
 _Avoid_: held, paused
 
 **Status unknown**:
@@ -129,7 +133,7 @@ _Avoid_: live view
 A hub, its Postgres and a Runner the CLI runs together on one machine.
 
 **Hub**:
-The single central service, the control plane, that every caller and runner connects to; it accepts jobs, keeps the record of every job and runner, decides where each job runs (among connected Runners with available capacity), and relays each job's events.
+The single central service, the control plane, that every caller and runner connects to; it accepts jobs, keeps the record of every job and runner, decides where each job runs (among connected Runners that offer its model and have available capacity), and relays each job's events.
 _Avoid_: coordinator
 
 **Runner**:
@@ -137,8 +141,12 @@ A process that runs many jobs' agents at once; there can be many, self-hosted on
 _Avoid_: executor
 
 **Runner capabilities**:
-What jobs on a Runner can do, as the Runner reports it when it connects: its version, the model its jobs start on, its extensions, where its jobs may search the web and whether a search may be billed to an API key. A report of what the Runner runs, not configuration given to it, and not how healthy its parts are, which changes while it runs.
+What jobs on a Runner can do, as the Runner reports it when it connects: its version, its extensions, where its jobs may search the web and whether a search may be billed to an API key. A report of what the Runner runs, not configuration given to it, and not what changes while it runs, such as its Offered models.
 _Avoid_: setup, runner config
+
+**Offered models**:
+The models a Runner can run jobs on: all those of the providers it is signed in to and of those its operator names. They change as it runs, with a Provider sign-in. A job is sent only to a Runner that offers its model.
+_Avoid_: supported models
 
 **Connected**:
 Said of a Runner the hub has heard from within the last two minutes: recent traffic from it, not an open socket. The jobs placed on a Runner that is not connected, and not yet ended or paused, go unreported too and show their status unknown.
@@ -148,7 +156,7 @@ _Avoid_: online, alive
 The exchange between a Runner and the hub, over the Runner's socket and its HTTP calls: registering, downloading its jobs' Input files and uploading their Artifacts. It is versioned on its own, apart from the API.
 
 **Provider sign-in**:
-A Runner's sign-in to its model provider, used in place of the provider's key. Not a member's sign-in to the hub.
+A Runner's sign-in to a model provider, used in place of the provider's key; a Runner can hold one for each provider. Not a member's sign-in to the hub.
 _Avoid_: log in, OAuth token
 
 **Workspace**:

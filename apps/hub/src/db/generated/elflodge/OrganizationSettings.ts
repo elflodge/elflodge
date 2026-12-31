@@ -4,12 +4,23 @@
 import type { ColumnType, Selectable, Insertable, Updateable } from "kysely";
 
 import type { OrganizationId } from "./Organization.js";
+import type { default as ThinkingLevel } from "./ThinkingLevel.js";
 
 /** Represents the table elflodge.organizationSettings */
 export default interface OrganizationSettingsTable {
   organizationId: ColumnType<OrganizationId, OrganizationId, OrganizationId>;
 
   monthlySpendLimitUsd: ColumnType<number | null, number | null, number | null>;
+
+  defaultModelProvider: ColumnType<string | null, string | null, string | null>;
+
+  defaultModelId: ColumnType<string | null, string | null, string | null>;
+
+  defaultThinkingLevel: ColumnType<
+    ThinkingLevel | null,
+    ThinkingLevel | null,
+    ThinkingLevel | null
+  >;
 }
 
 export type OrganizationSettings = Selectable<OrganizationSettingsTable>;

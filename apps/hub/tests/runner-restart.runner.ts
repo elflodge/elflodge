@@ -16,7 +16,7 @@ const [hubUrl, registrationKey, dataDir, phase] = process.argv.slice(2);
 if (!hubUrl || !registrationKey || !dataDir) {
   throw new Error("Usage: runner-restart.runner.ts <hub URL> <key> <data dir> <phase>");
 }
-const { faux, jobModels, model } = scriptedModel();
+const { faux, jobModels, availableModels } = scriptedModel();
 faux.setResponses(
   phase === "before"
     ? [
@@ -50,6 +50,6 @@ await startRunner({
   registrationKey,
   dataDir,
   jobModels,
-  model,
+  availableModels,
   network: phase === "before" ? undefined : { mode: "none", exceptions: [] },
 });

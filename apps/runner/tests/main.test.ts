@@ -14,11 +14,11 @@ import { describe, expect, onTestFinished, vi } from "vite-plus/test";
 
 import { runnerCli } from "../src/main.ts";
 
-// `elflodge stack` and the Runner image call the Runner with these exact arguments. With no
-// settings, a list the command line accepts stops at reading them, and one it refuses never gets
-// there.
+// `elflodge stack` and the Runner image call the Runner with these exact arguments. With a setting
+// every command reads malformed, a list the command line accepts stops at reading it, and one it
+// refuses never gets there.
 
-/** Runs the Runner's command line in-process on `args` with no settings, and what it printed on stderr. */
+/** Runs the Runner's command line in-process on `args` with a malformed setting, and what it printed on stderr. */
 function runner(args: string[]) {
   return Effect.gen(function* () {
     const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -31,7 +31,7 @@ function runner(args: string[]) {
       Effect.provide(
         Layer.mergeAll(
           Stdio.layerTest({ args: Effect.succeed(args) }),
-          ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })),
+          ConfigProvider.layer(ConfigProvider.fromEnv({ env: { RUNNER_MODEL_PROVIDERS: "," } })),
         ),
       ),
       Effect.exit,
@@ -45,11 +45,11 @@ describe("the Runner's command line", () => {
     { args: ["--healthcheck"] },
     { args: ["register"] },
     { args: ["register", "--healthcheck"] },
-    { args: ["login"] },
-    { args: ["login", "--with-api-key"] },
-    { args: ["logout"] },
-    { args: ["auth-check"] },
-    { args: ["auth-check", "--login"] },
+    { args: ["login", "--provider", "openrouter"] },
+    { args: ["login", "--provider", "openrouter", "--with-api-key"] },
+    { args: ["logout", "--provider", "openrouter"] },
+    { args: ["auth-check", "--provider", "openrouter", "--model", "openrouter/free"] },
+    { args: ["auth-check", "--provider", "openrouter", "--model", "openrouter/free", "--login"] },
     { args: ["auth-status"] },
   ])("accepts $args", ({ args }) =>
     Effect.gen(function* () {
@@ -62,8 +62,8 @@ describe("the Runner's command line", () => {
 
   it.live.each([
     { args: ["login", "--healthcheck"] },
-    { args: ["logout", "--with-api-key"] },
-    { args: ["auth-check", "--with-api-key"] },
+    { args: ["login"] },
+    { args: ["logout", "--provider", "openrouter", "--with-api-key"] },
     { args: ["unknown"] },
   ])("refuses $args", ({ args }) =>
     Effect.gen(function* () {
@@ -120,9 +120,6 @@ describe("the Runner's command line", () => {
           PATH: process.env.PATH,
           HUB_URL: `http://127.0.0.1:${port}`,
           RUNNER_REGISTRATION_KEY: "an expired key",
-          RUNNER_MODEL_PROVIDER: "openrouter",
-          RUNNER_MODEL_ID: "openrouter/free",
-          OPENROUTER_API_KEY: "not used",
           RUNNER_DATA_DIR: dataDir,
           RUNNER_RUN_WITHOUT_SANDBOX: "true",
         },

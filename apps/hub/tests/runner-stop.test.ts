@@ -28,13 +28,13 @@ test("a runner stopped while the hub never completes the handshake stops cleanly
   const record = (error: unknown) => uncaught.push(error);
   process.on("uncaughtException", record);
   try {
-    const { jobModels, model } = scriptedModel();
+    const { jobModels, availableModels } = scriptedModel();
     const runner = await startRunner({
       hubUrl: `http://127.0.0.1:${address.port}`,
       registrationKey: "unused",
       dataDir,
       jobModels,
-      model,
+      availableModels,
     });
     await dialled;
     await runner.stop();

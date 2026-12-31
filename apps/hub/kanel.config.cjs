@@ -14,7 +14,7 @@ const JSON_COLUMN_TYPES = {
   batch: { outputContract: "OutputContract", labels: "Labels" },
   usageRecord: { labels: "Labels", usage: "JobUsage", toolCalls: "ToolCalls" },
   jobProgress: { usage: "JobUsage", activity: "JobActivity", toolCalls: "ToolCalls" },
-  runner: { capabilities: "RunnerCapabilities" },
+  runner: { capabilities: "RunnerCapabilities", availableModels: "AvailableModels" },
 };
 
 /**

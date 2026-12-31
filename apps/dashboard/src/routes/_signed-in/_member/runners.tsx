@@ -303,13 +303,6 @@ function Capabilities(props: { capabilities: RunnerCapabilities | null }) {
         <dl>
           <dt>Version</dt>
           <dd class="font-mono">{capabilities.runnerVersion}</dd>
-          <dt>Model its jobs start on</dt>
-          <dd>
-            <span class="font-mono">
-              {capabilities.model.provider} / {capabilities.model.modelId}
-            </span>{" "}
-            <span class="unit">thinking {capabilities.model.thinkingLevel}</span>
-          </dd>
           <dt>Extensions</dt>
           <dd>
             <Show when={capabilities.extensions.length > 0} fallback="None">
@@ -357,6 +350,11 @@ function webSearchWords(webSearch: RunnerCapabilities["webSearch"]) {
         : webSearch.openai.mayUseApiKey
           ? "; OpenAI searches may be paid by an API key"
           : "; OpenAI searches never paid by an API key"}
+      {webSearch.onlyForModelsOf !== undefined && (
+        <>
+          ; only for jobs on a model of <code>{webSearch.onlyForModelsOf}</code>
+        </>
+      )}
     </>
   );
 }

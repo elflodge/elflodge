@@ -150,6 +150,7 @@ export function aRunner(name: string, fields: Partial<Runner> = {}): Runner {
     registeredAt: ago(7 * DAY),
     lastSeenAt: ago(20_000),
     capabilities: null,
+    availableModels: {},
     ...fields,
   };
 }

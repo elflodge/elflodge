@@ -12,7 +12,7 @@ import {
   untilStatus,
   uploadContent,
 } from "./harness.ts";
-import { callTool, reply, untilAborted } from "./scripted-model.ts";
+import { callTool, reply, untilAborted, SCRIPTED_MODELS } from "./scripted-model.ts";
 
 // Batches, labels, the job list and status filters on jobs, Batches and usage, against a real hub.
 // The first tests run before any Runner starts and cancel what they leave unfinished.
@@ -20,7 +20,11 @@ import { callTool, reply, untilAborted } from "./scripted-model.ts";
 
 const system = startSystem();
 
-beforeAll(() => system.start());
+beforeAll(async () => {
+  await system.start();
+  // So a job that waits for its Batch waits for that alone.
+  await system.offerModels();
+});
 afterAll(() => system.stop());
 
 const AGENT = { outputContract: { schema: { type: "integer" } } };
@@ -632,7 +636,11 @@ test("Batch reads count jobs waiting for a Canary through a pause and a new Cana
     await system.owner().runners.delete({ id: runnerId });
   });
   const runner = protocolClient(socket);
-  const { runs } = await runner.request("sync", { held: [], free: 2 }, 10_000);
+  const { runs } = await runner.request(
+    "sync",
+    { held: [], free: 2, availableModels: SCRIPTED_MODELS },
+    10_000,
+  );
   const held = runs.map(({ jobId, runId }) => ({ jobId, runId }));
   const [first] = held;
   expect(new Set(held.map(({ jobId }) => jobId))).toEqual(

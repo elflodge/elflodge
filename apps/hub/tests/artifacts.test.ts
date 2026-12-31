@@ -13,7 +13,7 @@ import {
   submitJob,
   untilStatus,
 } from "./harness.ts";
-import { callTool, lastToolResult } from "./scripted-model.ts";
+import { callTool, lastToolResult, SCRIPTED_MODELS } from "./scripted-model.ts";
 
 // The files a job's agent leaves for the caller: its Runner uploads what is in the Workspace's
 // `artifacts/` folder before it accepts the output, and callers download them once the job succeeded.
@@ -94,7 +94,11 @@ test("only the job's own Runner uploads its artifacts, and callers see those its
     const succeeding = await submitJob(client, SUBMISSION);
     const failing = await submitJob(client, SUBMISSION);
     const runner = protocolClient(own.socket);
-    const { runs } = await runner.request("sync", { held: [], free: 2 }, 10_000);
+    const { runs } = await runner.request(
+      "sync",
+      { held: [], free: 2, availableModels: SCRIPTED_MODELS },
+      10_000,
+    );
     const upload = ({ api }: typeof own, id: string, content: string) =>
       api.uploadArtifact({
         params: { id, path: "report.html" },

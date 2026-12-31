@@ -18,6 +18,9 @@ const statements = {
   // Reading the Organization's usage and setting its spend limit, which a member's role grants. No
   // key may be granted them: a script that could raise the limit would not be held to it.
   usage: ["read", "limit"],
+  // Setting the Organization's default model, which a member's role grants, as it decides what the
+  // Batches that name none cost.
+  model: ["setDefault"],
 } as const;
 
 export const ac = createAccessControl(statements);
@@ -28,18 +31,20 @@ export const ac = createAccessControl(statements);
  * makes a check of the role's permissions, as the hub makes before removing a Runner, decide as they
  * do. Members have none, so keys stay with admins and owners, as Buildkite's agent tokens do. Owners
  * and admins also read the Organization's usage, which shows what every member's work cost, and set
- * its spend limit.
+ * its spend limit and default model.
  */
 export const roles = {
   owner: ac.newRole({
     ...ownerAc.statements,
     apiKey: ["create", "read", "update", "delete"],
     usage: ["read", "limit"],
+    model: ["setDefault"],
   }),
   admin: ac.newRole({
     ...adminAc.statements,
     apiKey: ["create", "read", "update", "delete"],
     usage: ["read", "limit"],
+    model: ["setDefault"],
   }),
   member: memberAc,
 };

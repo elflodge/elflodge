@@ -21,7 +21,7 @@ import {
   submitJob,
   uploadContent,
 } from "./harness.ts";
-import { callTool } from "./scripted-model.ts";
+import { callTool, SCRIPTED_MODEL, SCRIPTED_MODELS } from "./scripted-model.ts";
 
 // A job's Input files reach its Runner apart from the hub's answers, which name them only: the
 // Runner the job is placed on downloads each a chunk at a time and puts it in the Workspace's
@@ -89,7 +89,11 @@ test("a sync names a job's Input files, and only the Runner the job is placed on
   const placed = await connectProtocolRunner();
   const other = await connectProtocolRunner();
   try {
-    const { runs } = await placed.runner.request("sync", { held: [], free: 1 }, 10_000);
+    const { runs } = await placed.runner.request(
+      "sync",
+      { held: [], free: 1, availableModels: SCRIPTED_MODELS },
+      10_000,
+    );
 
     const listed = runs.find((run) => run.jobId === id)?.job?.files;
     expect(listed).toEqual(
@@ -164,7 +168,11 @@ test("content uploaded once is served to every job of an add that names it", asy
   expect(added.jobs.every(({ created }) => created)).toBe(true);
   const placed = await connectProtocolRunner();
   try {
-    const { runs } = await placed.runner.request("sync", { held: [], free: jobs.length }, 10_000);
+    const { runs } = await placed.runner.request(
+      "sync",
+      { held: [], free: jobs.length, availableModels: SCRIPTED_MODELS },
+      10_000,
+    );
     for (const index of jobs.keys()) {
       const addedJob = added.jobs[index];
       assert(addedJob);
@@ -312,6 +320,8 @@ test("a caller reads back what a job was given, and a browser is shown only file
 
   expect(await client.batches.agent({ id: batchId })).toEqual({
     instructions: "Sum it up.",
+    model: SCRIPTED_MODEL,
+    thinkingLevel: "off",
     outputContract: SUBMISSION.outputContract,
     runTimeoutSeconds: 60,
     modelBudgetUsd: 0.5,

@@ -8,6 +8,7 @@ import type { ColumnType, Selectable, Insertable, Updateable } from "kysely";
 import type { default as BatchPausedBy } from "./BatchPausedBy.js";
 import type { OrganizationId } from "./Organization.js";
 import type { default as SubmitterKind } from "./SubmitterKind.js";
+import type { default as ThinkingLevel } from "./ThinkingLevel.js";
 
 /** Identifier type for elflodge.batch */
 export type BatchUid = Brand.Branded<string, "elflodge.batch">;
@@ -59,6 +60,12 @@ export default interface BatchTable {
   canaryPlacesLeft: ColumnType<number, number | undefined, number>;
 
   submitterKind: ColumnType<SubmitterKind, SubmitterKind, SubmitterKind>;
+
+  modelProvider: ColumnType<string | null, string | null, string | null>;
+
+  modelId: ColumnType<string | null, string | null, string | null>;
+
+  thinkingLevel: ColumnType<ThinkingLevel | null, ThinkingLevel | null, ThinkingLevel | null>;
 }
 
 export type Batch = Selectable<BatchTable>;

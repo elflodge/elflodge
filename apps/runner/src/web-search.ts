@@ -27,7 +27,7 @@ export const CHATGPT_PROVIDER = "openai-codex";
 const OPENAI_SEARCH = "openai";
 
 const TURN_ON =
-  "To turn it on, name the providers jobs may use in RUNNER_WEB_SEARCH, such as brave, with their keys in the Runner's environment (apps/runner/README.md).";
+  "To turn it on for every job, name the providers jobs may use in RUNNER_WEB_SEARCH, such as brave, with their keys in the Runner's environment (apps/runner/README.md).";
 
 type Settings = { readonly [key: string]: unknown };
 
@@ -38,8 +38,8 @@ export interface WebSearchInput {
   readonly chosen: boolean;
   /** The providers `RUNNER_WEB_SEARCH` names, if it is set. */
   readonly providers: NonEmptyReadonlyArray<string> | undefined;
-  /** The jobs' model's provider, when it is a ChatGPT subscription. */
-  readonly subscription: string | undefined;
+  /** Whether the Runner holds a ChatGPT sign-in as it starts. */
+  readonly signedInToChatGpt: boolean;
 }
 
 export interface WebSearchPlan {
@@ -56,12 +56,14 @@ export interface WebSearchPlan {
 /**
  * What the Runner does with pi-web-access's settings and says about them, or why it refuses to
  * start. `RUNNER_WEB_SEARCH` and the operator's own file each choose where jobs search, so both
- * together are refused rather than one silently ignored. Without either, search is off, except on a
- * ChatGPT subscription, which searches through itself: no money per search, and queries go to the
- * company that already answers the jobs, as pi-web-access itself does by default.
+ * together are refused rather than one silently ignored. Without either, search is off, except for
+ * jobs whose model runs on a ChatGPT subscription, which search through it (`withheldTools`): no
+ * money per search, and queries go to the company that already answers the jobs, as pi-web-access
+ * itself does by default. That holds whether or not the Runner is signed in yet, as it can be while it
+ * runs and only a job on that sign-in's models searches.
  */
 export function planWebSearch(input: WebSearchInput): Result.Result<WebSearchPlan, string> {
-  const { settings, chosen, providers, subscription } = input;
+  const { settings, chosen, providers, signedInToChatGpt } = input;
   if (providers !== undefined) {
     if (chosen) {
       return Result.fail(
@@ -69,18 +71,20 @@ export function planWebSearch(input: WebSearchInput): Result.Result<WebSearchPla
       );
     }
     const also =
-      subscription !== undefined && !providers.includes(OPENAI_SEARCH)
-        ? ` The ChatGPT subscription the model runs on can also search: add ${OPENAI_SEARCH} to RUNNER_WEB_SEARCH.`
+      signedInToChatGpt && !providers.includes(OPENAI_SEARCH)
+        ? ` The ChatGPT subscription the Runner is signed in to can also search: add ${OPENAI_SEARCH} to RUNNER_WEB_SEARCH.`
         : "";
     return Result.succeed({
-      ...searchThrough(settings, providers, subscription),
+      ...searchThrough(settings, providers, signedInToChatGpt),
       message: `Web search is on through ${providers.join(", ")}.${also}`,
     });
   }
-  if (!chosen && subscription !== undefined && !isOn(settings)) {
+  if (!chosen && !isOn(settings)) {
+    const { settings: pinned, capability } = searchThrough(settings, [OPENAI_SEARCH], true);
     return Result.succeed({
-      ...searchThrough(settings, [OPENAI_SEARCH], subscription),
-      message: `Web search is on through the ChatGPT subscription the model runs on, and uses its limits. RUNNER_WEB_SEARCH names other providers instead; include ${OPENAI_SEARCH} to keep it.`,
+      settings: pinned,
+      capability: { ...capability, onlyForModelsOf: CHATGPT_PROVIDER },
+      message: `Web search is off, except for jobs whose model runs on a ChatGPT subscription (${CHATGPT_PROVIDER}), which search through it and use its limits. ${TURN_ON}`,
     });
   }
   const source = chosen ? " web-search.json in RUNNER_EXTENSION_SETTINGS_DIR chooses it." : "";
@@ -168,12 +172,12 @@ const patched = (settings: Settings, patch: Settings): Settings => applyMergePat
 function searchThrough(
   settings: Settings,
   providers: readonly string[],
-  subscription: string | undefined,
+  onSubscription: boolean,
 ): { settings: Settings; capability: WebSearchCapability } {
   const openai = providers.includes(OPENAI_SEARCH);
-  const pinned = openai && subscription !== undefined;
+  const pinned = openai && onSubscription;
   return {
-    settings: withSearch(settings, providers, pinned ? subscription : undefined),
+    settings: withSearch(settings, providers, pinned),
     capability: {
       enabled: true,
       allowedProviders: [...providers],
@@ -184,11 +188,11 @@ function searchThrough(
 
 /**
  * `settings` with search on through exactly `providers`, tried in that order, and OpenAI searches
- * pinned to `pinnedTo`'s sign-in when given. pi-web-access's automatic choice skips the providers
+ * pinned to the ChatGPT sign-in if `pinned`. pi-web-access's automatic choice skips the providers
  * it calls explicit-only even when they are allowed, so the list is its routing as well as its
  * allowlist; a single default provider would override the routing, so none is kept.
  */
-function withSearch(settings: Settings, providers: readonly string[], pinnedTo?: string) {
+function withSearch(settings: Settings, providers: readonly string[], pinned: boolean) {
   return patched(settings, {
     provider: null,
     searchProvider: null,
@@ -203,14 +207,31 @@ function withSearch(settings: Settings, providers: readonly string[], pinnedTo?:
     // Only the subscription's sign-in, never a key: with provider URL reuse, pi-web-access refuses
     // to search when that sign-in fails rather than fall back to `openaiApiKey` or `OPENAI_API_KEY`.
     // An explicit Responses URL turns that reuse off, so none is kept.
-    ...(pinnedTo === undefined
-      ? {}
-      : {
+    ...(pinned
+      ? {
           openaiResponsesUrl: null,
-          openaiSearchProviders: [pinnedTo],
+          openaiSearchProviders: [CHATGPT_PROVIDER],
           openaiUseProviderBaseUrl: true,
-        }),
+        }
+      : {}),
   });
+}
+
+/** pi-web-access's tools that search. */
+const SEARCH_TOOLS = ["web_search", "source_check"];
+
+/**
+ * The tools a job on `provider`'s models is not given: those that search, where only another
+ * provider's jobs may (`onlyForModelsOf`). pi-web-access reads one settings file for every job, and
+ * its own switch for this, `searchRouting.useCurrentModel`, neither covers a call that names a
+ * provider nor tells a subscription from an API key.
+ */
+export function withheldTools(
+  search: WebSearchCapability | undefined,
+  provider: string | undefined,
+): readonly string[] {
+  const only = search?.onlyForModelsOf;
+  return only === undefined || only === provider ? [] : SEARCH_TOOLS;
 }
 
 /** Jobs' network, as the Runner holds pi-web-access to it. */

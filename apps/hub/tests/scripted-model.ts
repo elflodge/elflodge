@@ -28,6 +28,12 @@ import { Effect } from "effect";
  */
 const PRICES = { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 };
 
+/** The scripted model's names, as a Batch and a Runner give them. */
+export const SCRIPTED_MODEL = { provider: "scripted", modelId: "scripted" };
+
+/** The scripted model as a Runner offers it. */
+export const SCRIPTED_MODELS = { [SCRIPTED_MODEL.provider]: [SCRIPTED_MODEL.modelId] };
+
 /**
  * A scripted model for a Runner's jobs, through pi-ai's faux provider: a test gives `faux` the
  * responses the model makes, in order, across all jobs; with none left, a job's model call fails.
@@ -35,7 +41,10 @@ const PRICES = { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 };
  * prices it, from its tokens at `PRICES`, and a job's cost grows as it runs.
  */
 export function scriptedModel() {
-  const faux = createFauxCore({ models: [{ id: "scripted", cost: PRICES }] });
+  const faux = createFauxCore({
+    provider: SCRIPTED_MODEL.provider,
+    models: [{ id: SCRIPTED_MODEL.modelId, cost: PRICES }],
+  });
   const models = createModels();
   models.setProvider(
     createProvider({
@@ -50,12 +59,11 @@ export function scriptedModel() {
       },
     }),
   );
-  const { provider, id } = faux.getModel();
   return {
     faux,
     // Every job runs on these same models, as the script is shared across jobs.
     jobModels: Effect.succeed(models),
-    model: { provider, modelId: id, thinkingLevel: "off" as const },
+    availableModels: Effect.succeed(SCRIPTED_MODELS),
   };
 }
 

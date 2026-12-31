@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { awaitWithContext, BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
-import { type AssistantMessage, type ModelThinkingLevel, type Models } from "@earendil-works/pi-ai";
+import { type AssistantMessage, type Models } from "@earendil-works/pi-ai";
 import {
   type AfterToolsDecision,
   configure,
@@ -29,10 +29,12 @@ import type { ExtensionHost } from "@elflodge/pi-durable-extension-adapter";
 import type { ContractRouterClient } from "@orpc/contract";
 import {
   type Artifact,
+  type AvailableModels,
   type Failure,
   type Intent,
   type JobContent,
   jsonTextSchema,
+  type Model,
   type Run,
   type runnerHttpContract,
 } from "contract";
@@ -72,6 +74,7 @@ import {
   submitClosing,
 } from "./journal.ts";
 import type { JobEnvironments } from "./sandbox.ts";
+import { type WebSearchCapability, withheldTools } from "./web-search.ts";
 
 // Runs a job's agent with pi-durable: one Harness and SQLite journal per job, so purging a job
 // deletes its file (pi-durable cannot delete a conversation) and the journal holds exactly the
@@ -80,17 +83,10 @@ import type { JobEnvironments } from "./sandbox.ts";
 // contract, as the hub checks the contract itself (ADR 0025), and ends the run once an output is
 // accepted (ADR 0009).
 
-/** The model every job on this Runner runs on, as Pi names it (ADR 0013). */
-export interface AgentModel {
-  provider: string;
-  modelId: string;
-  thinkingLevel: ModelThinkingLevel;
-}
-
 /** The Runner's HTTP calls to the hub; each client's link sends the key its calls need. */
 export type HubHttpClient = ContractRouterClient<typeof runnerHttpContract>;
 
-/** How the Runner runs every job's agent: where jobs keep their files, in which sandbox, and on which model. */
+/** How the Runner runs every job's agent: where jobs keep their files, in which sandbox, and on which models. */
 export interface AgentSettings {
   /** The directory holding one directory per job: its journal, its Workspace and its temp directory. */
   jobsDir: string;
@@ -101,9 +97,12 @@ export interface AgentSettings {
   environments: JobEnvironments;
   /** Makes the models a job's journal is opened with, kept until the scope closes (`RunnerOptions`). */
   jobModels: Effect.Effect<Models, never, Scope.Scope>;
-  model: AgentModel;
+  /** The models the Runner offers now, which a job's must be among to run (ADR 0013). */
+  availableModels: Effect.Effect<AvailableModels>;
   /** The Pi extensions every job's agent runs with, if the Runner loads any. */
   extensionHost?: ExtensionHost;
+  /** What web search through those extensions comes to, which some jobs' agents are not given. */
+  webSearch?: WebSearchCapability;
 }
 
 /**
@@ -483,8 +482,10 @@ export function openJob(
     const root = yield* Effect.promise(() =>
       harness.root(context, {
         agent: {
-          model: { provider: options.model.provider, modelId: options.model.modelId },
-          thinkingLevel: options.model.thinkingLevel,
+          ...(job.model && {
+            model: { provider: job.model.provider, modelId: job.model.modelId },
+            thinkingLevel: job.model.thinkingLevel,
+          }),
           instructions: jobInstructions,
           cwd: paths.workspace,
         },
@@ -525,13 +526,18 @@ export function openJob(
           return false;
         }, context),
       ));
-    // Why the job fails before its agent starts, if an extension failed as it loaded, or called
+    // The Batch's model, or, for a Batch created before Batches had one, the model the job started
+    // on, which its journal names.
+    const model = job.model ?? (yield* Effect.promise(() => root.agent(context))).model;
+    // Why the job fails before its agent starts. Either the Runner does not offer its model, though
+    // it did when the hub sent the job or the job started: Pi could still find a key for it in the
+    // environment, which the operator did not offer. Or an extension failed as it loaded, or called
     // what the adapter refuses, such as registering the Runner's own provider while its model URL is
     // replaced: its agent would run without what the operator gave it, as a Runner that cannot
     // prepare one refuses to start.
-    let notLoaded: Failure | undefined;
+    let cannotRun = modelNotOffered(model, yield* options.availableModels);
     const host = options.extensionHost;
-    if (host && !closed) {
+    if (host && !closed && !cannotRun) {
       // Acquired uninterruptibly, so extensions attached as the job is paused still close. Opening
       // them can fail outright, as when their worker cannot start them in time; that fails the job
       // the same way.
@@ -563,7 +569,17 @@ export function openJob(
         ),
       );
       if (loadFailure !== undefined)
-        notLoaded = { reason: "runFaulted", message: failureMessage(loadFailure) };
+        cannotRun = { reason: "runFaulted", message: failureMessage(loadFailure) };
+      // Set on every open, as the Runner's settings may have changed since the last. In `tools`,
+      // which no extension's own choice of active tools widens.
+      const withheld = withheldTools(options.webSearch, model?.provider);
+      yield* Effect.promise(async () => {
+        const { extensions } = await root.agent(context);
+        const remove = extensions
+          .flatMap(({ tools = [] }) => tools)
+          .filter(({ name }) => withheld.includes(name));
+        await root.configure({ tools: remove.length > 0 ? { remove } : null }, context);
+      });
     }
     // pi's plain abort leaves background work, such as a compaction, running, so this abort includes
     // it and waits until all of it has stopped: nothing then adds to the journal after the job's end
@@ -621,10 +637,11 @@ export function openJob(
       // not as a pause does: the work it cut off is aborted and settled, and the job fails naming
       // the limit, unless the agent's output was accepted meanwhile. The timeout counts from here,
       // so time spent waiting for a slot or while the Runner was down counts nothing. Each gives
-      // why the job failed, should its agent have no accepted output. A job whose extensions did
-      // not load runs nothing: work a restart left pending is stopped as at the job's end.
-      const failure: Failure = notLoaded
-        ? yield* stopWork.pipe(Effect.as(notLoaded))
+      // why the job failed, should its agent have no accepted output. A job whose model is not
+      // offered or whose extensions did not load runs nothing: work a restart left pending is
+      // stopped as at the job's end.
+      const failure: Failure = cannotRun
+        ? yield* stopWork.pipe(Effect.as(cannotRun))
         : yield* Effect.raceAllFirst([
             answered.pipe(Effect.map(failureOf)),
             Effect.sleep(Duration.seconds(options.runTimeoutSeconds)).pipe(
@@ -696,6 +713,28 @@ function failureOf(settled: SettledSubmissionRecord): Failure {
     reason: "runFaulted",
     message: failureMessage(text === undefined ? reason : `${reason}: ${text}`),
   };
+}
+
+/** Why a job on `model` cannot run here, if the Runner does not offer it now. */
+function modelNotOffered(
+  model: Model | undefined,
+  availableModels: AvailableModels,
+): Failure | undefined {
+  if (model === undefined) {
+    return {
+      reason: "modelFailed",
+      message: "The job has no model: its Batch was created before Batches had one.",
+    };
+  }
+  const { provider, modelId } = model;
+  return availableModels[provider]?.includes(modelId)
+    ? undefined
+    : {
+        reason: "modelFailed",
+        message: failureMessage(
+          `The Runner does not offer the model ${JSON.stringify(modelId)} of the provider ${JSON.stringify(provider)}.`,
+        ),
+      };
 }
 
 /** A job's cost so far, in US dollars: every model's and every tool's, as the hub adds them up. */

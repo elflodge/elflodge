@@ -8,6 +8,7 @@ import {
   startSystem,
   submitJob,
 } from "./harness.ts";
+import { SCRIPTED_MODELS } from "./scripted-model.ts";
 
 // A job sent to a Runner keeps the last status its Runner confirmed, and shows `statusUnknown` once
 // the hub has heard nothing of it for two minutes: from its Runner at all, or about this job. The
@@ -31,7 +32,11 @@ async function placedJob() {
   const job = await submitJob(client, SUBMISSION);
   const { runnerId, socket } = await system.connectRunner();
   const runner = protocolClient(socket);
-  const { runs } = await runner.request("sync", { held: [], free: 1 }, 10_000);
+  const { runs } = await runner.request(
+    "sync",
+    { held: [], free: 1, availableModels: SCRIPTED_MODELS },
+    10_000,
+  );
   const [run] = runs;
   if (run?.jobId !== job.id) throw new Error("The job was not placed");
   return { client, job, runnerId, socket, runner, run: { jobId: run.jobId, runId: run.runId } };

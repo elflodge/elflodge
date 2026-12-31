@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@earendil-works/chord": "catalog:",
+    "@earendil-works/pi-ai": "catalog:",
     "@orpc/client": "catalog:",
     "@orpc/contract": "catalog:",
     "@orpc/json-schema": "catalog:",

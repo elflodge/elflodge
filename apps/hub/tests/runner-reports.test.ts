@@ -19,7 +19,7 @@ import { WebSocketServer } from "ws";
 import * as z from "zod/mini";
 
 import { entryKinds } from "./entries.ts";
-import { callTool, scriptedModel } from "./scripted-model.ts";
+import { callTool, SCRIPTED_MODEL, scriptedModel } from "./scripted-model.ts";
 
 /** Whether `report` carries the job's success, the end the Runner writes for its accepted output. */
 function carriesSuccess(report: JobReport) {
@@ -35,7 +35,13 @@ const RUN = {
   jobId: randomUUID(),
   runId: randomUUID(),
   intent: "run" as const,
-  job: { instructions: null, input: "hello", files: [], outputContract: { schema: {} } },
+  job: {
+    model: { ...SCRIPTED_MODEL, thinkingLevel: "off" as const },
+    instructions: null,
+    input: "hello",
+    files: [],
+    outputContract: { schema: {} },
+  },
   runTimeoutSeconds: 1800,
   modelBudgetUsd: 1,
 };
@@ -96,14 +102,14 @@ async function runAgainstStandIn(
   await writeFile(path.join(dataDir, "runner.json"), JSON.stringify(registration));
   const address = hub.address();
   if (address === null || typeof address === "string") throw new Error("no port");
-  const { faux, jobModels, model } = scriptedModel();
+  const { faux, jobModels, availableModels } = scriptedModel();
   faux.setResponses([callTool("submit_output", { value: {} })]);
   const runner = await startRunner({
     hubUrl: `http://127.0.0.1:${address.port}`,
     registrationKey: "unused",
     dataDir,
     jobModels,
-    model,
+    availableModels,
   });
   try {
     await finished;

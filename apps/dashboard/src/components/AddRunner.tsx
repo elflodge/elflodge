@@ -62,8 +62,7 @@ HUB_URL=`,
     hub,
     {
       text: `
-RUNNER_MODEL_PROVIDER=openrouter
-RUNNER_MODEL_ID=openrouter/free
+RUNNER_MODEL_PROVIDERS=openrouter
 RUNNER_EXTENSIONS_DIR=/app/extensions
 EOF
   printf 'RUNNER_REGISTRATION_KEY=%s\\n' >> runner.env \\
@@ -278,7 +277,7 @@ function Instructions(
           says how to open the hub to one.
         </p>
         <p>
-          Its jobs run on OpenRouter's free models. To use another model, follow{" "}
+          It offers OpenRouter's models. To offer another provider's, follow{" "}
           <SdkButton
             disabled={props.pending}
             render={(link) => (

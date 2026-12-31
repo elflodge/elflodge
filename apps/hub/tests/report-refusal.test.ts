@@ -3,6 +3,7 @@ import { afterAll, assert, beforeAll, expect, test } from "vite-plus/test";
 import type WebSocket from "ws";
 
 import { type OneJob, protocolClient, startSystem, submitJob } from "./harness.ts";
+import { SCRIPTED_MODELS } from "./scripted-model.ts";
 
 // A Runner's report carries every job it holds, so the hub reads each job's on its own: one it
 // cannot apply is refused alone, and the Runner's other jobs keep reporting. A failure the job's
@@ -55,7 +56,11 @@ test.each([
   const { socket } = await system.connectRunner();
   const runner = protocolClientNesting(socket, depth);
 
-  const { runs } = await runner.request("sync", { held: [], free: 2 }, 10_000);
+  const { runs } = await runner.request(
+    "sync",
+    { held: [], free: 2, availableModels: SCRIPTED_MODELS },
+    10_000,
+  );
   const held = runs.map(({ jobId, runId }) => ({ jobId, runId }));
   const runOf = (jobId: string) => {
     const run = held.find((ref) => ref.jobId === jobId);
@@ -118,7 +123,11 @@ test("a failure the job's journal did not record fails the job with its reason a
   const { id } = await submitJob(client, SUBMISSION);
   const { socket } = await system.connectRunner();
   const runner = protocolClientNesting(socket, undefined);
-  const { runs } = await runner.request("sync", { held: [], free: 1 }, 10_000);
+  const { runs } = await runner.request(
+    "sync",
+    { held: [], free: 1, availableModels: SCRIPTED_MODELS },
+    10_000,
+  );
   const held = runs.map(({ jobId, runId }) => ({ jobId, runId }));
   const failure = {
     timestamp: Date.now(),

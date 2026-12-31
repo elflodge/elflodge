@@ -148,15 +148,19 @@ describe.skipIf(inject("hub") !== "node")("the Docker images", () => {
       .withEnvironment({
         HUB_URL: "http://hub:8787",
         RUNNER_REGISTRATION_KEY: key,
-        // Pi needs a model it knows and a key for its provider; no job runs here.
-        RUNNER_MODEL_PROVIDER: "openrouter",
-        RUNNER_MODEL_ID: "openrouter/free",
+        // It offers the provider's models; no job runs here.
+        RUNNER_MODEL_PROVIDERS: "openrouter",
         OPENROUTER_API_KEY: "not a key",
       })
       .start();
     // A Runner registers under its host's name, which Docker makes the start of the container's ID.
     await expect
       .poll(() => owner.runners.list(), { timeout: 30_000 })
-      .toMatchObject([{ name: runner.getId().slice(0, 12) }]);
+      .toMatchObject([
+        {
+          name: runner.getId().slice(0, 12),
+          availableModels: { openrouter: expect.arrayContaining(["openrouter/free"]) },
+        },
+      ]);
   });
 });

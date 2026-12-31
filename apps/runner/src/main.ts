@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 
 import type { AuthInteraction } from "@earendil-works/pi-ai";
-import { MODEL_THINKING_LEVELS } from "@earendil-works/pi-ai/providers/model-schema";
 import { CredentialSynchronizationError } from "@earendil-works/pi-coding-agent";
 import * as NodeChildProcessSpawner from "@effect/platform-node-shared/NodeChildProcessSpawner";
 import * as NodeFileSystem from "@effect/platform-node-shared/NodeFileSystem";
@@ -35,18 +34,18 @@ import { Command, Flag } from "effect/cli";
 import * as Prompt from "effect/cli/Prompt";
 
 import packageJson from "../package.json" with { type: "json" };
-import { createRunnerAuth, readApiKey } from "./auth.ts";
+import { createRunnerAuth, providerAtUrl, readApiKey } from "./auth.ts";
 import { fileCredentialStore } from "./credentials.ts";
 import { DEFAULT_NETWORK_SETTINGS, DEFAULT_SANDBOX_SETTINGS, runRunner } from "./index.ts";
-import { acquireJobModels, acquireModelRuntime } from "./models.ts";
+import { acquireJobModels, acquireModelRuntime, offeredModels } from "./models.ts";
 import { formatException, NETWORK_MODES, NetworkException, parseException } from "./network.ts";
 import { checkSandbox } from "./sandbox.ts";
 
 // Runs a Runner from the environment; `register` discards its own key and registers it again, and
-// `login` signs in to the model's provider. A stop signal interrupts
+// `login` signs in to a model provider. A stop signal interrupts
 // a Runner: it closes its connection, so the hub drops it at once, and stops its jobs. Effect's Node
-// runtime logs a failure's cause and sets the exit code. The model is named as Pi names it; Pi reads
-// the provider's key from the environment, or uses the sign-in `login` saved.
+// runtime logs a failure's cause and sets the exit code. Providers and models are named as Pi names
+// them; Pi reads a provider's key from the environment, or uses what `login` saved.
 
 /**
  * What `error`, a missing or malformed setting, finds wrong with the settings, on one line, as the
@@ -64,9 +63,6 @@ function settingsProblems(error: Config.ConfigError): string {
     .join("; ");
 }
 
-/** How hard the model thinks unless `RUNNER_THINKING_LEVEL` says otherwise: Pi's coding agent's default. */
-const DEFAULT_THINKING_LEVEL = "medium";
-
 /** The file in the Runner's data directory holding its provider credentials. */
 const CREDENTIALS_FILE = "auth.json";
 
@@ -76,7 +72,10 @@ const INSTALLATION_FILE = "installation_id";
 /** Where the Runner keeps what must survive restarts. */
 const dataDirSetting = Config.String("RUNNER_DATA_DIR").pipe(Config.withDefault("data"));
 
-/** Where the Runner calls its provider's models instead of the provider's own URL, if anywhere. */
+/**
+ * `RUNNER_MODEL_BASE_URL`: where the Runner calls the models of the one provider
+ * `RUNNER_MODEL_PROVIDERS` names instead of the provider's own URL, if anywhere (`providerAtUrl`).
+ */
 const modelBaseUrlSetting = Config.schema(
   Schema.URL.check(
     Schema.makeFilter((url) => url.protocol === "http:" || url.protocol === "https:", {
@@ -98,29 +97,37 @@ const extensionsSetting = Config.all({
 });
 
 /**
- * `RUNNER_WEB_SEARCH`: the providers jobs may search the web through, separated by commas, such as
- * `brave,exa`, lowercased as pi-web-access reads them, and each named once. Split here rather than
- * by `Config.Array`, which also accepts a structured array and so adds "Expected array" to every
- * error in an environment value.
+ * Providers' names separated by commas. Split here rather than by `Config.Array`, which also accepts
+ * a structured array and so adds "Expected array" to every error in an environment value.
  */
-const webSearchSetting = Config.schema(
-  Schema.String.pipe(
-    Schema.decodeTo(
-      Schema.Array(
-        Schema.Trim.pipe(
-          Schema.check(Schema.isNonEmpty({ message: "Expected a provider's name between commas" })),
-        ),
-      ).pipe(
-        Schema.refine(Array.isReadonlyArrayNonEmpty, { message: "Expected a provider's name" }),
+const ProviderNames = Schema.String.pipe(
+  Schema.decodeTo(
+    Schema.Array(
+      Schema.Trim.pipe(
+        Schema.check(Schema.isNonEmpty({ message: "Expected a provider's name between commas" })),
       ),
-      {
-        decode: SchemaGetter.split(),
-        encode: SchemaGetter.transform((names: readonly string[]) => names.join(",")),
-      },
-    ),
+    ).pipe(Schema.refine(Array.isReadonlyArrayNonEmpty, { message: "Expected a provider's name" })),
+    {
+      decode: SchemaGetter.split(),
+      encode: SchemaGetter.transform((names: readonly string[]) => names.join(",")),
+    },
   ),
-  "RUNNER_WEB_SEARCH",
-).pipe(
+);
+
+/**
+ * `RUNNER_MODEL_PROVIDERS`: the model providers the Runner offers beside those it is signed in to
+ * with `login`, as Pi names them, such as `openrouter`: those whose keys are in its environment.
+ */
+const modelProvidersSetting = Config.schema(ProviderNames, "RUNNER_MODEL_PROVIDERS").pipe(
+  Config.map((names): readonly string[] => Array.dedupe(names)),
+  Config.withDefault([]),
+);
+
+/**
+ * `RUNNER_WEB_SEARCH`: the providers jobs may search the web through, such as `brave,exa`,
+ * lowercased as pi-web-access reads them, and each named once.
+ */
+const webSearchSetting = Config.schema(ProviderNames, "RUNNER_WEB_SEARCH").pipe(
   Config.map((names) => Array.dedupe(Array.map(names, (name) => name.toLowerCase()))),
   Config.option,
 );
@@ -128,7 +135,8 @@ const webSearchSetting = Config.schema(
 /**
  * Reads `RUNNER_WEB_SEARCH` from the process's environment, keeping an empty value, which Effect
  * otherwise reads as unset: an empty value, such as a template's unfilled variable, may be meant as
- * "off", and on a ChatGPT subscription unset turns search on, so the Runner refuses it instead.
+ * "off", and unset leaves search on for jobs on a ChatGPT subscription, so the Runner refuses it
+ * instead.
  * Unlike the other settings, it ignores a `ConfigProvider` the caller provides: keeping empty
  * values is an option of the provider, not of one setting, and keeping them for every setting
  * would change how the others read.
@@ -158,7 +166,7 @@ const NetworkExceptionEntry = Schema.Trim.pipe(
  * `RUNNER_NETWORK_EXCEPTIONS`: the address ranges jobs may reach although they are local or
  * private, separated by commas, such as `10.20.0.0/16,192.168.1.10:8080`, a range on every port
  * and a single address, a `/32` or `/128`, on every port or the one it names. Split as
- * `RUNNER_WEB_SEARCH` is, for the same reason.
+ * `ProviderNames` is, for the same reason.
  */
 const networkExceptionsSetting = Config.schema(
   Schema.String.pipe(
@@ -176,12 +184,8 @@ const runnerSettings = Config.all({
   registrationKey: Config.Redacted("RUNNER_REGISTRATION_KEY"),
   dataDir: dataDirSetting,
   maxJobs: Config.Int("RUNNER_MAX_JOBS").pipe(Config.option),
-  provider: Config.NonEmptyString("RUNNER_MODEL_PROVIDER"),
-  modelId: Config.NonEmptyString("RUNNER_MODEL_ID"),
+  modelProviders: modelProvidersSetting,
   modelBaseUrl: modelBaseUrlSetting,
-  thinkingLevel: Config.Literals(MODEL_THINKING_LEVELS, "RUNNER_THINKING_LEVEL").pipe(
-    Config.withDefault(DEFAULT_THINKING_LEVEL),
-  ),
   // Separated as `PATH` is, by `:` (`;` on Windows).
   extraReadPaths: Config.String("RUNNER_JOB_READ_PATHS").pipe(
     Config.map((paths) => paths.split(path.delimiter).filter(Boolean)),
@@ -310,8 +314,18 @@ const hasTerminal = () => process.stdin.isTTY && process.stdout.isTTY;
 
 const authSettings = Config.all({
   dataDir: dataDirSetting,
-  provider: Config.NonEmptyString("RUNNER_MODEL_PROVIDER"),
+  modelProviders: modelProvidersSetting,
+  modelBaseUrl: modelBaseUrlSetting,
 });
+
+/** The URL the Runner calls `provider`'s models at instead of its own, if its settings give one. */
+function baseUrlOf(provider: string, settings: Config.Success<typeof authSettings>) {
+  const atUrl = providerAtUrl(
+    settings.modelProviders,
+    Option.getOrUndefined(settings.modelBaseUrl),
+  );
+  return atUrl?.provider === provider ? atUrl.baseUrl : undefined;
+}
 
 /**
  * Whether `error` is Pi's report that a login or logout changed the saved credentials, after which
@@ -372,58 +386,74 @@ function loginProvider(
   );
 }
 
-const login = (withApiKey: boolean) =>
+const login = (provider: string, withApiKey: boolean) =>
   Effect.gen(function* () {
     const settings = yield* authSettings;
-    const baseUrl = Option.getOrUndefined(yield* modelBaseUrlSetting);
     const { auth } = yield* runnerAuth(settings.dataDir);
-    yield* loginProvider(auth, { ...settings, baseUrl }, withApiKey);
+    const { dataDir } = settings;
+    yield* loginProvider(
+      auth,
+      { dataDir, provider, baseUrl: baseUrlOf(provider, settings) },
+      withApiKey,
+    );
   }).pipe(Effect.scoped);
 
-const logout = Effect.gen(function* () {
-  const { dataDir, provider } = yield* authSettings;
-  const { auth } = yield* runnerAuth(dataDir);
-  yield* auth.logout(provider).pipe(
-    Effect.catchIf(isUnsynchronizedChange, () => Effect.sync(noteUnsynchronizedChange)),
-    Effect.catch(() => refuse("Could not remove saved provider authentication.")),
-  );
-  console.log(
-    `Saved authentication removed for "${provider}". Environment authentication, if configured, still applies.`,
-  );
-}).pipe(Effect.scoped);
+const logout = (provider: string) =>
+  Effect.gen(function* () {
+    const { dataDir } = yield* authSettings;
+    const { auth } = yield* runnerAuth(dataDir);
+    yield* auth.logout(provider).pipe(
+      Effect.catchIf(isUnsynchronizedChange, () => Effect.sync(noteUnsynchronizedChange)),
+      Effect.catch(() => refuse("Could not remove saved provider authentication.")),
+    );
+    console.log(
+      `Saved authentication removed for "${provider}". The Runner still offers its models where RUNNER_MODEL_PROVIDERS names it and its environment authenticates it.`,
+    );
+  }).pipe(Effect.scoped);
 
 const authStatus = Effect.gen(function* () {
-  const { dataDir, provider } = yield* authSettings;
-  const { auth } = yield* runnerAuth(dataDir);
-  const status = yield* auth
-    .status(provider)
-    .pipe(
+  const { dataDir, modelProviders } = yield* authSettings;
+  const { auth, credentials } = yield* runnerAuth(dataDir);
+  const saved = yield* Effect.tryPromise(() => credentials.list()).pipe(
+    Effect.catch(() => refuse("Could not read the saved provider authentication.")),
+  );
+  const providers = Array.dedupe([...modelProviders, ...saved.map(({ providerId }) => providerId)]);
+  if (providers.length === 0) console.log(NOTHING_OFFERED);
+  yield* Effect.forEach(providers, (provider) =>
+    auth.status(provider).pipe(
       Effect.catch(() => refuse(`Could not inspect authentication for provider "${provider}".`)),
-    );
-  console.log(
-    status.configured
-      ? `Provider ${status.provider}: configured (${status.type}; source: ${status.source ?? "unspecified"}). Not validated.`
-      : `Provider ${status.provider}: no authentication configured.`,
+      Effect.map((status) =>
+        console.log(
+          status.configured
+            ? `Provider ${status.provider}: configured (${status.type}; source: ${status.source ?? "unspecified"}). Not validated.`
+            : `Provider ${status.provider}: no authentication configured.`,
+        ),
+      ),
+    ),
   );
 }).pipe(Effect.scoped);
 
-const authCheck = (offerLogin: boolean) =>
+/** What an operator whose Runner offers no models is told. */
+const NOTHING_OFFERED =
+  "The Runner offers no models, so it gets no new jobs. Sign in to a provider with login, or name one whose key is in the Runner's environment in RUNNER_MODEL_PROVIDERS.";
+
+const authCheck = (options: { provider: string; model: string; login: boolean }) =>
   Effect.gen(function* () {
+    const { provider } = options;
     const settings = yield* authSettings;
-    const modelId = yield* Config.NonEmptyString("RUNNER_MODEL_ID");
-    const baseUrl = Option.getOrUndefined(yield* modelBaseUrlSetting);
+    const baseUrl = baseUrlOf(provider, settings);
     const { auth } = yield* runnerAuth(settings.dataDir);
-    const selection = { provider: settings.provider, modelId, baseUrl };
+    const selection = { provider, modelId: options.model, baseUrl };
     let problem = yield* auth.prepareModel(selection);
-    if (problem?.kind === "missing" && offerLogin && hasTerminal()) {
+    if (problem?.kind === "missing" && options.login && hasTerminal()) {
       const confirmed = yield* Prompt.run(
-        Prompt.Confirm({ message: `No authentication for ${settings.provider}. Log in now?` }),
+        Prompt.Confirm({ message: `No authentication for ${provider}. Log in now?` }),
       ).pipe(
         Effect.provide(terminalLayer),
         Effect.catch(() => refuse("Login cancelled.")),
       );
       if (confirmed) {
-        yield* loginProvider(auth, { ...settings, baseUrl });
+        yield* loginProvider(auth, { dataDir: settings.dataDir, provider, baseUrl });
         problem = yield* auth.prepareModel(selection);
       }
     }
@@ -454,25 +484,38 @@ const run = (options: { register: boolean; healthcheck: boolean }) =>
         "RUNNER_NETWORK_EXCEPTIONS is set with RUNNER_NETWORK=none, which gives jobs no network to open ranges in.",
       );
     }
+    const { modelProviders } = settings;
+    const baseUrl = Option.getOrUndefined(settings.modelBaseUrl);
     const { credentials, auth } = yield* runnerAuth(settings.dataDir);
-    const selection = {
-      provider: settings.provider,
-      modelId: settings.modelId,
-      baseUrl: Option.getOrUndefined(settings.modelBaseUrl),
-    };
-    const problem = yield* auth.prepareModel(selection);
-    if (problem) return yield* refuse(problem.message);
+    const problem = yield* auth
+      .settingsProblem(modelProviders, baseUrl)
+      .pipe(Effect.catch(() => refuse("Pi cannot read the saved provider authentication.")));
+    if (problem) return yield* refuse(problem);
+    const atUrl = providerAtUrl(modelProviders, baseUrl);
+    const offered = offeredModels(
+      yield* acquireJobModels(credentials, atUrl),
+      credentials,
+      modelProviders,
+    );
+    let lastOffered = yield* offered.pipe(
+      Effect.catch(() => refuse("Pi cannot read the saved provider authentication.")),
+    );
+    // Started all the same: a login offers models without a restart, and the jobs the Runner holds
+    // still end, are paused and are deleted.
+    if (Object.keys(lastOffered).length === 0) yield* Effect.logWarning(NOTHING_OFFERED);
+    // As it runs (`RunnerOptions`), a read that fails changes nothing: the jobs' own model calls,
+    // which read the same credentials, say what is wrong.
+    const availableModels = offered.pipe(
+      Effect.tap((models) => Effect.sync(() => (lastOffered = models))),
+      Effect.orElseSucceed(() => lastOffered),
+    );
     const ready = yield* Latch.make(false);
     const running = runRunner({
       hubUrl: settings.hubUrl,
       registrationKey: Redacted.value(settings.registrationKey),
       dataDir: settings.dataDir,
-      jobModels: acquireJobModels(credentials, selection),
-      model: {
-        provider: settings.provider,
-        modelId: settings.modelId,
-        thinkingLevel: settings.thinkingLevel,
-      },
+      jobModels: acquireJobModels(credentials, atUrl),
+      availableModels,
       maxJobs: Option.getOrUndefined(settings.maxJobs),
       sandbox: {
         extraReadPaths: settings.extraReadPaths,
@@ -524,6 +567,10 @@ const healthcheck = Flag.Boolean("healthcheck").pipe(
   ),
 );
 
+const providerFlag = Flag.String("provider").pipe(
+  Flag.withDescription("The model provider, as Pi names it, such as openrouter."),
+);
+
 const runner = Command.make("runner", { healthcheck }, (flags) =>
   run({ register: false, ...flags }),
 ).pipe(
@@ -537,28 +584,35 @@ const runner = Command.make("runner", { healthcheck }, (flags) =>
     Command.make(
       "login",
       {
+        provider: providerFlag,
         withApiKey: Flag.Boolean("with-api-key").pipe(
           Flag.withDefault(false),
           Flag.withDescription("Read a provider API key from stdin instead of asking for it."),
         ),
       },
-      ({ withApiKey }) => login(withApiKey),
-    ).pipe(Command.withDescription("Sign in to the model's provider, or save its API key.")),
-    Command.make("logout", {}, () => logout).pipe(
+      ({ provider, withApiKey }) => login(provider, withApiKey),
+    ).pipe(
+      Command.withDescription(
+        "Sign in to a model provider, or save its API key, and offer its models.",
+      ),
+    ),
+    Command.make("logout", { provider: providerFlag }, ({ provider }) => logout(provider)).pipe(
       Command.withDescription("Remove the provider authentication login saved."),
     ),
     Command.make(
       "auth-check",
       {
+        provider: providerFlag,
+        model: Flag.String("model").pipe(Flag.withDescription("The model, as Pi names it.")),
         login: Flag.Boolean("login").pipe(
           Flag.withDefault(false),
           Flag.withDescription("Offer to log in when no authentication is configured."),
         ),
       },
-      (flags) => authCheck(flags.login),
+      authCheck,
     ).pipe(
       Command.withDescription(
-        "Resolve the model's authentication as startup does, without starting the Runner.",
+        "Check that the Runner can authenticate to a model's provider, without starting it.",
       ),
     ),
     Command.make("sandbox-check", {}, () => sandboxCheck).pipe(
@@ -568,7 +622,7 @@ const runner = Command.make("runner", { healthcheck }, (flags) =>
     ),
     Command.make("auth-status", {}, () => authStatus).pipe(
       Command.withDescription(
-        "Show how the model's provider is authenticated, without validating it.",
+        "Show how the providers the Runner offers are authenticated, without validating it.",
       ),
     ),
   ]),

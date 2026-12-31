@@ -13,6 +13,7 @@ import { createAuthClient } from "better-auth/client";
 import { organizationClient } from "better-auth/client/plugins";
 import {
   apiContract,
+  type AvailableModels,
   createJsonRpcClient,
   createProblemDetailsLink,
   hubNotifications,
@@ -40,7 +41,7 @@ import { DB_SCHEMA, openDatabase } from "../src/db/database.ts";
 import { JobId, RunnerId } from "../src/db/types.ts";
 import { GONE_AFTER_MS } from "../src/runners.ts";
 import { setUpOrganization } from "../src/setup.ts";
-import { scriptedModel } from "./scripted-model.ts";
+import { SCRIPTED_MODEL, SCRIPTED_MODELS, scriptedModel } from "./scripted-model.ts";
 
 /** Match the fields a caller reads from the body of an oRPC error response. */
 export function problemResponse(body: object) {
@@ -94,14 +95,16 @@ export async function backdateJobContact(jobIds: string[], runnerId?: string) {
   const db = database.withSchema(DB_SCHEMA);
   const back = new Date(Date.now() - 3 * 60_000);
   const ids = jobIds.map(JobId);
-  await db.updateTable("job").set({ placedAt: back }).where("id", "in", ids).execute();
-  await db
-    .updateTable("jobProgress")
-    .set({ lastReportedAt: back })
-    .where("jobId", "in", ids)
-    // Before the first report, placement alone determines when the job was last heard from.
-    .where("lastReportedAt", "is not", null)
-    .execute();
+  if (ids.length > 0) {
+    await db.updateTable("job").set({ placedAt: back }).where("id", "in", ids).execute();
+    await db
+      .updateTable("jobProgress")
+      .set({ lastReportedAt: back })
+      .where("jobId", "in", ids)
+      // Before the first report, placement alone determines when the job was last heard from.
+      .where("lastReportedAt", "is not", null)
+      .execute();
+  }
   if (runnerId !== undefined) {
     await db
       .updateTable("runner")
@@ -161,7 +164,7 @@ export interface FileContent {
 }
 
 /** One job as the tests submit it: its agent's fields and its own, its custom ID optional. */
-export type OneJob = AgentInput &
+export type OneJob = Omit<AgentInput, "thinkingLevel"> &
   Omit<JobInput, "customId" | "files"> & {
     customId?: string;
     /** The job's Input files, uploaded before it is added. */
@@ -207,10 +210,12 @@ async function uploaded(client: ApiClient, files: readonly FileContent[]) {
  * the add. Returns the job's IDs from the add's answer, with the Batch's ID.
  */
 export async function submitJob(client: ApiClient, job: OneJob) {
-  const { instructions, outputContract, runTimeoutSeconds, modelBudgetUsd, files, ...rest } = job;
+  const { instructions, model, outputContract, runTimeoutSeconds, modelBudgetUsd, files, ...rest } =
+    job;
   const own = { ...rest, files: await uploaded(client, files ?? []) };
   const agent = {
     outputContract,
+    ...(model === undefined ? {} : { model }),
     ...(instructions === undefined ? {} : { instructions }),
     ...(runTimeoutSeconds === undefined ? {} : { runTimeoutSeconds }),
     ...(modelBudgetUsd === undefined ? {} : { modelBudgetUsd }),
@@ -347,6 +352,20 @@ export function startSystem(
     const socket = await openSocket(key);
     if (socket instanceof Response) throw new Error(`Hub refused the WebSocket: ${socket.status}`);
     return { runnerId, key, socket };
+  }
+
+  /**
+   * Connects a Runner that offers `availableModels` and takes no job, so jobs on them wait for
+   * nothing but a free slot.
+   */
+  async function offerModels(availableModels: AvailableModels = SCRIPTED_MODELS) {
+    const { runnerId, socket } = await connectRunner();
+    const offer = async (offered: AvailableModels) => {
+      const load = { held: [], free: 0, availableModels: offered };
+      await protocolClient(socket).request("sync", load, 10_000);
+    };
+    await offer(availableModels);
+    return { runnerId, offer, close: () => socket.close(1000) };
   }
 
   /** Signs in with `credentials`, returning the session cookie a member's requests carry. */
@@ -500,7 +519,12 @@ export function startSystem(
     authClient,
     makeSessionDueForRenewal,
     addMember,
-    async start({ keepDatabase = false } = {}) {
+    /**
+     * Starts the hub, by default with the scripted model as the Organization's default, on which a
+     * Batch that names none runs, and with a Runner that offers it and has disconnected, so a test
+     * can create Batches before it starts a Runner. `offerModel: false` leaves the hub with neither.
+     */
+    async start({ keepDatabase = false, offerModel = true } = {}) {
       const databaseUrl = inject("databaseUrl");
       if (!keepDatabase) await clearDatabase(databaseUrl);
       const settings = { ...HUB_SETTINGS, ...options.hubVars };
@@ -519,6 +543,13 @@ export function startSystem(
       // From the hub's origin, as the dashboard's requests are, which the hub's CSRF check requires
       // of a member's unsafe request without a JSON body.
       owner = client({ cookie: ownerCookie, origin: HUB_ORIGIN });
+      if (!offerModel || keepDatabase) return;
+      const { runnerId, close } = await offerModels();
+      close();
+      await owner.models.setDefault({
+        defaultModel: { ...SCRIPTED_MODEL, thinkingLevel: "off" },
+      });
+      await backdateJobContact([], runnerId);
     },
     async stop() {
       // Both at once: a Runner that does not stop then fails the hook without keeping the hub's
@@ -543,7 +574,7 @@ export function startSystem(
         registrationKey: await createRegistrationKey(),
         dataDir: runnerDataDir,
         jobModels: scripted.jobModels,
-        model: scripted.model,
+        availableModels: scripted.availableModels,
         heartbeatIntervalMs: options.heartbeatIntervalMs,
         ...runnerOptions,
       });
@@ -563,6 +594,7 @@ export function startSystem(
       return path.join(runnerDataDir, "jobs", jobId, "workspace");
     },
     connectRunner,
+    offerModels,
     /**
      * Registers a Runner speaking the protocol on a socket of its own (`connectRunner`), whose reports
      * carry the usage a test gives. `place` takes the job `jobId` from the hub; `start` reports a
@@ -602,7 +634,11 @@ export function startSystem(
         close: () => socket.close(1000),
         async place(jobId: string): Promise<Run> {
           // Jobs other tests left queued may be sent too.
-          const { runs } = await protocol.request("sync", { held: [], free: 100 }, 10_000);
+          const { runs } = await protocol.request(
+            "sync",
+            { held: [], free: 100, availableModels: SCRIPTED_MODELS },
+            10_000,
+          );
           const run = runs.find((each) => each.jobId === jobId);
           if (!run) throw new Error(`The hub did not send the job ${jobId}`);
           return { jobId, runId: run.runId, position: run.position };

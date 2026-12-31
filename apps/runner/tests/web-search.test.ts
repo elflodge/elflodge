@@ -8,10 +8,11 @@ import {
   planWebSearch,
   type WebSearchInput,
   heldToSandbox,
+  withheldTools,
 } from "../src/web-search.ts";
 
 // Web search may spend money and send jobs' queries elsewhere, so it goes only where the operator
-// said, once, and otherwise only through the ChatGPT subscription the jobs' model already runs on,
+// said, once, and otherwise only for jobs whose model runs on a ChatGPT subscription, through it,
 // never through a key. These hold the Runner to that.
 
 const defaults = {
@@ -24,7 +25,7 @@ const plan = (input: Partial<WebSearchInput>) =>
     settings: defaults,
     chosen: false,
     providers: undefined,
-    subscription: undefined,
+    signedInToChatGpt: false,
     ...input,
   });
 
@@ -42,8 +43,8 @@ test("named providers turn search on through exactly them, in order", () => {
   });
 });
 
-test("on the defaults, a ChatGPT subscription searches through its sign-in only, never a key", () => {
-  expect(Result.getOrThrow(plan({ subscription: "openai-codex" })).settings).toEqual({
+test("on the defaults, search goes through a ChatGPT sign-in only, never a key", () => {
+  expect(Result.getOrThrow(plan({})).settings).toEqual({
     tools: on,
     pdf: { provider: "unpdf" },
     webSearch: { allowedProviders: ["openai"] },
@@ -56,19 +57,23 @@ test("on the defaults, a ChatGPT subscription searches through its sign-in only,
   });
 });
 
-test("naming openai on a subscription Runner searches through its sign-in only", () => {
+test("naming openai on a Runner signed in to ChatGPT searches through its sign-in only", () => {
   expect(
-    Result.getOrThrow(plan({ providers: ["openai"], subscription: "openai-codex" })).settings,
+    Result.getOrThrow(plan({ providers: ["openai"], signedInToChatGpt: true })).settings,
   ).toMatchObject({ openaiSearchProviders: ["openai-codex"], openaiUseProviderBaseUrl: true });
 });
 
-test("without a subscription or named providers, search stays off", () => {
-  expect(Result.getOrThrow(plan({})).settings).toBeUndefined();
+test("on the defaults, only jobs on a ChatGPT subscription get the tools that search", () => {
+  const { capability } = Result.getOrThrow(plan({}));
+  expect(withheldTools(capability, "openai-codex")).toEqual([]);
+  expect(withheldTools(capability, "openrouter")).toEqual(["web_search", "source_check"]);
+  const named = Result.getOrThrow(plan({ providers: ["openai"], signedInToChatGpt: true }));
+  expect(withheldTools(named.capability, "openrouter")).toEqual([]);
 });
 
 test("the operator's own settings are used as given", () => {
   expect(
-    Result.getOrThrow(plan({ chosen: true, subscription: "openai-codex" })).settings,
+    Result.getOrThrow(plan({ chosen: true, signedInToChatGpt: true })).settings,
   ).toBeUndefined();
 });
 
@@ -83,7 +88,7 @@ test("named providers and the operator's own settings together are refused", () 
 const capability = (input: Partial<WebSearchInput>) => Result.getOrThrow(plan(input)).capability;
 
 test("search is reported off only when neither searching tool is on", () => {
-  expect(capability({})).toEqual({ enabled: false });
+  expect(capability({ chosen: true })).toEqual({ enabled: false });
   const sourceCheckOnly = {
     tools: { webSearch: { enabled: false }, sourceCheck: { enabled: true } },
   };
@@ -92,8 +97,8 @@ test("search is reported off only when neither searching tool is on", () => {
 
 test("search the Runner confines to a subscription's sign-in is reported as never billed to a key", () => {
   const confined = { enabled: true, allowedProviders: ["openai"], openai: { mayUseApiKey: false } };
-  expect(capability({ subscription: "openai-codex" })).toEqual(confined);
-  expect(capability({ providers: ["openai"], subscription: "openai-codex" })).toEqual(confined);
+  expect(capability({})).toEqual({ ...confined, onlyForModelsOf: "openai-codex" });
+  expect(capability({ providers: ["openai"], signedInToChatGpt: true })).toEqual(confined);
 });
 
 test("named providers are reported as the only ones, with OpenAI billing only when openai is one", () => {
@@ -105,7 +110,7 @@ test("named providers are reported as the only ones, with OpenAI billing only wh
 });
 
 test("the operator's own settings may always bill a key, even confined as the Runner would", () => {
-  const confined = Result.getOrThrow(plan({ subscription: "openai-codex" })).settings ?? {};
+  const confined = Result.getOrThrow(plan({})).settings ?? {};
   expect(capability({ settings: confined, chosen: true })).toEqual({
     enabled: true,
     allowedProviders: ["openai"],

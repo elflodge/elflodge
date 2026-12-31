@@ -115,6 +115,7 @@ export function setSpendLimit(
 }
 
 function selectSpendLimit(db: Kysely<Database>): Promise<SpendLimit> {
+  const now = new Date();
   return db
     .selectNoFrom((eb) => [
       eb
@@ -136,14 +137,18 @@ function selectSpendLimit(db: Kysely<Database>): Promise<SpendLimit> {
         )
         .where((job) =>
           job(
-            blockedByOf({
-              status: job.ref("j.status"),
-              placedAt: job.ref("j.placedAt"),
-              batchUid: job.ref("j.batchUid"),
-              inCanary: job.ref("j.inCanary"),
-              modelBudgetUsd: job.ref("j.modelBudgetUsd"),
-              costUsd: job.ref("p.costUsd"),
-            }),
+            blockedByOf(
+              {
+                status: job.ref("j.status"),
+                placedAt: job.ref("j.placedAt"),
+                batchUid: job.ref("j.batchUid"),
+                runnerId: job.ref("j.runnerId"),
+                inCanary: job.ref("j.inCanary"),
+                modelBudgetUsd: job.ref("j.modelBudgetUsd"),
+                costUsd: job.ref("p.costUsd"),
+              },
+              now,
+            ),
             "=",
             "spendLimit",
           ),
