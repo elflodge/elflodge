@@ -80,10 +80,15 @@ export function ModelFields(props: {
     const level = choice() === THE_DEFAULT ? organizationDefault()?.thinkingLevel : undefined;
     return `Default (${level ?? DEFAULT_THINKING_LEVEL})`;
   };
+  // Until the models are read, the list is loading them or has failed to.
+  const listStatus = () => {
+    if (read.held()) return "idle";
+    return read.query.isError ? "error" : "loading";
+  };
   // What the open list says with nothing in it.
   const noneListed = () => {
-    if (!read.held())
-      return read.query.isError ? "The models could not be read." : "Loading the models";
+    if (listStatus() === "loading") return "Loading the models";
+    if (listStatus() === "error") return "The models could not be read.";
     return offered().length > 0 ? "No model matches." : "No models";
   };
   const refusal = () => props.refused(props.names.model);
@@ -105,97 +110,104 @@ export function ModelFields(props: {
             </Show>
           }
         >
-          <Select<Model>
-            name={props.names.model}
-            value={choice()}
-            onValueChange={setPicked}
-            itemToValue={(item) => (item === THE_DEFAULT ? "" : z.encode(modelText, item))}
-            isItemEqualToValue={isSameModel}
-            // Setting the default sends a model, which the browser asks for; a Batch without one is
-            // refused by the hub, whose words say why at the field.
-            required={props.setting !== undefined}
-            readOnly={props.pending}
-            presentation="auto"
-          >
-            <SelectTrigger
-              // A model's ID can be longer than a phone is wide, and its end tells two apart, so the
-              // value takes a second line where the trigger would cut it off.
-              class="min-h-8 w-full py-1 whitespace-normal data-[size=default]:h-auto *:data-[slot=select-value]:line-clamp-none"
+          {/* A block of its own, so that the browser's message for a missing model stands under the
+              control: UI SDK shows it at the control's hidden input, left where the flow puts it,
+              which directly in the Field, a flex column, is the field's top corner, over the
+              control in Firefox. */}
+          <div>
+            <Select<Model>
+              name={props.names.model}
+              value={choice()}
+              onValueChange={setPicked}
+              itemToValue={(item) => (item === THE_DEFAULT ? "" : z.encode(modelText, item))}
+              isItemEqualToValue={isSameModel}
+              // Setting the default sends a model, which the browser asks for; a Batch without one is
+              // refused by the hub, whose words say why at the field.
+              required={props.setting !== undefined}
+              readOnly={props.pending}
+              presentation="auto"
+              status={listStatus()}
             >
-              <SelectValue>
-                {() => (
-                  <Show when={choice()} keyed fallback="Choose a model">
-                    {(current) => (
-                      <span class="flex flex-wrap items-center gap-x-2">
-                        <Show when={current === THE_DEFAULT}>Default</Show>
-                        <Show when={model()} keyed>
-                          {(shown) => (
-                            <>
-                              <span
-                                class={
-                                  current === THE_DEFAULT ? "text-muted-foreground" : undefined
-                                }
-                              >
-                                <ModelName model={shown} />
-                              </span>
-                              <span class="flex items-center gap-2 text-xs">
-                                <ModelStanding standing={offeredAs(offered(), shown)} />
-                              </span>
-                            </>
-                          )}
-                        </Show>
-                      </span>
-                    )}
-                  </Show>
-                )}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent
-              align="start"
-              search={
-                <>
-                  <SelectInput placeholder="Search" aria-label="Search" />
-                  <SelectEmpty>{noneListed()}</SelectEmpty>
-                </>
-              }
-            >
-              <Show when={takesDefault() && organizationDefault()} keyed>
-                {(taken) => (
-                  // Found by its model's name and provider too, as the models are.
-                  <SelectItem
-                    value={THE_DEFAULT}
-                    label={`Default ${taken.modelId} ${taken.provider}`}
-                  >
-                    Default
-                    <span class="text-muted-foreground">
-                      <ModelName model={taken} />
-                    </span>
-                    <span class="ms-auto flex items-center gap-2 text-xs">
-                      <ModelStanding standing={offeredAs(offered(), taken)} />
-                    </span>
-                  </SelectItem>
-                )}
-              </Show>
-              <For each={[...byProvider()]}>
-                {([provider, models]) => (
-                  <SelectGroup>
-                    <SelectLabel class="font-mono">{provider}</SelectLabel>
-                    <For each={models}>
-                      {(item) => (
-                        // The label is what a search reads, so a provider's name finds its models.
-                        <SelectItem value={item} label={`${item.modelId} ${provider}`}>
-                          <span class="font-mono wrap-anywhere">{item.modelId}</span>
-                          <span class="ms-auto flex items-center gap-2 text-xs">
-                            <ModelStanding standing={item} />
-                          </span>
-                        </SelectItem>
+              <SelectTrigger
+                // A model's ID can be longer than a phone is wide, and its end tells two apart, so the
+                // value takes a second line where the trigger would cut it off.
+                class="min-h-8 w-full py-1 whitespace-normal data-[size=default]:h-auto *:data-[slot=select-value]:line-clamp-none"
+              >
+                <SelectValue>
+                  {() => (
+                    <Show when={choice()} keyed fallback="Choose a model">
+                      {(current) => (
+                        <span class="flex flex-wrap items-center gap-x-2">
+                          <Show when={current === THE_DEFAULT}>Default</Show>
+                          <Show when={model()} keyed>
+                            {(shown) => (
+                              <>
+                                <span
+                                  class={
+                                    current === THE_DEFAULT ? "text-muted-foreground" : undefined
+                                  }
+                                >
+                                  <ModelName model={shown} />
+                                </span>
+                                <span class="flex items-center gap-2 text-xs">
+                                  <ModelStanding standing={offeredAs(offered(), shown)} />
+                                </span>
+                              </>
+                            )}
+                          </Show>
+                        </span>
                       )}
-                    </For>
-                  </SelectGroup>
-                )}
-              </For>
-            </SelectContent>
-          </Select>
+                    </Show>
+                  )}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent
+                align="start"
+                search={
+                  <>
+                    <SelectInput placeholder="Search" aria-label="Search" />
+                    <SelectEmpty>{noneListed()}</SelectEmpty>
+                  </>
+                }
+              >
+                <Show when={takesDefault() && organizationDefault()} keyed>
+                  {(taken) => (
+                    // Found by its model's name and provider too, as the models are.
+                    <SelectItem
+                      value={THE_DEFAULT}
+                      label={`Default ${taken.modelId} ${taken.provider}`}
+                    >
+                      Default
+                      <span class="text-muted-foreground">
+                        <ModelName model={taken} />
+                      </span>
+                      <span class="ms-auto flex items-center gap-2 text-xs">
+                        <ModelStanding standing={offeredAs(offered(), taken)} />
+                      </span>
+                    </SelectItem>
+                  )}
+                </Show>
+                <For each={[...byProvider()]}>
+                  {([provider, models]) => (
+                    <SelectGroup>
+                      <SelectLabel class="font-mono">{provider}</SelectLabel>
+                      <For each={models}>
+                        {(item) => (
+                          // The label is what a search reads, so a provider's name finds its models.
+                          <SelectItem value={item} label={`${item.modelId} ${provider}`}>
+                            <span class="font-mono wrap-anywhere">{item.modelId}</span>
+                            <span class="ms-auto flex items-center gap-2 text-xs">
+                              <ModelStanding standing={item} />
+                            </span>
+                          </SelectItem>
+                        )}
+                      </For>
+                    </SelectGroup>
+                  )}
+                </For>
+              </SelectContent>
+            </Select>
+          </div>
         </Show>
       </Field>
       <Field label="Thinking" error={props.refused(props.names.thinkingLevel)}>

@@ -105,6 +105,7 @@ function BatchPage() {
   const agentRead = useQuery(() =>
     orpc.batches.agent.queryOptions({
       input: { id: params().id },
+      enabled: session().membership.status === "member",
       staleTime: "static",
       refetchInterval: (query) => query.state.status === "error" && REFRESH_INTERVAL_MS,
     }),
