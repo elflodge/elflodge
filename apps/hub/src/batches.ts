@@ -466,13 +466,8 @@ export function getBatchAgent(id: string) {
     return {
       ...rest,
       instructions: instructions ?? undefined,
-      // Null only together, for a Batch created before Batches had a model.
-      ...(modelProvider !== null &&
-        modelId !== null &&
-        thinkingLevel !== null && {
-          model: { provider: modelProvider, modelId },
-          thinkingLevel,
-        }),
+      model: { provider: modelProvider, modelId },
+      thinkingLevel,
     };
   });
 }
@@ -534,9 +529,9 @@ export function createBatch(
           id,
           contentHash,
           instructions: agent.instructions,
-          modelProvider: model?.provider ?? null,
-          modelId: model?.modelId ?? null,
-          thinkingLevel: model?.thinkingLevel ?? null,
+          modelProvider: model.provider,
+          modelId: model.modelId,
+          thinkingLevel: model.thinkingLevel,
           outputContract: agent.outputContract,
           runTimeoutSeconds: agent.runTimeoutSeconds ?? settings.runTimeoutSeconds.default,
           modelBudgetUsd: agent.modelBudgetUsd ?? settings.modelBudgetUsd.default,

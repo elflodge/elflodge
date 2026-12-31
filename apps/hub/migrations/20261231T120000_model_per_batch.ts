@@ -9,22 +9,33 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .asEnum(["off", "minimal", "low", "medium", "high", "xhigh", "max"])
     .execute();
   // The model every job of the Batch runs on, by Pi's names, and how hard it thinks, fixed as the
-  // Batch is created. All null for a Batch created before Batches had a model, whose jobs ran on
-  // their Runner's: one that has started carries on there, on the model its journal names, and no
-  // Runner takes the others. The previous release, while it still runs against this schema, creates
-  // such a Batch too. Its caller sees why its jobs wait, and creates it again.
+  // Batch is created. The previous release, while it still runs against this schema, gives none of
+  // the three, so the Batches it would create are refused.
   await schema
     .alterTable("batch")
     .addColumn("modelProvider", "text")
     .addColumn("modelId", "text")
     .addColumn("thinkingLevel", sql`elflodge."thinkingLevel"`)
     .execute();
+  // Until now a Runner's one model was its jobs' model, and the Runner reported it. Every existing
+  // Batch gets the model of the Runner seen last, or, when that one reported none, the model
+  // `elflodge stack start` gives a new deployment.
+  await sql`
+    update elflodge."batch" set
+      "modelProvider" = coalesce("ran"."model" ->> 'provider', 'openrouter'),
+      "modelId" = coalesce("ran"."model" ->> 'modelId', 'openrouter/free'),
+      "thinkingLevel" = coalesce("ran"."model" ->> 'thinkingLevel', 'medium')::elflodge."thinkingLevel"
+    from (
+      select (
+        select "capabilities" -> 'model' from elflodge."runner" order by "lastSeenAt" desc limit 1
+      ) as "model"
+    ) as "ran"
+  `.execute(db);
   await schema
     .alterTable("batch")
-    .addCheckConstraint(
-      "batch_model_check",
-      sql`num_nulls("modelProvider", "modelId", "thinkingLevel") in (0, 3)`,
-    )
+    .alterColumn("modelProvider", (col) => col.setNotNull())
+    .alterColumn("modelId", (col) => col.setNotNull())
+    .alterColumn("thinkingLevel", (col) => col.setNotNull())
     .execute();
   // The model a new Batch takes when its creation names none. All null while the Organization has
   // no default.

@@ -430,19 +430,17 @@ export type Agent = z.infer<typeof agentSchema>;
 
 /**
  * A Batch's agent as the hub reports it: as the creation gave it, with the model and the limits it
- * left out. It has the form a creation takes, so what a Batch has none of is absent, not null.
+ * left out. It has the form a creation takes, so instructions the creation left out are absent, not
+ * null.
  */
 const batchAgentSchema = z
   .object({
     /** What the agent is told for every job; absent when the creation gave none. */
     instructions: z.optional(instructionsSchema),
-    /**
-     * The model every job of the Batch runs on; absent, with `thinkingLevel`, for a Batch created
-     * before Batches had one.
-     */
-    model: z.optional(modelSchema),
+    /** The model every job of the Batch runs on. */
+    model: modelSchema,
     /** How hard the model thinks before it answers. */
-    thinkingLevel: z.optional(thinkingLevelSchema),
+    thinkingLevel: thinkingLevelSchema,
     outputContract: outputContractSchema,
     /** The timeout and model budget each job took when it was added; a job's resume may give it others. */
     runTimeoutSeconds: runTimeoutSecondsSchema,
@@ -946,7 +944,7 @@ export const modelsSchema = z
         connected: z.boolean(),
       }),
     ),
-    /** What a new Batch that names no model runs on; null for none, and then it must name one. */
+    /** What a new Batch that names no model runs on; null until it is set, and then it must name one. */
     defaultModel: z.nullable(modelSettingsSchema),
   })
   .register(z.globalRegistry, {
@@ -1181,31 +1179,21 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           method: "PUT",
           path: "/models/default",
           description:
-            "Sets or, with null, removes the Organization's default model, and answers as `GET /models` does. Only owners and admins may set it. A registered Runner must offer it. Batches already created keep the model they took.",
+            "Sets the Organization's default model, and answers as `GET /models` does. Only owners and admins may set it. It may be a model no Runner offers yet: a Batch that takes it is refused until one does. Batches already created keep the model they took.",
         }),
         ...byMember,
       )
       .input(
         z.strictObject({
-          defaultModel: z
-            .nullable(
-              z.strictObject({
-                ...modelSchema.shape,
-                thinkingLevel: z._default(
-                  thinkingLevelSchema.check(
-                    z.describe(
-                      "How hard the model thinks before it answers, on Pi's scale; `medium` by default.",
-                    ),
-                  ),
-                  DEFAULT_THINKING_LEVEL,
-                ),
-              }),
-            )
-            .check(
+          ...modelSchema.shape,
+          thinkingLevel: z._default(
+            thinkingLevelSchema.check(
               z.describe(
-                "What a new Batch that names no model runs on, by Pi's names, or null for none.",
+                "How hard the model thinks before it answers, on Pi's scale; `medium` by default.",
               ),
             ),
+            DEFAULT_THINKING_LEVEL,
+          ),
         }),
       )
       .output(modelsSchema),
@@ -1383,7 +1371,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           method: "GET",
           path: "/batches/{id}/agent",
           description:
-            "Reads the agent a Batch was created with, which never changes: its instructions, the model and thinking level its jobs run on, its Output contract and the limits its jobs take. The tools are the Runner's, and not in it. A Batch created before Batches had a model has none: none of its jobs that have not started is sent to a Runner.",
+            "Reads the agent a Batch was created with, which never changes: its instructions, the model and thinking level its jobs run on, its Output contract and the limits its jobs take. The tools are the Runner's, and not in it.",
         }),
         ...byKeyOrMember({ job: ["read"] }),
       )

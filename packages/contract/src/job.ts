@@ -96,7 +96,10 @@ export const modelSettingsSchema = z.extend(modelSchema, { thinkingLevel: thinki
 export type ModelSettings = z.infer<typeof modelSettingsSchema>;
 
 /** The models a Runner offers: each provider's model IDs, by the provider's name. */
-export const availableModelsSchema = z.record(textSchema, z.array(textSchema));
+export const availableModelsSchema = z.record(
+  modelSchema.shape.provider,
+  z.array(modelSchema.shape.modelId),
+);
 export type AvailableModels = z.infer<typeof availableModelsSchema>;
 
 /** File systems limit a file name to 255 bytes of UTF-8; `valid-filename` counts UTF-16 units. */

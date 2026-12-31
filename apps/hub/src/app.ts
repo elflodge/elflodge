@@ -431,13 +431,9 @@ const router = implement<typeof hubContract, ApiContext>(hubContract)
       list: os.models.list.effect(function* () {
         return yield* listModels;
       }),
-      setDefault: os.models.setDefault.effect(function* ({ input, context, errors }) {
+      setDefault: os.models.setDefault.effect(function* ({ input, context }) {
         const member = yield* callerMember(context.caller);
-        return yield* setDefaultModel(member.role, member.organization.id, input.defaultModel).pipe(
-          Effect.catchTag("InvalidInput", ({ problems }) =>
-            Effect.fail(invalidInput(errors, input, problems)),
-          ),
-        );
+        return yield* setDefaultModel(member.role, member.organization.id, input);
       }),
     },
     usage: {

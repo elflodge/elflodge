@@ -61,11 +61,11 @@ export default interface BatchTable {
 
   submitterKind: ColumnType<SubmitterKind, SubmitterKind, SubmitterKind>;
 
-  modelProvider: ColumnType<string | null, string | null, string | null>;
+  modelProvider: ColumnType<string, string, string>;
 
-  modelId: ColumnType<string | null, string | null, string | null>;
+  modelId: ColumnType<string, string, string>;
 
-  thinkingLevel: ColumnType<ThinkingLevel | null, ThinkingLevel | null, ThinkingLevel | null>;
+  thinkingLevel: ColumnType<ThinkingLevel, ThinkingLevel, ThinkingLevel>;
 }
 
 export type Batch = Selectable<BatchTable>;

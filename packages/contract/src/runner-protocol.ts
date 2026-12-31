@@ -84,15 +84,14 @@ export type RunRef = z.infer<typeof runRefSchema>;
 const positionSchema = z.int().check(z.nonnegative());
 
 /**
- * A job as the Runner needs it to run the job: its Batch's agent's model, null for a Batch created
- * before Batches had one, whose jobs carry on on the model their journal names, its instructions,
- * null for none, and Output contract, the job's input, null for a job that gives only its own files, and its Input
- * files, its Batch's and its own, by path, digest, size and chunk size, never their bytes, which
- * the Runner downloads from the hub a chunk at a time (`runnerHttpContract.getInputFileChunk`), so
- * an answer stays small whatever the files' size.
+ * A job as the Runner needs it to run the job: its Batch's agent's model, instructions, null for
+ * none, and Output contract, the job's input, null for a job that gives only its own files, and its
+ * Input files, its Batch's and its own, by path, digest, size and chunk size, never their bytes,
+ * which the Runner downloads from the hub a chunk at a time
+ * (`runnerHttpContract.getInputFileChunk`), so an answer stays small whatever the files' size.
  */
 export const jobContentSchema = z.object({
-  model: z.nullable(modelSettingsSchema),
+  model: modelSettingsSchema,
   instructions: z.nullable(instructionsSchema),
   input: z.nullable(inputSchema),
   files: z.array(listedInputFileSchema),

@@ -164,7 +164,7 @@ export interface FileContent {
 }
 
 /** One job as the tests submit it: its agent's fields and its own, its custom ID optional. */
-export type OneJob = Omit<AgentInput, "thinkingLevel"> &
+export type OneJob = Omit<AgentInput, "model" | "thinkingLevel"> &
   Omit<JobInput, "customId" | "files"> & {
     customId?: string;
     /** The job's Input files, uploaded before it is added. */
@@ -210,12 +210,10 @@ async function uploaded(client: ApiClient, files: readonly FileContent[]) {
  * the add. Returns the job's IDs from the add's answer, with the Batch's ID.
  */
 export async function submitJob(client: ApiClient, job: OneJob) {
-  const { instructions, model, outputContract, runTimeoutSeconds, modelBudgetUsd, files, ...rest } =
-    job;
+  const { instructions, outputContract, runTimeoutSeconds, modelBudgetUsd, files, ...rest } = job;
   const own = { ...rest, files: await uploaded(client, files ?? []) };
   const agent = {
     outputContract,
-    ...(model === undefined ? {} : { model }),
     ...(instructions === undefined ? {} : { instructions }),
     ...(runTimeoutSeconds === undefined ? {} : { runTimeoutSeconds }),
     ...(modelBudgetUsd === undefined ? {} : { modelBudgetUsd }),
@@ -546,9 +544,7 @@ export function startSystem(
       if (!offerModel || keepDatabase) return;
       const { runnerId, close } = await offerModels();
       close();
-      await owner.models.setDefault({
-        defaultModel: { ...SCRIPTED_MODEL, thinkingLevel: "off" },
-      });
+      await owner.models.setDefault({ ...SCRIPTED_MODEL, thinkingLevel: "off" });
       await backdateJobContact([], runnerId);
     },
     async stop() {

@@ -1,15 +1,6 @@
-import { afterAll, beforeAll, expect, inject, test } from "vite-plus/test";
+import { afterAll, beforeAll, expect, test } from "vite-plus/test";
 
-import { DB_SCHEMA, openDatabase } from "../src/db/database.ts";
-import {
-  backdateJobContact,
-  problemResponse,
-  protocolClient,
-  startSystem,
-  submitJob,
-  untilStatus,
-} from "./harness.ts";
-import { callTool, SCRIPTED_MODEL, untilAborted } from "./scripted-model.ts";
+import { backdateJobContact, problemResponse, protocolClient, startSystem } from "./harness.ts";
 
 // Which model a Batch's jobs run on: the one its creation names or the Organization's default at that
 // moment, offered by a registered Runner, and sent only to a Runner that offers it.
@@ -24,24 +15,34 @@ const SMALL = { provider: "openrouter", modelId: "vendor/small" };
 const OFFERED = { openrouter: ["openrouter/free", "vendor/small"] };
 const CONTRACT = { outputContract: { schema: { type: "integer" } } };
 
-const setDefault = (
-  defaultModel: Parameters<
-    ReturnType<typeof system.owner>["models"]["setDefault"]
-  >[0]["defaultModel"],
-) => system.owner().models.setDefault({ defaultModel });
-
-/** What a refused creation or setting says is wrong, at `pointer`. */
-const refusedAt = (pointer: string, detail: string) => ({
-  cause: problemResponse({ errors: [{ pointer, detail: expect.stringContaining(detail) }] }),
+/** What a refused creation says is wrong with the model it would take. */
+const refused = (detail: string) => ({
+  cause: problemResponse({
+    errors: [{ pointer: "/agent/model", detail: expect.stringContaining(detail) }],
+  }),
 });
 
-test("the models the registered Runners offer are listed with the default, which only a model on offer can be, and only owners and admins set", async () => {
+test("a new Batch is refused, and none is made, while there is neither a model nor a default, or no registered Runner offers its model", async () => {
   const client = await system.clientWithNewJobsKey();
+  const create = (agent: object) =>
+    client.batches.create({ id: "refused", agent: { ...CONTRACT, ...agent } });
   expect(await client.models.list()).toEqual({ models: [], defaultModel: null });
-  await expect(setDefault(FREE)).rejects.toMatchObject(
-    refusedAt("/defaultModel", "openrouter/free"),
+  await expect(create({})).rejects.toMatchObject(refused("no default model"));
+  // The default is the Organization's choice, so it needs no Runner.
+  const defaultModel = { ...FREE, thinkingLevel: "medium" };
+  expect(await system.owner().models.setDefault(FREE)).toEqual({ models: [], defaultModel });
+  await expect(create({})).rejects.toMatchObject(refused("the Organization's default model"));
+  const { runnerId, close } = await system.offerModels(OFFERED);
+  await expect(create({ model: { ...FREE, modelId: "vendor/none" } })).rejects.toMatchObject(
+    refused("vendor/none"),
   );
+  await expect(client.batches.get({ id: "refused" })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  close();
+  await system.owner().runners.delete({ id: runnerId });
+});
 
+test("the models the registered Runners offer are listed with the default, which only owners and admins set", async () => {
+  const client = await system.clientWithNewJobsKey();
   const both = await system.offerModels(OFFERED);
   const gone = await system.offerModels({ groq: ["fast"], openrouter: ["vendor/small"] });
   gone.close();
@@ -51,20 +52,13 @@ test("the models the registered Runners offer are listed with the default, which
     { ...FREE, connected: true },
     { ...SMALL, connected: true },
   ];
-  expect(await setDefault(FREE)).toEqual({
-    models,
-    defaultModel: { ...FREE, thinkingLevel: "medium" },
-  });
-  expect(await client.models.list()).toEqual({
-    models,
-    defaultModel: { ...FREE, thinkingLevel: "medium" },
-  });
+  const set = { models, defaultModel: { ...SMALL, thinkingLevel: "high" as const } };
+  expect(await system.owner().models.setDefault(set.defaultModel)).toEqual(set);
+  expect(await client.models.list()).toEqual(set);
 
   const member = await system.addMember({ email: "models@example.com", name: "Member" });
-  expect((await member.client.models.list()).models).toEqual(models);
-  await expect(member.client.models.setDefault({ defaultModel: null })).rejects.toMatchObject({
-    code: "FORBIDDEN",
-  });
+  expect(await member.client.models.list()).toEqual(set);
+  await expect(member.client.models.setDefault(FREE)).rejects.toMatchObject({ code: "FORBIDDEN" });
 
   // A sign-out leaves a Runner offering less.
   await both.offer({ openrouter: ["openrouter/free"] });
@@ -76,7 +70,7 @@ test("the models the registered Runners offer are listed with the default, which
 
 test("a Batch that names no model keeps the default it was created with, and one that names a model or a level gets what it names", async () => {
   const { runnerId, close } = await system.offerModels(OFFERED);
-  await setDefault({ ...FREE, thinkingLevel: "high" });
+  await system.owner().models.setDefault({ ...FREE, thinkingLevel: "high" });
   const client = await system.clientWithNewJobsKey();
   const agentOf = async (agent: object) => {
     const { id } = await client.batches.create({ agent: { ...CONTRACT, ...agent } });
@@ -90,27 +84,12 @@ test("a Batch that names no model keeps the default it was created with, and one
 
   const creation = { id: "kept", agent: CONTRACT };
   const { id } = await client.batches.create(creation);
-  await setDefault(SMALL);
+  await system.owner().models.setDefault(SMALL);
   await system.owner().runners.delete({ id: runnerId });
   close();
   // The same request again finds the same Batch, though it could no longer create it.
   await client.batches.create(creation);
   expect(await client.batches.agent({ id })).toMatchObject({ model: FREE, thinkingLevel: "high" });
-});
-
-test("a new Batch is refused, and none is made, when no registered Runner offers its model or there is neither a model nor a default", async () => {
-  const { close } = await system.offerModels(OFFERED);
-  const client = await system.clientWithNewJobsKey();
-  const create = (agent: object) =>
-    client.batches.create({ id: "refused", agent: { ...CONTRACT, ...agent } });
-
-  await expect(create({ model: { ...FREE, modelId: "vendor/none" } })).rejects.toMatchObject(
-    refusedAt("/agent/model", "vendor/none"),
-  );
-  await setDefault(null);
-  await expect(create({})).rejects.toMatchObject(refusedAt("/agent/model", "default model"));
-  await expect(client.batches.get({ id: "refused" })).rejects.toMatchObject({ code: "NOT_FOUND" });
-  close();
 });
 
 test("a job waits, saying why, until a Runner that offers its model connects, and holds back none after it", async () => {
@@ -150,70 +129,4 @@ test("a job waits, saying why, until a Runner that offers its model connects, an
   });
   socket.close(1000);
   offering.close();
-});
-
-/** Leaves the Batch `id` as one created before Batches had a model. */
-async function removeModel(id: string) {
-  await using database = openDatabase(inject("databaseUrl"));
-  await database
-    .withSchema(DB_SCHEMA)
-    .updateTable("batch")
-    .set({ modelProvider: null, modelId: null, thinkingLevel: null })
-    .where("id", "=", id)
-    .execute();
-}
-
-test("a Batch from before Batches had a model says so, and its jobs that have not started stay queued", async () => {
-  const { close } = await system.offerModels(OFFERED);
-  const client = await system.clientWithNewJobsKey();
-  const { id, jobs } = await client.batches.create({
-    agent: { ...CONTRACT, model: FREE },
-    breaker: false,
-    jobs: [{ customId: "only", input: "Count.", files: [], labels: {} }],
-  });
-  const jobId = jobs[0]?.job.id ?? "";
-  await removeModel(id);
-
-  const agent = await client.batches.agent({ id });
-  expect(agent).not.toHaveProperty("model");
-  expect(agent).not.toHaveProperty("thinkingLevel");
-  expect(await client.jobs.get({ id: jobId })).toMatchObject({
-    status: "queued",
-    blockedBy: "modelUnavailable",
-  });
-  const { socket } = await system.connectRunner();
-  const { runs } = await protocolClient(socket).request(
-    "sync",
-    { held: [], free: 100, availableModels: OFFERED },
-    10_000,
-  );
-  expect(runs.map((run) => run.jobId)).not.toContain(jobId);
-  socket.close(1000);
-  close();
-});
-
-test("a started job of a Batch from before Batches had a model carries on, on the model it started on", async () => {
-  await system.startRunner();
-  const client = await system.clientWithNewJobsKey();
-  const calls = system.model.state.callCount;
-  system.model.setResponses([untilAborted, callTool("submit_output", { value: 7 })]);
-  await expect
-    .poll(async () => (await client.models.list()).models)
-    .toContainEqual({
-      ...SCRIPTED_MODEL,
-      connected: true,
-    });
-  const { id, batchId } = await submitJob(client, {
-    ...CONTRACT,
-    model: SCRIPTED_MODEL,
-    input: "Count.",
-  });
-  await expect.poll(() => system.model.state.callCount).toBe(calls + 1);
-  await client.jobs.pause({ id });
-  await untilStatus(client, id, "paused");
-  await removeModel(batchId);
-
-  await client.jobs.resume({ id });
-
-  await untilStatus(client, id, "succeeded");
 });

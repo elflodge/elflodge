@@ -718,7 +718,7 @@ function ensureDefaultModel(state: State, given: boolean) {
     }
     const owner = yield* signIn(state);
     const set = yield* Effect.tryPromise({
-      try: (signal) => owner.models.setDefault({ defaultModel: { provider, modelId } }, { signal }),
+      try: (signal) => owner.models.setDefault({ provider, modelId }, { signal }),
       catch: asError,
     }).pipe(
       // The hub refuses a model it has not heard is offered, and a Runner that was running already

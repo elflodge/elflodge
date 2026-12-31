@@ -482,10 +482,8 @@ export function openJob(
     const root = yield* Effect.promise(() =>
       harness.root(context, {
         agent: {
-          ...(job.model && {
-            model: { provider: job.model.provider, modelId: job.model.modelId },
-            thinkingLevel: job.model.thinkingLevel,
-          }),
+          model: { provider: job.model.provider, modelId: job.model.modelId },
+          thinkingLevel: job.model.thinkingLevel,
           instructions: jobInstructions,
           cwd: paths.workspace,
         },
@@ -526,16 +524,13 @@ export function openJob(
           return false;
         }, context),
       ));
-    // The Batch's model, or, for a Batch created before Batches had one, the model the job started
-    // on, which its journal names.
-    const model = job.model ?? (yield* Effect.promise(() => root.agent(context))).model;
     // Why the job fails before its agent starts. Either the Runner does not offer its model, though
     // it did when the hub sent the job or the job started: Pi could still find a key for it in the
     // environment, which the operator did not offer. Or an extension failed as it loaded, or called
     // what the adapter refuses, such as registering the Runner's own provider while its model URL is
     // replaced: its agent would run without what the operator gave it, as a Runner that cannot
     // prepare one refuses to start.
-    let cannotRun = modelNotOffered(model, yield* options.availableModels);
+    let cannotRun = modelNotOffered(job.model, yield* options.availableModels);
     const host = options.extensionHost;
     if (host && !closed && !cannotRun) {
       // Acquired uninterruptibly, so extensions attached as the job is paused still close. Opening
@@ -572,7 +567,7 @@ export function openJob(
         cannotRun = { reason: "runFaulted", message: failureMessage(loadFailure) };
       // Set on every open, as the Runner's settings may have changed since the last. In `tools`,
       // which no extension's own choice of active tools widens.
-      const withheld = withheldTools(options.webSearch, model?.provider);
+      const withheld = withheldTools(options.webSearch, job.model.provider);
       yield* Effect.promise(async () => {
         const { extensions } = await root.agent(context);
         const remove = extensions
@@ -717,16 +712,9 @@ function failureOf(settled: SettledSubmissionRecord): Failure {
 
 /** Why a job on `model` cannot run here, if the Runner does not offer it now. */
 function modelNotOffered(
-  model: Model | undefined,
+  { provider, modelId }: Model,
   availableModels: AvailableModels,
 ): Failure | undefined {
-  if (model === undefined) {
-    return {
-      reason: "modelFailed",
-      message: "The job has no model: its Batch was created before Batches had one.",
-    };
-  }
-  const { provider, modelId } = model;
   return availableModels[provider]?.includes(modelId)
     ? undefined
     : {

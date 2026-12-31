@@ -52,7 +52,7 @@ import {
   summedToolCalls,
   USAGE_COPIED_COLUMNS,
 } from "./jobs.ts";
-import { mayRunModel, modelsIn, recordAvailableModels } from "./models.ts";
+import { modelsIn, recordAvailableModels } from "./models.ts";
 import {
   recordRunnerHello,
   recordRunnerSeen,
@@ -864,20 +864,16 @@ async function placeAndReadIn(
               .selectFrom("batch as b")
               .select("b.uid")
               .whereRef("b.uid", "=", "job.batchUid")
+              // Not `EXISTS`: Postgres hashes this subquery once for the whole queue, where it would
+              // read the Runner's models again for every job it passes.
               .where((eb) =>
-                mayRunModel(
-                  eb.ref("b.modelId"),
-                  eb.ref("job.runnerId"),
-                  // Not `EXISTS`: Postgres hashes this subquery once for the whole queue, where it
-                  // would read the Runner's models again for every job it passes.
-                  eb(
-                    eb.refTuple("b.modelProvider", "b.modelId"),
-                    "in",
-                    eb
-                      .selectFrom("offered")
-                      .select(["offered.provider", "offered.modelId"])
-                      .$asTuple("provider", "modelId"),
-                  ),
+                eb(
+                  eb.refTuple("b.modelProvider", "b.modelId"),
+                  "in",
+                  eb
+                    .selectFrom("offered")
+                    .select(["offered.provider", "offered.modelId"])
+                    .$asTuple("provider", "modelId"),
                 ),
               ),
           ),
@@ -1038,19 +1034,11 @@ async function placeAndReadIn(
               .then(eb.lit(null))
               .else(
                 jsonBuildObject({
-                  // Null only together, for a Batch created before Batches had a model.
-                  model: eb
-                    .case()
-                    .when("batch.modelId", "is not", null)
-                    .then(
-                      jsonBuildObject({
-                        provider: eb.ref("batch.modelProvider").$notNull(),
-                        modelId: eb.ref("batch.modelId").$notNull(),
-                        thinkingLevel: eb.ref("batch.thinkingLevel").$notNull(),
-                      }),
-                    )
-                    .else(null)
-                    .end(),
+                  model: jsonBuildObject({
+                    provider: eb.ref("batch.modelProvider"),
+                    modelId: eb.ref("batch.modelId"),
+                    thinkingLevel: eb.ref("batch.thinkingLevel"),
+                  }),
                   instructions: eb.ref("batch.instructions"),
                   input: eb.ref("wanted.input"),
                   outputContract: eb.ref("batch.outputContract"),

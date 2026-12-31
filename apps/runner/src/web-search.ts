@@ -228,7 +228,7 @@ const SEARCH_TOOLS = ["web_search", "source_check"];
  */
 export function withheldTools(
   search: WebSearchCapability | undefined,
-  provider: string | undefined,
+  provider: string,
 ): readonly string[] {
   const only = search?.onlyForModelsOf;
   return only === undefined || only === provider ? [] : SEARCH_TOOLS;
