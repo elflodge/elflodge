@@ -1,7 +1,7 @@
 import type { CredentialStore, Models } from "@earendil-works/pi-ai";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import type { AvailableModels } from "contract";
-import { Array, Effect, Order, type Scope } from "effect";
+import { Effect, type Scope } from "effect";
 import ensureError from "ensure-error";
 
 // The Runner's Pi models: a Pi coding-agent `ModelRuntime` for each job, one for what the Runner
@@ -113,11 +113,8 @@ export function offeredModels(
       try: (signal) => credentials.list({ signal }),
       catch: ensureError,
     });
-    // In one order, so the same models compare as equal however they came to be offered.
-    const providers = Array.sort(
-      new Set([...named, ...saved.map(({ providerId }) => providerId)]),
-      Order.String,
-    ).filter((provider) => provider !== GOOGLE_AI_ULTRA_PROVIDER);
+    const providers = new Set([...named, ...saved.map(({ providerId }) => providerId)]);
+    providers.delete(GOOGLE_AI_ULTRA_PROVIDER);
     const offered = yield* Effect.forEach(providers, (provider) =>
       Effect.tryPromise({
         try: async (signal) => {

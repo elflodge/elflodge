@@ -382,7 +382,9 @@ it.live(
       yield* saveKeys(dataDir, [PROVIDER, "cerebras"]);
       yield* Effect.promise(() =>
         vi.waitFor(() =>
-          expect(Object.keys(hub.offers.at(-1) ?? {})).toEqual(["cerebras", "groq", "openrouter"]),
+          expect(new Set(Object.keys(hub.offers.at(-1) ?? {}))).toEqual(
+            new Set(["cerebras", "groq", "openrouter"]),
+          ),
         ),
       );
     }),
