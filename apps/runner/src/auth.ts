@@ -24,7 +24,7 @@ const SIGN_IN_WITH_BASE_URL =
 
 /** How an operator of `elflodge stack` makes the Runner offer the providers' models. */
 export const howToOffer = (...providers: string[]) =>
-  `Run ${providers.map((provider) => `elflodge stack login --provider ${provider}`).join(" and ")}, or name ${providers.join(" and ")} in RUNNER_MODEL_PROVIDERS and forward that with the key: elflodge stack start --env RUNNER_MODEL_PROVIDERS --env NAME`;
+  `Run ${providers.map((provider) => `elflodge stack login --provider ${provider}`).join(" and ")}, or name ${providers.join(" and ")} in RUNNER_MODEL_PROVIDERS and forward that with the key, repeating every other --env: elflodge stack start --env RUNNER_MODEL_PROVIDERS --env NAME`;
 
 /** `logout` still removes a credential saved for it. */
 const GOOGLE_AI_ULTRA_REFUSED = `The Runner cannot use provider "${GOOGLE_AI_ULTRA_PROVIDER}": Pi signs in to it with an OAuth client Google approved for Pi only. Use another provider.`;

@@ -920,7 +920,7 @@ function start(version: string, flags: StartFlags) {
     const { provider, modelId } = defaultModel;
     const isOffered = models.some((each) => each.connected && isSameModel(each, defaultModel));
     yield* say(
-      `Batches that name no model run on ${modelId} from ${provider}${isOffered ? "" : ", which no connected Runner offers. A new login takes up to a minute to show"}.\nelflodge models list shows what the Runner offers, elflodge stack login --provider NAME adds a provider, and elflodge stack start --provider NAME --model ID changes the default.`,
+      `Batches that name no model run on ${modelId} from ${provider}${isOffered ? "" : ", which no connected Runner offers. A new login takes up to a minute to show"}.\nelflodge models list shows what the Runner offers. elflodge stack login --provider NAME adds a provider, or forward its key and RUNNER_MODEL_PROVIDERS, which names it. elflodge stack start --provider NAME --model ID changes the default.`,
     );
   }).pipe(Effect.scoped);
 }
