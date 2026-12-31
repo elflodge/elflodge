@@ -35,7 +35,8 @@ The installed setup is the authority. A deployment may still run an older releas
 If step 1 noted a need for images, web pages or search, confirm this setup provides it, using [What jobs can reach](#what-jobs-can-reach). Sources, in order:
 
 1. What `stack start` reports for the local stack.
-2. The Runner's operator. The hub lists each Runner's capabilities at `GET /runners`, which requires member authentication; the job API key does not grant it, and the CLI documents no runners command.
+2. `runners list`, which prints the capabilities each Runner reported. Its API key needs `runner:read`, which the local stack's has.
+3. The Runner's operator, for what those leave open.
 
 Jobs go to any Runner with a free slot, whatever its model or web setup, so a need must hold for every Runner the hub may use.
 
@@ -70,16 +71,26 @@ After submission, verify the Batch ID and submitted count match the intended wor
 
 `output.jsonl` holds success records shaped as `{customId, id, status, output}`; `error.jsonl` holds the other outcomes, with failure reasons where available. A file is absent when it has no records. To get files back, such as reports or images, tell the agent in the instructions to put them in its `artifacts` folder; they are saved in `artifacts/<id>/`, and the record lists them as `artifacts`. Check `output`, not the wrapper, against the task's expected answer: schema validation checks structure, not truth or completeness.
 
-For an existing Batch, first inspect `batches get --id ID`. Recover the original submission details from saved files. The hub returns what those lack: `batches agent --id ID` prints the Batch's instructions and schema, `jobs inputs --id ID` a job's input text and list of files, and `jobs download --id ID --input-files` saves those files. Ask the user only for what neither has. To collect, repeat the original `batches submit` command with the same ID, inputs, instructions and schema, `--wait`, and a fresh `--output-dir`. With `--each`, give the same paths too: a job is known by its path, so the same file at another path is submitted as a new job. A destination that already holds `output.jsonl`, `error.jsonl` or `artifacts` is refused, including after a partial save. Keep those files as evidence and pick a new directory each attempt.
+For an existing Batch, first inspect `batches get --id ID`. Recover the original submission details from saved files, and what those lack from the hub:
+
+- `batches agent --id ID` prints the Batch's instructions and schema.
+- `jobs list --batch-id ID` lists its jobs, each with its `id` and `customId`; while `hasMore` is true, read on with `--after` and the last `id`.
+- `jobs inputs --id JOB_ID` prints a job's input text and its list of files, and `jobs download --id JOB_ID --input-files --output-dir DIR` saves those files. Give each job its own folder, as two can hold a file of the same name.
+
+Ask the user only for what neither has.
+
+To collect, repeat the original `batches submit` command with the same ID, inputs, instructions and schema, `--wait`, and a fresh `--output-dir`. With `--each`, give the same paths too: a job's `customId` is its path, so the same file at another path is submitted as a new job. A destination that already holds `output.jsonl`, `error.jsonl` or `artifacts` is refused, including after a partial save. Keep those files as evidence and pick a new directory each attempt.
 
 When the waiter exits:
 
-- `0`: all jobs succeeded. Next, read a sample beside its sources and sort it as in the [pilot](#3-pilot): some ordinary results, and those most likely to be wrong, such as ones with nulls, notes or unusual inputs.
+- `0`: all jobs succeeded.
 - `1`: a job failed, the Batch was cancelled or its breaker paused it, or saving results failed. Read the actual reason before acting: `batches get --id ID` for the Batch, `jobs get --id ID` or `jobs events --id ID` for a job. For a paused Batch, address the cause, then follow the CLI's resume guidance.
 - `124`: the wait timed out and jobs may still be running. Inspect, then collect as above. The Batch is intact; only the local wait ended.
 - `130` / Ctrl-C: waiting stopped, not the Batch. Inspect and collect as above.
 
-A job that failed with `journalLost` had a missing or stale journal, and resume cannot replay it. Its agent may already have done part of the work, including anything it sent outside the workspace. Inspect completed work and possible external effects before proposing a rerun. Report affected IDs and unresolved effects; a resubmission under a new ID is a fresh execution, not a continuation.
+Once the run has ended, also when some jobs failed, read a sample of the outputs beside their sources and sort it as in the [pilot](#3-pilot): some ordinary ones, and those most likely to be wrong, such as ones with nulls, notes or unusual inputs.
+
+A job that failed with `journalLost` had a missing or stale journal, and can resume only once its operator restores that journal on its Runner. Its agent may already have done part of the work, including anything it sent outside the workspace. Inspect completed work and possible external effects before proposing a rerun. Report affected IDs and unresolved effects; a resubmission under a new ID is a fresh execution, not a continuation.
 
 `stack stop` preserves local data. `stack delete` destroys volumes and credentials without confirmation and is never a recovery step.
 
