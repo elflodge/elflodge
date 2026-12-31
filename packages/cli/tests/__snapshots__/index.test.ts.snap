@@ -248,7 +248,7 @@ exports[`the commands and their flags 1`] = `
         {
           "arguments": [],
           "commands": [],
-          "description": "Reads the agent a Batch was created with, which never changes: its instructions, the model and thinking level its jobs run on, its Output contract and the limits its jobs take. The tools are the Runner's, and not in it. A Batch created before Batches had a model has none: none of its jobs that have not started is sent to a Runner.",
+          "description": "Reads the agent a Batch was created with, which never changes: its instructions, the model and thinking level its jobs run on, its Output contract and the limits its jobs take. The tools are the Runner's, and not in it.",
           "name": "agent",
           "options": [
             {
@@ -1012,7 +1012,7 @@ exports[`the commands and their flags 1`] = `
             },
             {
               "attributeName": "provider",
-              "description": "The provider of the model to make the Organization's default, as Pi names it, such as openrouter; openrouter at first, then the last one given.",
+              "description": "The provider of the model --model names, as Pi names it, such as openrouter.",
               "flags": "--provider [string]",
               "name": "provider",
               "negate": false,
@@ -1022,7 +1022,7 @@ exports[`the commands and their flags 1`] = `
             },
             {
               "attributeName": "model",
-              "description": "The model to make the Organization's default, which Batches that name none run on, as Pi names it, such as openrouter/free; openrouter/free at first, then the last one given. Without --provider and --model, a default already set stays.",
+              "description": "The model to make the Organization's default, which Batches that name none run on, as Pi names it, such as openrouter/free. Without --provider and --model, a default already set stays, and openrouter/free is the first.",
               "flags": "--model [string]",
               "name": "model",
               "negate": false,
@@ -1144,7 +1144,7 @@ exports[`the commands and their flags 1`] = `
           "options": [
             {
               "attributeName": "provider",
-              "description": "The provider to authenticate to, as Pi names it, such as openrouter; defaults to the last one stack start was given. Does not change the default model.",
+              "description": "The provider to authenticate to, as Pi names it; openrouter unless given. Does not change the default model.",
               "flags": "--provider [string]",
               "name": "provider",
               "negate": false,
@@ -1183,7 +1183,7 @@ exports[`the commands and their flags 1`] = `
           "options": [
             {
               "attributeName": "provider",
-              "description": "The provider whose stored credential to remove; defaults to the last one stack start was given.",
+              "description": "The provider whose stored credential to remove, as Pi names it; openrouter unless given.",
               "flags": "--provider [string]",
               "name": "provider",
               "negate": false,

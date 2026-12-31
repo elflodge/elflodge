@@ -74,7 +74,7 @@ import ms from "ms";
 import { createCli, type Logger, os } from "trpc-cli";
 import * as z from "zod/mini";
 
-import { runToEnd, stackCommands, savedHub } from "./stack.ts";
+import { modelOf, runToEnd, stackCommands, savedHub } from "./stack.ts";
 
 // The `elflodge` command: one command per call of the hub's public API that an API key can
 // make, derived from the contract, so the commands cannot drift from the API, plus `jobs submit`,
@@ -1478,12 +1478,7 @@ function submitBatchCommand() {
               new Error("Give a JSONL file of jobs, or files and folders with --each"),
             );
           }
-          const { provider, model: modelId } = flags;
-          if ((provider === undefined) !== (modelId === undefined)) {
-            return yield* Effect.fail(
-              new Error("Give --provider and --model together, or neither for the default model"),
-            );
-          }
+          const model = yield* modelOf(flags);
           const fs = yield* FileSystem.FileSystem;
           const schemaText = yield* fs.readFileString(flags.outputSchema);
           const schema = yield* Effect.try({
@@ -1493,7 +1488,7 @@ function submitBatchCommand() {
           });
           const parsedAgent = z.safeParse(agentSchema, {
             instructions: flags.instructions,
-            model: provider === undefined ? undefined : { provider, modelId },
+            model,
             thinkingLevel: flags.thinking,
             outputContract: { schema },
           });

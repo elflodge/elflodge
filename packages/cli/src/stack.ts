@@ -18,7 +18,7 @@ import {
   createProblemDetailsLink,
   KEY_PERMISSIONS,
   type KeyPermissions,
-  problemOf,
+  type Model,
   type Runner,
   type RunnerCapabilities,
 } from "contract";
@@ -34,10 +34,9 @@ import {
   Path,
   Result,
   Runtime,
-  Schedule,
   Stream,
 } from "effect";
-import { ChildProcess, ChildProcessSpawner, CommandLine } from "effect/process";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import ensureError from "ensure-error";
 import envPaths from "env-paths";
 import lockfile from "proper-lockfile";
@@ -70,13 +69,6 @@ const RUNNER_CONFIG_LABEL = "com.elflodge.runner-config";
 /** The AppArmor profile the Runner's image carries for Ubuntu, as its file explains. */
 const RUNNER_PROFILE = "elflodge-runner";
 
-/** A model as `--provider` and `--model` name it. */
-const modelSchema = z.object({
-  provider: z.string(),
-  id: z.string(),
-});
-type Model = z.infer<typeof modelSchema>;
-
 /**
  * What a start keeps for the next: the secrets the database and hub were created with, and the keys
  * made on them.
@@ -87,14 +79,9 @@ const stateSchema = z.object({
   ownerPassword: z.string(),
   port: z.int(),
   /**
-   * The model last given, which fills in a flag left out and is made the Organization's default
-   * where it has none. The default itself is the hub's, where an owner can change it.
-   */
-  model: modelSchema,
-  /**
-   * The providers earlier starts were given, whose keys forwarded variables may still hold
-   * (`modelProviders`), so a new default takes no provider away from Batches already on it. Only of
-   * starts that finished: the Runner refuses to start on a provider Pi does not know.
+   * The providers of the models starts were given, which the Runner offers through forwarded keys,
+   * so a new default takes no provider away from Batches already on it. Only of models that were
+   * checked: the Runner refuses to start on a provider Pi does not know.
    */
   providers: z._default(z.array(z.string()), []),
   /** Names only: their external values are required again when creating a Runner. */
@@ -115,8 +102,22 @@ const stateSchema = z.object({
 });
 type State = z.infer<typeof stateSchema>;
 
-/** The first model: free, so a first job costs nothing but an OpenRouter account. */
-const DEFAULT_MODEL = { provider: "openrouter", id: "openrouter/free" };
+/** The first default model: free, so a first job costs nothing but an OpenRouter account. */
+const DEFAULT_MODEL: Model = { provider: "openrouter", modelId: "openrouter/free" };
+
+/** The state of a stack that has not started. */
+function newState(): State {
+  return {
+    postgresPassword: secret(),
+    betterAuthSecret: secret(),
+    ownerPassword: secret(),
+    port: 8787,
+    providers: [],
+    env: [],
+    search: [],
+    apparmor: "unconfined",
+  };
+}
 
 /** The error for a state file that is not as this command wrote it. */
 function corruptState() {
@@ -228,9 +229,9 @@ function runnerService(state: State, version: string) {
       RUNNER_REGISTRATION_KEY: literal(state.registrationKey ?? ""),
       // Only a forwarded key needs its provider named. A login's models are offered anyway, and
       // naming its provider would replace a running Runner, and stop its jobs, for nothing.
-      ...(state.env.length === 0
+      ...(state.env.length === 0 || state.providers.length === 0
         ? {}
-        : { RUNNER_MODEL_PROVIDERS: literal(modelProviders(state).join(",")) }),
+        : { RUNNER_MODEL_PROVIDERS: literal(state.providers.join(",")) }),
       RUNNER_DATA_DIR: "/data",
       RUNNER_EXTENSIONS_DIR: IMAGE_EXTENSIONS,
       ...(state.search.length === 0 ? {} : { RUNNER_WEB_SEARCH: literal(state.search.join(",")) }),
@@ -238,16 +239,6 @@ function runnerService(state: State, version: string) {
     volumes: ["runner-data:/data"],
     restart: "unless-stopped",
   };
-}
-
-/**
- * The providers whose keys the forwarded variables may hold: with a model URL, which serves one
- * provider, the last one given alone.
- */
-function modelProviders({ env, model, providers }: State) {
-  return env.includes("RUNNER_MODEL_BASE_URL")
-    ? [model.provider]
-    : [...new Set([...providers, model.provider])].toSorted();
 }
 
 /**
@@ -624,9 +615,8 @@ function stackClient(
 
 /** Signs in as the owner, for what only a member may do: making keys and setting the default model. */
 function signIn(state: State) {
-  // Setup or the first start after an upgrade normally signs in at most twice as the hub comes up,
-  // before anyone uses the dashboard, so a 429 from Better Auth's sign-in rate limit waits for the
-  // next start instead of an immediate retry.
+  // A start signs in at most once, normally before anyone uses the dashboard, so a 429 from Better
+  // Auth's sign-in rate limit waits for the next start instead of an immediate retry.
   return Effect.tryPromise({
     try: async (signal) => {
       const url = hubUrl(state.port);
@@ -660,10 +650,10 @@ function hasReadKey(state: State): state is StateWithReadKey {
 }
 
 /** Creates missing keys, saving a new registration key before asking the hub for the next key. */
-function createMissingKeys(state: State) {
+function createMissingKeys(state: State, owner: ReturnType<typeof signIn>) {
   return Effect.gen(function* () {
     if (state.registrationKey && state.apiKey && hasReadKey(state)) return state;
-    const client = yield* signIn(state);
+    const client = yield* owner;
     const create = (input: Parameters<typeof client.apiKeys.create>[0]) =>
       Effect.tryPromise({
         try: (signal) => client.apiKeys.create(input, { signal }),
@@ -697,63 +687,54 @@ function createMissingKeys(state: State) {
   });
 }
 
+/** The models the Runners offer and the default, as the stack's hub lists them. */
+function listModels({ port, apiKey = "" }: State) {
+  return Effect.tryPromise({
+    try: (signal) => stackClient(port, { "x-api-key": apiKey }).models.list(undefined, { signal }),
+    catch: asError,
+  });
+}
+
+const isSameModel = (a: Model, b: Model) => a.provider === b.provider && a.modelId === b.modelId;
+
 /**
- * Makes `state.model` the Organization's default model when this start was `given` it, or when there
- * is no default yet, as on a first start. Another default stays: an owner may have set it since.
- * Answers the default that then holds and whether a connected Runner offers any model.
+ * Makes the model a start was `given` the Organization's default, or the first model while there is
+ * no default. Another default stays: it is the Organization's, and an owner may have set it since.
  */
-function ensureDefaultModel(state: State, given: boolean) {
+function ensureDefaultModel(
+  state: State,
+  given: Model | undefined,
+  owner: ReturnType<typeof signIn>,
+) {
   return Effect.gen(function* () {
-    const { provider, id: modelId } = state.model;
-    const jobs = stackClient(state.port, { "x-api-key": state.apiKey ?? "" });
-    const { models, defaultModel } = yield* Effect.tryPromise({
-      try: (signal) => jobs.models.list(undefined, { signal }),
+    const listed = yield* listModels(state);
+    const model = given ?? (listed.defaultModel ? undefined : DEFAULT_MODEL);
+    if (!model || (listed.defaultModel && isSameModel(listed.defaultModel, model))) return listed;
+    const client = yield* owner;
+    return yield* Effect.tryPromise({
+      try: (signal) => client.models.setDefault(model, { signal }),
       catch: asError,
     });
-    const offersAny = models.some((model) => model.connected);
-    const isDefault = defaultModel?.provider === provider && defaultModel.modelId === modelId;
-    // With nothing on offer the hub would refuse any default, and the missing login is what to say.
-    if (isDefault || (!given && (defaultModel !== null || !offersAny))) {
-      return { defaultModel, offersAny };
-    }
-    const owner = yield* signIn(state);
-    const set = yield* Effect.tryPromise({
-      try: (signal) => owner.models.setDefault({ provider, modelId }, { signal }),
-      catch: asError,
-    }).pipe(
-      // The hub refuses a model it has not heard is offered, and a Runner that was running already
-      // reports a login just made seconds later.
-      Effect.retry({
-        while: (error) => problemOf(error)?.status === 400,
-        schedule: Schedule.spaced("1 second"),
-        times: 10,
-      }),
-    );
-    return { defaultModel: set.defaultModel, offersAny };
   }).pipe(
     Effect.mapError(
       (error) =>
         new Error(
-          `The default model was not set: ${error.message}\nIf you changed the owner's password, set the default model in the dashboard.`,
+          `The default model was not set: ${error.message}\nIf you changed the owner's password, sign in as an owner or admin and set it with PUT ${hubUrl(state.port)}/models/default.`,
           { cause: error },
         ),
     ),
   );
 }
 
-/** The model for this start: the flags given, else the last start's, else the first model. */
-function chooseModel(
-  flags: { provider?: string; model?: string },
-  saved: Model | undefined,
-): Model {
-  const provider = flags.provider ?? saved?.provider ?? DEFAULT_MODEL.provider;
-  const sameProvider = provider === saved?.provider;
-  const id =
-    flags.model ??
-    (sameProvider ? saved?.id : undefined) ??
-    (provider === DEFAULT_MODEL.provider ? DEFAULT_MODEL.id : undefined);
-  if (id === undefined) throw new Error(`Give the model of ${provider} with --model`);
-  return { provider, id };
+/** The model `--provider` and `--model` name together, or undefined without them. */
+export function modelOf(flags: { provider?: string; model?: string }) {
+  const { provider, model: modelId } = flags;
+  if (provider !== undefined && modelId !== undefined) return Effect.succeed({ provider, modelId });
+  return provider === undefined && modelId === undefined
+    ? Effect.undefined
+    : Effect.fail(
+        new Error("Give --provider and --model together, or neither for the default model"),
+      );
 }
 
 type StartFlags = {
@@ -762,10 +743,13 @@ type StartFlags = {
   clearEnv?: boolean;
   search?: string[];
   resetSearch?: boolean;
-} & Parameters<typeof chooseModel>[0];
+} & Parameters<typeof modelOf>[0];
 
-/** Proposes settings without committing a failed start's selection or endpoint. */
-function stateForStart(flags: StartFlags, saved: State | undefined) {
+/**
+ * Proposes settings for a start that checks `model`, if any, without committing a failed start's
+ * selection or endpoint.
+ */
+function stateForStart(flags: StartFlags, state: State, model: Model | undefined) {
   return Effect.gen(function* () {
     if (flags.env !== undefined && flags.clearEnv) {
       return yield* Effect.fail(new Error("Use either --env or --clear-env, not both"));
@@ -773,31 +757,24 @@ function stateForStart(flags: StartFlags, saved: State | undefined) {
     if (flags.search !== undefined && flags.resetSearch) {
       return yield* Effect.fail(new Error("Use either --search or --reset-search, not both"));
     }
-    const model = yield* Effect.try({
-      try: () => chooseModel(flags, saved?.model),
-      catch: ensureError,
-    });
-    const state: State = saved ?? {
-      postgresPassword: secret(),
-      betterAuthSecret: secret(),
-      ownerPassword: secret(),
-      port: 8787,
-      model,
-      providers: [],
-      env: [],
-      search: [],
-      apparmor: "unconfined",
-    };
     const env = flags.clearEnv ? [] : (flags.env ?? state.env);
     const search = flags.resetSearch ? [] : (flags.search ?? state.search);
+    const atUrl = env.includes("RUNNER_MODEL_BASE_URL");
+    // The URL follows a new model only as every --env is given with it: on its own, a new default
+    // would send the running jobs' requests, and their provider's key, elsewhere.
+    const kept = atUrl && flags.env && model ? [] : state.providers;
+    const providers = Array.dedupe(model ? [...kept, model.provider] : kept).toSorted();
+    if (atUrl && providers.length !== 1) {
+      return yield* Effect.fail(
+        new Error(
+          "RUNNER_MODEL_BASE_URL serves one provider's models: give --provider, --model and every --env together to say whose",
+        ),
+      );
+    }
     return {
       ...state,
       port: flags.port ?? state.port,
-      model,
-      providers:
-        saved?.apiKey !== undefined
-          ? [...new Set([...saved.providers, saved.model.provider])].toSorted()
-          : [],
+      providers,
       env: [...new Set(env)].toSorted(),
       // In the order given: the Runner tries the providers in that order.
       search: [...new Set(search)],
@@ -837,6 +814,20 @@ function requireForwardedEnvironment(names: readonly string[]) {
   });
 }
 
+/**
+ * The providers that would lose their jobs' authentication if a forwarded variable was their key:
+ * those starts were given whose models a Runner offers now, as one signed out of has none to lose,
+ * or all of them while the hub is stopped and cannot say.
+ */
+function providersAtRisk(saved: State) {
+  return listModels(saved).pipe(
+    Effect.map(({ models }) =>
+      saved.providers.filter((provider) => models.some((model) => model.provider === provider)),
+    ),
+    Effect.orElseSucceed(() => saved.providers),
+  );
+}
+
 /** The version of the images to run: this command's, unless `ELFLODGE_VERSION` names another. */
 function imageVersion(version: string) {
   return Config.String("ELFLODGE_VERSION").pipe(Config.withDefault(version));
@@ -851,9 +842,7 @@ const modelFlags = {
     z
       .string()
       .check(
-        z.describe(
-          "The provider of the model to make the Organization's default, as Pi names it, such as openrouter; openrouter at first, then the last one given.",
-        ),
+        z.describe("The provider of the model --model names, as Pi names it, such as openrouter."),
       ),
   ),
   model: z.optional(
@@ -861,7 +850,7 @@ const modelFlags = {
       .string()
       .check(
         z.describe(
-          "The model to make the Organization's default, which Batches that name none run on, as Pi names it, such as openrouter/free; openrouter/free at first, then the last one given. Without --provider and --model, a default already set stays.",
+          "The model to make the Organization's default, which Batches that name none run on, as Pi names it, such as openrouter/free. Without --provider and --model, a default already set stays, and openrouter/free is the first.",
         ),
       ),
   ),
@@ -871,12 +860,17 @@ const modelFlags = {
 function start(version: string, flags: StartFlags) {
   return Effect.gen(function* () {
     yield* lockState;
-    const saved = yield* readState();
-    let state = yield* stateForStart(flags, saved);
+    const given = yield* modelOf(flags);
+    const existing = yield* readState();
+    const saved = existing ?? newState();
+    // The model whose authentication this start checks. A start that keeps the default works with
+    // whatever the Runner is signed in to, so only a stack without its first keys checks one.
+    const model = given ?? (saved.apiKey === undefined ? DEFAULT_MODEL : undefined);
+    let state = yield* stateForStart(flags, saved, model);
     const images = yield* imageVersion(version);
     // Save initial secrets even if Docker is unavailable, and before preflight can create a
     // volume. An existing deployment's settings stay authoritative until its hub is healthy.
-    if (saved === undefined) yield* writeState(state);
+    if (!existing) yield* writeState({ ...state, providers: [] });
     const runner = yield* existingRunner();
     const needsReplacing = (proposed: State) =>
       runner === undefined ||
@@ -891,44 +885,43 @@ function start(version: string, flags: StartFlags) {
     const replaceRunner = needsReplacing(state);
     const interactive = process.stdin.isTTY && process.stdout.isTTY;
     if (replaceRunner) yield* requireForwardedEnvironment(state.env);
-    const modelGiven = flags.provider !== undefined || flags.model !== undefined;
-    // Only a model about to become the default is checked: a start that keeps the default works with
-    // whatever the Runner is signed in to, which need not include the last provider given.
-    const checksModel = modelGiven || saved?.apiKey === undefined;
-    const authCheck = [
-      "auth-check",
-      "--provider",
-      state.model.provider,
-      "--model",
-      state.model.id,
-      ...(interactive ? ["--login"] : []),
-    ];
-    // Temporary preflight is valid only when it has the same authentication inputs as the Runner
-    // being started. A replacement uses its proposed environment. For reuse, a matching image and
-    // the shared credential volume establish equivalence when no variables are forwarded.
-    // Docker-retained inputs must be checked inside the existing Runner.
-    if (checksModel && (replaceRunner || (!runner?.running && state.env.length === 0))) {
-      yield* runRunnerCommand(state, images, authCheck, interactive, interactive);
-    } else if (checksModel && runner?.running) {
-      // Validate against the retained environment, not the caller's current shell. A stopped
-      // existing container starts with its own environment without requiring that shell again.
-      yield* compose(
-        ["exec", ...(interactive ? [] : ["-T"]), "runner", "node", "dist/main.mjs", ...authCheck],
-        { interactive },
-      ).pipe(
-        Effect.mapError(
-          (error) =>
-            new Error(
-              `${error.message}. The existing Runner was not stopped. Check elflodge stack logs; to repair provider authentication, run ${CommandLine.display(["elflodge", "stack", "login", "--provider", state.model.provider])}, then elflodge stack start.`,
-            ),
-        ),
-      );
-    }
+    // A start that stops forwarding a variable takes away what it authenticated.
+    const dropped = saved.env.filter((name) => !state.env.includes(name));
+    const selections = model
+      ? [["--provider", model.provider, "--model", model.modelId]]
+      : dropped.length > 0
+        ? (yield* providersAtRisk(saved)).map((provider) => ["--provider", provider])
+        : [];
+    // A check is valid only with the authentication inputs of the Runner being started. A
+    // replacement has the proposed environment. For reuse, a matching image and the shared
+    // credential volume are enough when no variables are forwarded; those Docker retained are read
+    // inside the existing Runner, not from the caller's current shell, once it runs.
+    const checksInRunner = !replaceRunner && state.env.length > 0;
+    const checkAuthentication = Effect.forEach(
+      selections,
+      (selection) => {
+        const args = ["auth-check", ...selection, ...(interactive ? ["--login"] : [])];
+        return checksInRunner
+          ? compose(
+              ["exec", ...(interactive ? [] : ["-T"]), "runner", "node", "dist/main.mjs", ...args],
+              { interactive },
+            )
+          : runRunnerCommand(state, images, args, interactive, interactive);
+      },
+      { discard: true },
+    ).pipe(
+      Effect.mapError((error) => {
+        const cause = dropped.length > 0 ? `, with ${dropped.join(", ")} no longer forwarded` : "";
+        return new Error(`${error.message}${cause}. No Runner was stopped or replaced.`);
+      }),
+    );
+    if (!checksInRunner) yield* checkAuthentication;
     yield* writeComposeFile(state, images);
     // The first Runner needs a registration key from the healthy hub before it can start.
     yield* compose(["up", "-d", "--wait", "--wait-timeout", "60", "hub"]);
     yield* writeState(state);
-    const keys = yield* Effect.result(createMissingKeys(state));
+    const owner = yield* Effect.cached(signIn(state));
+    const keys = yield* Effect.result(createMissingKeys(state, owner));
     if (Result.isSuccess(keys)) {
       if (keys.success !== state) yield* writeState(keys.success);
       if (keys.success.registrationKey !== state.registrationKey) {
@@ -970,12 +963,13 @@ function start(version: string, flags: StartFlags) {
         }),
       ),
     );
+    if (checksInRunner) yield* checkAuthentication;
     const capabilities = yield* Effect.fromResult(keys).pipe(
       Effect.flatMap(readRunnerCapabilities),
       Effect.result,
     );
     yield* say(webSearchStatus(state, capabilities));
-    const settled = yield* Effect.result(ensureDefaultModel(state, modelGiven));
+    const settled = yield* Effect.result(ensureDefaultModel(state, given, owner));
     yield* say(
       [
         `The hub is at ${hubUrl(state.port)}. The stack runs in the background.`,
@@ -987,21 +981,19 @@ function start(version: string, flags: StartFlags) {
     );
     if (Result.isFailure(settled)) {
       // The stack runs all the same, so only a start asked for this default fails.
-      if (modelGiven) yield* Effect.fail(settled.failure);
+      if (given) yield* Effect.fail(settled.failure);
       yield* say(settled.failure.message);
       return;
     }
-    const { defaultModel, offersAny } = settled.success;
-    if (!offersAny) {
-      yield* say(
-        `The Runner offers no models, so no new job starts. Sign in to a provider with ${CommandLine.display(["elflodge", "stack", "login", "--provider", state.model.provider])}.`,
-      );
-    }
-    if (defaultModel !== null) {
-      yield* say(
-        `Batches that name no model run on ${defaultModel.modelId} from ${defaultModel.provider}. elflodge models list shows what else the Runner offers.`,
-      );
-    }
+    const { models, defaultModel } = settled.success;
+    if (!defaultModel) return;
+    const { provider, modelId } = defaultModel;
+    // Not said of a model this start checked: the Runner takes seconds to report a login made for it.
+    const isOffered =
+      model || models.some((each) => each.connected && isSameModel(each, defaultModel));
+    yield* say(
+      `Batches that name no model run on ${modelId} from ${provider}${isOffered ? "" : ", which no connected Runner offers"}.\nelflodge models list shows what the Runner offers, and elflodge stack login --provider NAME adds a provider. elflodge stack start --provider NAME --model ID changes the default, and offers that provider's models through a key you forward.`,
+    );
   }).pipe(Effect.scoped);
 }
 
@@ -1094,17 +1086,17 @@ function runCredentialCommand(
     }
     yield* lockState;
     const saved = yield* readState();
-    const state = saved ?? (yield* stateForStart({}, undefined));
+    const state = saved ?? newState();
     if (saved === undefined) yield* writeState(state);
-    // Authentication never imports the deployment's forwarded environment or changes the last
-    // provider given. The isolated container shares only the Runner's existing data volume.
+    // Authentication never imports the deployment's forwarded environment. The isolated container
+    // shares only the Runner's existing data volume.
     yield* runRunnerCommand(
       { ...state, env: [] },
       yield* imageVersion(version),
       [
         command,
         "--provider",
-        input.provider ?? state.model.provider,
+        input.provider ?? DEFAULT_MODEL.provider,
         ...(input.withApiKey ? ["--with-api-key"] : []),
       ],
       command === "login",
@@ -1304,7 +1296,7 @@ export function stackCommands(version: string) {
               .string()
               .check(
                 z.describe(
-                  "The provider to authenticate to, as Pi names it, such as openrouter; defaults to the last one stack start was given. Does not change the default model.",
+                  "The provider to authenticate to, as Pi names it; openrouter unless given. Does not change the default model.",
                 ),
               ),
           ),
@@ -1332,7 +1324,7 @@ export function stackCommands(version: string) {
               .string()
               .check(
                 z.describe(
-                  "The provider whose stored credential to remove; defaults to the last one stack start was given.",
+                  "The provider whose stored credential to remove, as Pi names it; openrouter unless given.",
                 ),
               ),
           ),

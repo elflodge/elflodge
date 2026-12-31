@@ -39,6 +39,8 @@ const env: NodeJS.ProcessEnv = {
   // The Runner offers a provider's models only with a key for it; the job's paused Batch keeps it
   // from running.
   OPENROUTER_API_KEY: "not-a-key",
+  // Nothing listens there, so no key reaches a provider.
+  RUNNER_MODEL_BASE_URL: "http://127.0.0.1:9/v1",
 };
 
 async function dockerIds(kind: "ps" | "volume", ...args: string[]) {
@@ -134,9 +136,10 @@ describe.skipIf(inject("hub") !== "node" || process.platform !== "linux")("elflo
       models: expect.arrayContaining([{ ...first, connected: true }]),
       defaultModel: { ...first, thinkingLevel: "medium" },
     });
-    await expect(elflodge("stack", "start", "--model", "openrouter/auto")).rejects.toMatchObject({
+    const choosing = ["stack", "start", "--provider", "openrouter", "--model"];
+    await expect(elflodge(...choosing, "openrouter/auto")).rejects.toMatchObject({
       code: 1,
-      stderr: expect.stringContaining("set the default model in the dashboard"),
+      stderr: expect.stringContaining(`PUT ${url}/models/default`),
     });
     expect((await models()).defaultModel).toMatchObject(first);
 
@@ -177,8 +180,24 @@ describe.skipIf(inject("hub") !== "node" || process.platform !== "linux")("elflo
     expect(await webSearch()).toEqual(byDefault);
 
     await elflodge("stack", "logout", "--provider", "openrouter");
-    await elflodge("stack", "start", "--env", "OPENROUTER_API_KEY");
+    const forwarding = ["--env", "OPENROUTER_API_KEY", "--env", "RUNNER_MODEL_BASE_URL"];
+    await elflodge("stack", "start", ...forwarding);
     const containers = await dockerIds("ps", "--filter", "status=running");
+    // Neither leaves the running jobs without their provider's key, or sends it elsewhere.
+    env.BRAVE_API_KEY = "not-a-key";
+    await expect(
+      elflodge("stack", "start", "--search", "brave", "--env", "BRAVE_API_KEY"),
+    ).rejects.toMatchObject({
+      code: 1,
+      stderr: expect.stringContaining("OPENROUTER_API_KEY, RUNNER_MODEL_BASE_URL no longer"),
+    });
+    await expect(
+      elflodge("stack", "start", "--provider", "groq", "--model", "openai/gpt-oss-20b"),
+    ).rejects.toMatchObject({
+      code: 1,
+      stderr: expect.stringContaining("RUNNER_MODEL_BASE_URL serves one provider's models"),
+    });
+    expect(await dockerIds("ps", "--filter", "status=running")).toEqual(containers);
     // Forwarding saves only names; stopping and starting will use Docker's retained values.
     delete env.OPENROUTER_API_KEY;
     for (const file of [stateFile, composeFile]) {
@@ -319,8 +338,7 @@ describe.skipIf(inject("hub") !== "node" || process.platform !== "linux")("elflo
     ]);
     await elflodge("stack", "logout");
     // Checking a running Runner must not stop its jobs just because the saved login is gone.
-    const choosing = ["stack", "start", "--model", "openrouter/free"];
-    await expect(elflodge(...choosing)).rejects.toMatchObject({
+    await expect(elflodge(...choosing, "openrouter/free")).rejects.toMatchObject({
       code: 1,
       stderr: expect.stringContaining("elflodge stack login --provider openrouter"),
     });
@@ -333,7 +351,7 @@ describe.skipIf(inject("hub") !== "node" || process.platform !== "linux")("elflo
     await elflodge("stack", "stop");
     // Without forwarded inputs, preflight can find missing authentication before starting
     // any service, and must leave the deployment's endpoint and containers unchanged.
-    await expect(elflodge(...choosing)).rejects.toMatchObject({
+    await expect(elflodge(...choosing, "openrouter/free")).rejects.toMatchObject({
       code: 1,
       stderr: expect.stringContaining("elflodge stack login --provider openrouter"),
     });
@@ -396,18 +414,19 @@ describe.skipIf(inject("hub") !== "node" || process.platform !== "linux")("elflo
     });
     expect((await elflodge("stack", "env")).stdout).toBe(exports.replace(url, replacementUrl));
 
-    // Signed in to nothing, the stack still starts and names the login it needs, which the running
-    // Runner then notices.
+    // The running Runner notices a logout and a login. Signed in to nothing, the stack still starts,
+    // and says that the default model has no Runner.
+    await elflodge("stack", "start", "--clear-env");
+    const offered = async () => (await models()).models.filter(({ connected }) => connected);
+    const soon = { timeout: 120_000, interval: 2_000 };
+    await expect.poll(offered, soon).toContainEqual({ ...first, connected: true });
     await elflodge("stack", "logout");
-    const signedOut = await elflodge("stack", "start", "--clear-env");
-    expect(signedOut.stderr).toContain("elflodge stack login --provider openrouter");
-    expect((await models()).models.filter(({ connected }) => connected)).toEqual([]);
+    await expect.poll(offered, soon).toEqual([]);
+    expect((await elflodge("stack", "start")).stderr).toContain("no connected Runner offers");
     const lastLogin = elflodge("stack", "login", "--with-api-key");
     lastLogin.child.stdin?.end("repaired-provider-key\n");
     await lastLogin;
-    await expect
-      .poll(async () => (await models()).models, { timeout: 120_000, interval: 2_000 })
-      .toContainEqual({ ...first, connected: true });
+    await expect.poll(offered, soon).toContainEqual({ ...first, connected: true });
 
     await elflodge("stack", "delete");
     expect(await dockerIds("ps")).toEqual([]);
