@@ -26,12 +26,11 @@ import { Field } from "./Field.tsx";
 import { ModelName, ModelStanding, NoModels } from "./Model.tsx";
 
 /**
- * For an item of the Model list: its text shrinks and wraps, where Solid UI's keeps to one line, so
- * a long model ID stays inside a phone's sheet. An item's standing is hidden while empty, or it
- * would take a line of its own under a wrapped ID.
+ * For an item of the Model list: its text wraps, where Solid UI's keeps to one line, so a long
+ * model ID stays inside a phone's sheet.
  */
 const WRAPPING_ITEM =
-  "*:data-[slot=select-item-text]:min-w-0 *:data-[slot=select-item-text]:shrink *:data-[slot=select-item-text]:flex-wrap *:data-[slot=select-item-text]:whitespace-normal";
+  "*:data-[slot=select-item-text]:flex-wrap *:data-[slot=select-item-text]:whitespace-normal";
 
 /** The choice that names no model, so the Batch takes the Organization's default. */
 const THE_DEFAULT: Model = { provider: "", modelId: "" };
@@ -225,6 +224,7 @@ export function ModelFields(props: {
                             class={WRAPPING_ITEM}
                           >
                             <span class="font-mono wrap-anywhere">{item.modelId}</span>
+                            {/* Hidden while empty, or it would take a line under a wrapped ID. */}
                             <span class="ms-auto flex items-center gap-2 text-xs empty:hidden">
                               <ModelStanding standing={item} />
                             </span>
