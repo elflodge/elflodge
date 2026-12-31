@@ -22,7 +22,7 @@ Put the task and its edge cases in the instructions; field names in the schema c
 
 Note whether the job needs to read images or rendered PDF pages, fetch web pages, or search the web. Step 2 checks the setup against those needs.
 
-For PDF extraction or a runnable sample batch, read [the invoice example](references/invoice-extraction.md) for tooling requirements, commands and output checks.
+For PDFs, check the tooling as [the invoice example](references/invoice-extraction.md#check-pdf-tooling) describes. The rest of that page is a sample batch to run when the user has no documents of their own yet.
 
 Done when you can state the unit, its input files, the schema, any files to return, and the needs noted above.
 
@@ -46,7 +46,7 @@ Continue when the hub answers and each requirement needed for the work is suppor
 
 ## 3. Pilot
 
-Run a small pilot as its own Batch: ordinary and difficult cases with known expected answers. When the user already has a tested agent, reuse that work as the evidence. The Canary, the first five jobs that a Batch by default runs ahead of the rest, does not replace a pilot: it catches jobs that fail to run, and says nothing about whether answers are right.
+Run a small pilot as its own Batch: ordinary and difficult cases with known expected answers. When the user already has a tested agent, reuse that work as the evidence. The Canary, the first five jobs that a Batch by default runs ahead of the rest, does not replace a pilot: it catches jobs that fail to run, says nothing about whether answers are right, and when it succeeds the rest start by themselves.
 
 ```sh
 npx elflodge batches submit --id invoices-pilot-1 --each pilot/*.pdf \
@@ -54,9 +54,11 @@ npx elflodge batches submit --id invoices-pilot-1 --each pilot/*.pdf \
   --wait --output-dir ./pilot-results-1
 ```
 
+Each file after `--each` becomes one job. Each directory becomes one job holding that directory's files, so a parent directory yields one job, not one per file; use a directory per job for related files that must be reasoned over together.
+
 The output directory holds one JSON line per job: successes in `output.jsonl` as `{customId, id, status, output}`, and the other outcomes in `error.jsonl`, with failure reasons where available. A file that would be empty is absent. Files the agents returned are in `artifacts/<id>/`, listed as `artifacts` on the job's line. If the wait ends with an exit code other than `0`, read [Recover a Batch](references/recover.md).
 
-Schema validation checks an output's structure, not its truth or completeness. Read every output, and open every returned file, beside its source and expected answer, and sort what is off:
+Schema validation checks an output's structure, not its truth or completeness. Read every output beside its source and expected answer, check that no file it should return is missing, open those files, and sort what is off:
 
 - **Plainly wrong**: it contradicts the source or the instructions. Revise the instructions or the schema yourself.
 - **The user's call**: the source allows more than one answer, and the right one depends on what they want, such as which of two dates counts. Bring them only these cases, each as a question with your recommendation and a link to the job, `<hub URL>/dashboard/jobs/<id>`, with the `id` from its result line. After sign-in, that page shows the output beside the job's input, files and instructions. Write their answer into the instructions, so it holds for every job.
@@ -67,9 +69,9 @@ Done when the outputs meet the task's acceptance criteria, or the user has accep
 
 ## 4. Run the batch
 
-Submit the full list with the pilot's command, instructions and schema, under a new Batch ID and into a new output directory.
+Settle these three, then submit the full list with the pilot's command, instructions and schema, under a new Batch ID and into a new output directory.
 
-**Jobs.** Each file after `--each` becomes one job. Each directory becomes one job holding that directory's files, so a parent directory yields one job, not one per file; use a directory per job for related files that must be reasoned over together. A glob such as `invoices/*.pdf` is not recursive. Expand the paths and confirm the job count before submitting, keep sidecar files out of the list, and keep a mapping from sources to any preprocessed inputs. For deep or very large collections, inventory the files first and use the CLI reference's JSONL submission; a shell argument list has a size limit.
+**Jobs.** A glob such as `invoices/*.pdf` is not recursive. Expand the paths and confirm the job count before submitting, keep sidecar files out of the list, and keep a mapping from sources to any preprocessed inputs. For deep or very large collections, inventory the files first and use the CLI reference's JSONL submission; a shell argument list has a size limit.
 
 **Batch ID.** Choose a stable one, and save the command with its files. The same command with the same ID adds only the jobs the Batch lacks and leaves the others as they are. A Batch's instructions and schema cannot change; use a new ID after changing them.
 
