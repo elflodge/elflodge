@@ -180,10 +180,11 @@ test("the hub serves its OpenAPI document saying who may call, how errors read a
       connected: true,
       capabilities: {
         runnerVersion: "1.0.0",
-        model: { provider: "openai", modelId: "a-model", thinkingLevel: "off", ...added },
         extensions: [],
+        webSearch: { enabled: false, ...added },
         ...added,
       },
+      availableModels: { openrouter: ["openrouter/free"] },
       ...added,
     }).errors,
   ).toEqual([]);

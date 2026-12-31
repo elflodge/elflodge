@@ -6,8 +6,10 @@ export {
   MAX_LABEL_NAME_LENGTH,
   type Artifact,
   artifactPathSchema,
+  type AvailableModels,
   batchIdSchema,
   blobRefSchema,
+  DEFAULT_THINKING_LEVEL,
   digestSchema,
   filePathSchema,
   fileSizeBytesSchema,
@@ -21,10 +23,14 @@ export {
   type Labels,
   labelsSchema,
   type ListedInputFile,
+  type Model,
+  type ModelSettings,
   type OutputContract,
   jobIdSchema,
   jobRefSchema,
   textSchema,
+  type ThinkingLevel,
+  thinkingLevelSchema,
 } from "./job.ts";
 export * from "./json-rpc.ts";
 export { openOutputSchemaConverter } from "./json-schema.ts";

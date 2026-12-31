@@ -6,9 +6,10 @@ import { Cache, Effect, Latch } from "effect";
 const ANSWERED = new Set<AssistantMessage["stopReason"]>(["stop", "length", "toolUse"]);
 
 /**
- * Staggers jobs whose requests begin with the same cacheable prefix on this Runner. The Runner's
- * model and own instructions are fixed; a job's instructions and Output contract (the submit
- * tool's schema) complete the prefix. Inputs and files follow it, so they do not matter.
+ * Staggers jobs whose requests begin with the same cacheable prefix on this Runner. The Runner's own
+ * instructions are fixed; a job's instructions and Output contract (the submit tool's schema)
+ * complete the prefix, which each model caches for itself. Inputs and files follow it, so they do
+ * not matter.
  */
 export const makePromptCacheWarmup = Effect.gen(function* () {
   const context = yield* Effect.context();
@@ -27,7 +28,7 @@ export const makePromptCacheWarmup = Effect.gen(function* () {
   const warming = new Map<string, Latch.Latch>();
 
   function run<A, E, R>(
-    job: Pick<JobContent, "instructions" | "outputContract">,
+    job: Pick<JobContent, "model" | "instructions" | "outputContract">,
     start: (callbacks: {
       /** Waits for the prefix to be warmed, if another job is warming it; yielded just before the agent opens. */
       ready: Effect.Effect<void>;
@@ -36,7 +37,7 @@ export const makePromptCacheWarmup = Effect.gen(function* () {
     }) => Effect.Effect<A, E, R>,
   ): Effect.Effect<A, E, R> {
     return Effect.gen(function* () {
-      const key = JSON.stringify([job.instructions, job.outputContract]);
+      const key = JSON.stringify([job.model, job.instructions, job.outputContract]);
       let owned: Latch.Latch | undefined;
       let waiting: Latch.Latch | undefined;
       const release = () => {

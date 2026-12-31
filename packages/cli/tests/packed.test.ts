@@ -87,6 +87,6 @@ test.skipIf(process.platform !== "linux")(
     });
     await expect(
       readFile(path.join(data, "elflodge-nodejs/stack/state.json"), "utf8").then(JSON.parse),
-    ).resolves.toMatchObject({ port: 8787, model: { provider: "openrouter" } });
+    ).resolves.toMatchObject({ port: 8787 });
   },
 );

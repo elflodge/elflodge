@@ -9,6 +9,7 @@ import path from "node:path";
 import { InMemoryCredentialStore } from "@earendil-works/pi-ai";
 import { it } from "@effect/vitest";
 import {
+  type AvailableModels,
   createJsonRpcServer,
   HEARTBEAT_PING,
   HEARTBEAT_PONG,
@@ -125,30 +126,41 @@ async function serveModel(jobs: number, failed: Deferred.Deferred<never, Error>)
 }
 
 /** A job the stand-in hub places, with its own input and instructions, so none waits on another. */
-const job = (input: string) => ({
+const job = (input: string, model = { provider: PROVIDER, modelId: MODEL }) => ({
   jobId: randomUUID(),
   runId: randomUUID(),
   intent: "run" as const,
   position: 0,
-  job: { instructions: input, input, files: [], outputContract: { schema: {} } },
+  job: {
+    model: { ...model, thinkingLevel: "medium" as const },
+    instructions: input,
+    input,
+    files: [],
+    outputContract: { schema: {} },
+  },
   runTimeoutSeconds: 120,
   modelBudgetUsd: 1,
 });
 
 /**
- * A stand-in hub placing `runs` on the Runner until each has ended; `ended` completes with how
- * each job ended, by its ID.
+ * A stand-in hub placing `runs` on the Runner until each has ended; `ended` completes with the
+ * entry each job ended with, by its ID. `offers` are the models the Runner has reported, each time
+ * it did.
  */
 const standInHub = (runs: ReturnType<typeof job>[]) =>
   Effect.gen(function* () {
-    const ended = yield* Deferred.make<Map<string, string>>();
+    const ended = yield* Deferred.make<Map<string, JobEnd>>();
     const failed = yield* Deferred.make<never, Error>();
     const fail = (error: Error) => Deferred.doneUnsafe(failed, Effect.fail(error));
-    const ends = new Map<string, string>();
+    const ends = new Map<string, JobEnd>();
+    const offers: AvailableModels[] = [];
     const open = () => runs.filter((run) => !ends.has(run.jobId));
     const answer = createJsonRpcServer(runnerRequests, {
       hello: async () => ({ syncIntervalMs: 200, reportIntervalMs: 50 }),
-      sync: async () => ({ runs: open(), deletions: [] }),
+      sync: async ({ availableModels }) => {
+        if (availableModels) offers.push(availableModels);
+        return { runs: open(), deletions: [] };
+      },
       report: async ({ jobs }) => {
         for (const report of jobs) {
           for (const event of z.parse(jobReportSchema, report).events) {
@@ -156,7 +168,7 @@ const standInHub = (runs: ReturnType<typeof job>[]) =>
               event.type === "entry" &&
               (event.record.kind === JOB_SUCCEEDED || event.record.kind === JOB_FAILED)
             ) {
-              ends.set(report.jobId, event.record.kind);
+              ends.set(report.jobId, event.record);
             }
           }
         }
@@ -181,27 +193,47 @@ const standInHub = (runs: ReturnType<typeof job>[]) =>
         void answer(text, undefined).then((reply) => reply && socket.send(reply), fail);
       });
     });
-    return { url: urlOf(hub), ended: Deferred.await(ended), failed: Deferred.await(failed) };
+    return {
+      url: urlOf(hub),
+      offers,
+      ended: Deferred.await(ended),
+      failed: Deferred.await(failed),
+    };
   });
+
+/** The entry a job's end leaves in its journal. */
+interface JobEnd {
+  readonly [key: string]: unknown;
+  readonly kind: string;
+}
+
+/** Saves an API key for each of `providers`, and no other, where `login` does. */
+const saveKeys = (dataDir: string, providers: string[]) =>
+  Effect.promise(() =>
+    writeFile(
+      path.join(dataDir, "auth.json"),
+      JSON.stringify(
+        Object.fromEntries(providers.map((id) => [id, { type: "api_key", key: "fake-key" }])),
+      ),
+    ),
+  );
 
 /**
  * Starts a Runner with `env` and a Groq API key saved by `login`, which runs until the test ends.
- * Gives back an Effect that fails when the Runner does, as when it refuses to start.
+ * Gives back its data directory and an Effect that fails when the Runner does, as when it refuses
+ * to start.
  */
 const startRunner = (env: Record<string, string>) =>
   Effect.gen(function* () {
     const dataDir = yield* Effect.promise(() => mkdtemp(path.join(tmpdir(), "runner-models-")));
     onTestFinished(() => rm(dataDir, { recursive: true, force: true }));
-    yield* Effect.promise(async () => {
-      await writeFile(
+    yield* Effect.promise(() =>
+      writeFile(
         path.join(dataDir, "runner.json"),
         JSON.stringify(z.parse(registeredRunnerSchema, { id: "runner", key: "key" })),
-      );
-      await writeFile(
-        path.join(dataDir, "auth.json"),
-        JSON.stringify({ [PROVIDER]: { type: "api_key", key: "fake-key" } }),
-      );
-    });
+      ),
+    );
+    yield* saveKeys(dataDir, [PROVIDER]);
     const runner = yield* runnerCli.pipe(
       Effect.provide(
         Layer.mergeAll(
@@ -211,8 +243,6 @@ const startRunner = (env: Record<string, string>) =>
               env: {
                 RUNNER_REGISTRATION_KEY: "unused",
                 RUNNER_DATA_DIR: dataDir,
-                RUNNER_MODEL_PROVIDER: PROVIDER,
-                RUNNER_MODEL_ID: MODEL,
                 RUNNER_MAX_JOBS: "2",
                 RUNNER_RUN_WITHOUT_SANDBOX: "true",
                 RUNNER_EXTENSIONS_DIR: path.join(
@@ -228,7 +258,10 @@ const startRunner = (env: Record<string, string>) =>
       ),
       Effect.forkScoped,
     );
-    return Fiber.join(runner).pipe(Effect.andThen(Effect.die(new Error("The Runner stopped"))));
+    const stopped = Fiber.join(runner).pipe(
+      Effect.andThen(Effect.die(new Error("The Runner stopped"))),
+    );
+    return { dataDir, stopped };
   });
 
 /** Waits for every job to end, failing at once when the Runner or a stand-in fails first. */
@@ -266,12 +299,12 @@ it.live(
       const alpha = job("alpha");
       const beta = job("beta");
       const hub = yield* standInHub([alpha, beta]);
-      const runner = yield* startRunner({ HUB_URL: hub.url });
+      const { stopped } = yield* startRunner({ HUB_URL: hub.url });
 
-      const ended = yield* untilEnded(hub, model, runner);
+      const ended = yield* untilEnded(hub, model, stopped);
 
-      expect(ended.get(alpha.jobId)).toBe(JOB_SUCCEEDED);
-      expect(ended.get(beta.jobId)).toBe(JOB_SUCCEEDED);
+      expect(ended.get(alpha.jobId)?.kind).toBe(JOB_SUCCEEDED);
+      expect(ended.get(beta.jobId)?.kind).toBe(JOB_SUCCEEDED);
       // Each job asks twice, its second request after both jobs' extensions have registered.
       for (const { jobId, job: content } of [alpha, beta]) {
         const own = model.requests.filter((request) => request.input === content.input);
@@ -299,18 +332,61 @@ it.live(
       });
       const alpha = job("alpha");
       const hub = yield* standInHub([alpha]);
-      const runner = yield* startRunner({
+      const { stopped } = yield* startRunner({
         HUB_URL: hub.url,
+        RUNNER_MODEL_PROVIDERS: PROVIDER,
         RUNNER_MODEL_BASE_URL: `${model.url}/base/v1`,
       });
 
-      const ended = yield* untilEnded(hub, model, runner);
+      const ended = yield* untilEnded(hub, model, stopped);
 
-      expect(ended.get(alpha.jobId)).toBe(JOB_SUCCEEDED);
+      expect(ended.get(alpha.jobId)?.kind).toBe(JOB_SUCCEEDED);
       expect(model.requests.map((request) => request.path)).toEqual([
         "/base/v1/chat/completions",
         "/base/v1/chat/completions",
       ]);
+    }),
+  60_000,
+);
+
+it.live(
+  "a Runner offers the providers signed in to and those its settings name, a sign-in saved as it runs included, and fails a job on any other, even with its key in the environment",
+  () =>
+    Effect.gen(function* () {
+      refuseOtherHosts();
+      const model = yield* standInModel(1);
+      vi.stubEnv("OPENROUTER_API_KEY", "fake-key");
+      vi.stubEnv("MISTRAL_API_KEY", "fake-key");
+      onTestFinished(() => {
+        vi.unstubAllEnvs();
+      });
+      const other = job("other", { provider: "mistral", modelId: "mistral-large-latest" });
+      const hub = yield* standInHub([other]);
+      const { dataDir, stopped } = yield* startRunner({
+        HUB_URL: hub.url,
+        RUNNER_EXTENSIONS_DIR: "",
+        RUNNER_MODEL_PROVIDERS: "openrouter, cerebras",
+      });
+
+      const ended = yield* untilEnded(hub, model, stopped);
+
+      expect(ended.get(other.jobId)).toMatchObject({
+        kind: JOB_FAILED,
+        data: { reason: "modelFailed", message: expect.stringContaining("mistral-large-latest") },
+      });
+      expect(hub.offers[0]).toEqual({
+        groq: expect.arrayContaining([MODEL]),
+        openrouter: expect.arrayContaining(["openrouter/free"]),
+      });
+
+      yield* saveKeys(dataDir, [PROVIDER, "cerebras"]);
+      yield* Effect.promise(() =>
+        vi.waitFor(() =>
+          expect(new Set(Object.keys(hub.offers.at(-1) ?? {}))).toEqual(
+            new Set(["cerebras", "groq", "openrouter"]),
+          ),
+        ),
+      );
     }),
   60_000,
 );

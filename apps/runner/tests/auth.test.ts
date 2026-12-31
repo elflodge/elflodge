@@ -310,26 +310,26 @@ it.live(
   () =>
     Effect.gen(function* () {
       const refresh = vi.fn(async () => signIn());
-      const { auth, credentials, selection } = fixture({ refresh });
+      const { auth, credentials } = fixture({ refresh });
       const baseUrl = new URL("http://localhost:4000/v1");
       yield* Effect.promise(() => credentials.modify("test", async () => signIn(0)));
-      expect((yield* auth.prepareModel({ ...selection, baseUrl }))?.message).toContain(
+      expect(yield* auth.settingsProblem(["test"], baseUrl)).toContain(
         "not a subscription sign-in",
       );
       expect(refresh).not.toHaveBeenCalled();
 
       yield* auth.login("test", noPrompt, { apiKey: "fake-key", baseUrl });
-      expect(yield* auth.prepareModel({ ...selection, baseUrl })).toBeUndefined();
+      expect(yield* auth.settingsProblem(["test"], baseUrl)).toBeUndefined();
     }),
 );
 
 it.live(
-  "replacement endpoints reject Azure's conflicting setting and Anthropic's environment subscription token",
+  "replacement endpoints reject Azure's conflicting setting, a provider without API keys and Anthropic's environment subscription token",
   () =>
     Effect.gen(function* () {
       const baseUrl = new URL("http://localhost:4000/v1");
       const azure = fixture({ provider: "azure", env: { TEST_API_KEY: "fake-key" } });
-      expect((yield* azure.auth.prepareModel({ ...azure.selection, baseUrl }))?.message).toContain(
+      expect(yield* azure.auth.settingsProblem(["azure"], baseUrl)).toContain(
         "AZURE_OPENAI_BASE_URL",
       );
 
@@ -341,14 +341,11 @@ it.live(
           fileExists: async () => false,
         },
       });
-      const [model] = models.getModels("anthropic");
-      if (!model) throw new Error("Pi has no Anthropic models");
-      const problem = yield* createRunnerAuth(models, credentials).prepareModel({
-        provider: "anthropic",
-        modelId: model.id,
-        baseUrl,
-      });
-      expect(problem?.message).toContain("not a subscription sign-in");
+      const auth = createRunnerAuth(models, credentials);
+      expect(yield* auth.settingsProblem(["openai-codex"], baseUrl)).toContain("openai-codex");
+      expect(yield* auth.settingsProblem(["anthropic"], baseUrl)).toContain(
+        "not a subscription sign-in",
+      );
     }),
 );
 

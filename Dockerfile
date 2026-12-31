@@ -103,8 +103,8 @@ COPY --from=runner-build /app/apps/runner/extensions /app/extensions
 ENV NODE_ENV=production RUNNER_DATA_DIR=/data NPM_CONFIG_UPDATE_NOTIFIER=false
 USER runner
 WORKDIR /app
-# Healthy once the Runner has finished starting: its model's authentication resolved, registered,
-# and synced with the hub. `--healthcheck` opens a listener on the container's 127.0.0.1:8790 at that
+# Healthy once the Runner has finished starting: its sandbox checked, registered, and synced with
+# the hub. `--healthcheck` opens a listener on the container's 127.0.0.1:8790 at that
 # point, owned by the process, so a restarted Runner is unhealthy until it starts again. Docker checks
 # each second for the first minute, as for the hub, with Node connecting, as the hub's image does.
 HEALTHCHECK --timeout=2s --start-period=60s --start-interval=1s \

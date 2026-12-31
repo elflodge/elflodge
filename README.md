@@ -77,7 +77,13 @@ The same chore, done by an agent in a sandbox on your machine. The answer is kno
 npx elflodge stack start
 ```
 
-That runs a hub, a Runner and Postgres in the background, and on first run offers to sign you in to a model provider. The default is OpenRouter's free models, which still need an OpenRouter sign-in or key. Then the job:
+That runs a hub, a Runner and Postgres in the background, and on first run offers to sign you in to a model provider. Jobs run on OpenRouter's free models unless you choose others, and those still need an OpenRouter sign-in or key. In a script, save the key before the start:
+
+```sh
+printf %s "$MY_KEY" | npx elflodge stack login --provider openrouter --with-api-key
+```
+
+Then the job:
 
 ```sh
 cat > job.json <<'EOF'
@@ -127,7 +133,7 @@ A Runner runs 8 jobs at a time by default. That is the concurrency limit, and it
 RUNNER_MAX_JOBS=100 npx elflodge stack start --env RUNNER_MAX_JOBS
 ```
 
-`--env` replaces the list of forwarded variables, so name every one you forward, such as `--env RUNNER_MAX_JOBS --env OPENROUTER_API_KEY`.
+`--env` replaces the list of forwarded variables, so repeat any you already forward.
 
 ## `inputs.map(agent)`: job postings
 
@@ -225,14 +231,14 @@ npx elflodge jobs wait --id "$ID" | jq -c '.output | {keys: [.names[] | select(t
 
 A run whose Runner held an OpenAI key printed `{"keys":[]}`.
 
-`stack start --provider anthropic --model claude-sonnet-5-5` picks any provider and model Pi supports; `stack login --provider P` adds a provider's sign-in (`--with-api-key` reads a key from stdin); `--env NAME` forwards a host variable, such as a provider key, to the Runner.
+Each Batch can run on a model of its own: `batches submit --provider openrouter --model openrouter/free` names one, `models list` shows what your Runner offers, and `stack start --provider P --model M` sets the default for Batches that name none. `stack login --provider P` adds any provider Pi supports (`--with-api-key` reads a key from stdin); `--env NAME` forwards a host variable, such as `RUNNER_MAX_JOBS`, to the Runner.
 
 ## When not to use Elflodge
 
 - You want to talk to the agent. Jobs run unattended and end; there is no chat.
 - You want one answer to one request, right now. Submitting and reading are separate steps, and there is no push or callback.
 - People who must not see each other's work share the machine. The sandbox is around each job's commands; Elflodge is for one organization, not hostile multi-tenant use.
-- Every job wants a different model. The model is per Runner; run a Runner per model.
+- Every job wants a different model. The model is per Batch; submit a Batch per model.
 - Your jobs must move between hosts. A job's journal and Workspace stay with the Runner that took it, and each data directory takes one Runner process.
 
 Full list: [docs/release-scope.md](https://github.com/elflodge/elflodge/blob/main/docs/release-scope.md).

@@ -10,6 +10,7 @@ import { makePromptCacheWarmup } from "../src/prompt-cache.ts";
 // them, is tested through the hub in warm-up.test.ts.
 
 const AGENT = {
+  model: { provider: "openrouter", modelId: "openrouter/free", thinkingLevel: "medium" as const },
   instructions: "Extract a count.",
   outputContract: { schema: { type: "integer" } },
 };

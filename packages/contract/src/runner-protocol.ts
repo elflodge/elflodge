@@ -4,6 +4,7 @@ import * as z from "zod/mini";
 import {
   artifactPathSchema,
   artifactSchema,
+  availableModelsSchema,
   blobRefSchema,
   filePathSchema,
   jobIdSchema,
@@ -11,6 +12,7 @@ import {
   jsonTextSchema,
   listedInputFileSchema,
   modelBudgetUsdSchema,
+  modelSettingsSchema,
   inputSchema,
   instructionsSchema,
   outputContractSchema,
@@ -82,13 +84,14 @@ export type RunRef = z.infer<typeof runRefSchema>;
 const positionSchema = z.int().check(z.nonnegative());
 
 /**
- * A job as the Runner needs it to run the job: its Batch's agent's instructions, null for none, and
- * Output contract, the job's input, null for a job that gives only its own files, and its Input
- * files, its Batch's and its own, by path, digest, size and chunk size, never their bytes, which
- * the Runner downloads from the hub a chunk at a time (`runnerHttpContract.getInputFileChunk`), so
- * an answer stays small whatever the files' size.
+ * A job as the Runner needs it to run the job: its Batch's agent's model, instructions, null for
+ * none, and Output contract, the job's input, null for a job that gives only its own files, and its
+ * Input files, its Batch's and its own, by path, digest, size and chunk size, never their bytes,
+ * which the Runner downloads from the hub a chunk at a time
+ * (`runnerHttpContract.getInputFileChunk`), so an answer stays small whatever the files' size.
  */
 export const jobContentSchema = z.object({
+  model: modelSettingsSchema,
   instructions: z.nullable(instructionsSchema),
   input: z.nullable(inputSchema),
   files: z.array(listedInputFileSchema),
@@ -126,12 +129,18 @@ export const desiredStateSchema = z.object({
 });
 export type DesiredState = z.infer<typeof desiredStateSchema>;
 
-/** What the Runner tells the hub about its load in every sync and report. */
+/** What the Runner tells the hub about what it can take on, in every sync and report. */
 const loadSchema = z.object({
   /** The runs the Runner holds, running or not. */
   held: z.array(runRefSchema),
   /** How many more jobs the Runner can take. */
   free: z.int().check(z.nonnegative()),
+  /**
+   * The models the Runner offers, in place of those it reported before; absent when it has nothing
+   * new to say. It says them on each new connection, when they change, as after a sign-in, and again
+   * at every sync interval.
+   */
+  availableModels: z.optional(availableModelsSchema),
 });
 export type Load = z.infer<typeof loadSchema>;
 
@@ -444,14 +453,12 @@ export type RefusedReport = z.infer<typeof refusedReportSchema>;
 /**
  * What jobs on a Runner can do, as the Runner reports it: what its settings come to as it starts,
  * not the settings, which stay on the Runner, so readers need none of their rules. The hub keeps
- * the latest and shows it. How much a Runner can take on, and whether its parts are healthy, are
- * not capabilities: they change on their own and are reported apart.
+ * the latest and shows it. How much a Runner can take on, which models it offers, and whether its
+ * parts are healthy are not capabilities: they change on their own and are reported apart.
  */
 export const runnerCapabilitiesSchema = z
   .object({
     runnerVersion: z.string(),
-    /** The model every job starts on, by Pi's names. */
-    model: z.object({ provider: z.string(), modelId: z.string(), thinkingLevel: z.string() }),
     /** The extension packages every job's agent runs with, at their installed versions. */
     extensions: z.array(z.object({ name: z.string(), version: z.optional(z.string()) })),
     /**
@@ -477,6 +484,11 @@ export const runnerCapabilitiesSchema = z
             mayUseApiKey: z.boolean(),
           }),
         ),
+        /**
+         * Present when only jobs whose model is this provider's may search, as Pi names the provider:
+         * those that run on a ChatGPT subscription, which then also pays for their searches.
+         */
+        onlyForModelsOf: z.optional(z.string()),
       }),
     ),
   })

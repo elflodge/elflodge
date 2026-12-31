@@ -5,9 +5,11 @@ import * as z from "zod/mini";
 import {
   artifactPathSchema,
   artifactSchema,
+  availableModelsSchema,
   batchIdSchema,
   blobRefSchema,
   customIdSchema,
+  DEFAULT_THINKING_LEVEL,
   digestSchema,
   fileBodySchema,
   filePathSchema,
@@ -23,11 +25,14 @@ import {
   MAX_FILE_BYTES,
   MAX_LABELS,
   modelBudgetUsdSchema,
+  modelSchema,
+  modelSettingsSchema,
   outputContractSchema,
   runTimeoutSecondsSchema,
   strictBlobRefSchema,
   strictOutputContractSchema,
   textSchema,
+  thinkingLevelSchema,
   uniqueBy,
   uploadRequestShape,
 } from "./job.ts";
@@ -64,6 +69,11 @@ export const runnerSchema = z
      * it reported nothing this hub can read, as an older Runner reports nothing.
      */
     capabilities: z.nullable(runnerCapabilitiesSchema),
+    /**
+     * The models the Runner offers, as it last reported them: each provider's model IDs, by the
+     * provider's name. Empty until it reports any, and while it has no provider to offer.
+     */
+    availableModels: availableModelsSchema,
   })
   .register(z.globalRegistry, { id: "Runner" });
 export type Runner = z.infer<typeof runnerSchema>;
@@ -124,6 +134,7 @@ export const blockedBySchema = z.enum([
   "batchPausedByBreaker",
   "batchCanary",
   "spendLimit",
+  "modelUnavailable",
 ]);
 
 export type BlockedBy = z.infer<typeof blockedBySchema>;
@@ -141,7 +152,7 @@ function openEnum<E extends Record<string, string>, B extends string>(
 
 const openBlockedBySchema = openEnum(blockedBySchema, "UnknownBlockedBy").check(
   z.describe(
-    "What blocks a queued job. `batchPausedByCaller` means a caller paused its Batch. `batchPausedByBreaker` means the failure breaker paused its Batch. `batchCanary` means at least one job in its Batch's Canary has not finished. `spendLimit` means the Organization's monthly spend limit leaves less than the job may still cost under its model budget. New values may be added. Show an unfamiliar value as unknown to this client version.",
+    "What blocks a queued job. `batchPausedByCaller` means a caller paused its Batch. `batchPausedByBreaker` means the failure breaker paused its Batch. `batchCanary` means at least one job in its Batch's Canary has not finished. `spendLimit` means the Organization's monthly spend limit leaves less than the job may still cost under its model budget. `modelUnavailable` means no connected Runner that may take the job offers its Batch's model; a job that has started waits for its own Runner. New values may be added. Show an unfamiliar value as unknown to this client version.",
   ),
 );
 export type OpenBlockedBy = z.infer<typeof openBlockedBySchema>;
@@ -160,7 +171,7 @@ export type OpenStatusUnknownReason = z.infer<typeof openStatusUnknownReasonSche
 export const openFailureSchema = z.extend(failureSchema, {
   reason: openEnum(failureSchema.shape.reason, "UnknownFailureReason").check(
     z.describe(
-      "What failed the job: `noOutput` when its agent ended without an accepted output; `runTimedOut` when a run went past its `runTimeoutSeconds`; `modelBudgetExceeded` when its model calls' cost reached its `modelBudgetUsd`; `modelFailed` when generating the agent's next step failed, as when the model's provider refused the call; `runFaulted` when its run broke on its Runner; `runnerRemoved` when its Runner was removed before it ended; `journalLost` when its Runner's journal of it was missing or lacked the last of its events the hub holds, as after its files were lost or restored from an older backup, so it was not carried on, which would have repeated its work: resuming it carries on only once the journal is restored, and submitting it again under a new `customId` starts it over. New reasons may be added. Treat an unfamiliar reason as a fault and show its value as unknown to this client version.",
+      "What failed the job: `noOutput` when its agent ended without an accepted output; `runTimedOut` when a run went past its `runTimeoutSeconds`; `modelBudgetExceeded` when its model calls' cost reached its `modelBudgetUsd`; `modelFailed` when generating the agent's next step failed, as when the model's provider refused the call, or when the Runner could not run the Batch's model; `runFaulted` when its run broke on its Runner; `runnerRemoved` when its Runner was removed before it ended; `journalLost` when its Runner's journal of it was missing or lacked the last of its events the hub holds, as after its files were lost or restored from an older backup, so it was not carried on, which would have repeated its work: resuming it carries on only once the journal is restored, and submitting it again under a new `customId` starts it over. New reasons may be added. Treat an unfamiliar reason as a fault and show its value as unknown to this client version.",
     ),
   ),
 });
@@ -297,10 +308,11 @@ const jobBaseSchema = z.object({
    * What blocks a queued job. `batchPausedByCaller` means a caller paused its Batch.
    * `batchPausedByBreaker` means the failure breaker paused its Batch. `batchCanary` means at
    * least one job in its Batch's Canary has not finished. `spendLimit` means the Organization's
-   * monthly spend limit leaves less than the job may still cost. This applies before the job is sent,
-   * including after a resume. The job stays `queued` and is sent once nothing
-   * blocks it and a Runner has room. New values may be added. Show an unfamiliar value as unknown
-   * to this client version.
+   * monthly spend limit leaves less than the job may still cost. `modelUnavailable` means no
+   * connected Runner that may take the job offers its Batch's model; a job that has started waits
+   * for its own Runner. This applies before the job is sent, including after a resume. The job
+   * stays `queued` and is sent once nothing blocks it and a Runner has room. New values may be
+   * added. Show an unfamiliar value as unknown to this client version.
    */
   blockedBy: z.optional(openBlockedBySchema),
   /**
@@ -379,6 +391,22 @@ export const agentSchema = z
         ),
       ),
     ),
+    model: z.optional(
+      z
+        .strictObject(modelSchema.shape)
+        .check(
+          z.describe(
+            "The model every job of the Batch runs on, by Pi's names. Leaving it out when creating a Batch takes the Organization's default model at that moment. See `GET /models` for the models the Runners offer and the default.",
+          ),
+        ),
+    ),
+    thinkingLevel: z.optional(
+      thinkingLevelSchema.check(
+        z.describe(
+          "How hard the model thinks before it answers, on Pi's scale. Left out, it is the default model's own level when `model` is left out too, and `medium` otherwise.",
+        ),
+      ),
+    ),
     outputContract: strictOutputContractSchema.check(
       z.describe("What each job's output must be: `schema`, a JSON Schema the output must match."),
     ),
@@ -401,13 +429,18 @@ export const agentSchema = z
 export type Agent = z.infer<typeof agentSchema>;
 
 /**
- * A Batch's agent as the hub reports it: as the creation gave it, with the limits it left out. It
- * has the form a creation takes, so instructions the creation left out are absent, not null.
+ * A Batch's agent as the hub reports it: as the creation gave it, with the model and the limits it
+ * left out. It has the form a creation takes, so instructions the creation left out are absent, not
+ * null.
  */
 const batchAgentSchema = z
   .object({
     /** What the agent is told for every job; absent when the creation gave none. */
     instructions: z.optional(instructionsSchema),
+    /** The model every job of the Batch runs on. */
+    model: modelSchema,
+    /** How hard the model thinks before it answers. */
+    thinkingLevel: thinkingLevelSchema,
     outputContract: outputContractSchema,
     /** The timeout and model budget each job took when it was added; a job's resume may give it others. */
     runTimeoutSeconds: runTimeoutSecondsSchema,
@@ -899,6 +932,27 @@ export const spendLimitSchema = z
   });
 export type SpendLimit = z.infer<typeof spendLimitSchema>;
 
+export const modelsSchema = z
+  .object({
+    /** Every model a registered Runner offers, by provider and then by ID. */
+    models: z.array(
+      z.extend(modelSchema, {
+        /**
+         * Whether a connected Runner offers it. A new Batch may name one that only disconnected
+         * Runners offer, and its jobs wait for them.
+         */
+        connected: z.boolean(),
+      }),
+    ),
+    /** What a new Batch that names no model runs on; null until it is set, and then it must name one. */
+    defaultModel: z.nullable(modelSettingsSchema),
+  })
+  .register(z.globalRegistry, {
+    id: "Models",
+    description: "The models a new Batch may run on, and the Organization's default.",
+  });
+export type Models = z.infer<typeof modelsSchema>;
+
 /** A name a person gives, such as the Organization's or a member's. */
 export const nameSchema = textSchema.check(z.trim(), z.minLength(1));
 
@@ -1074,7 +1128,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           method: "GET",
           path: "/runners",
           description:
-            "Lists the Runners, when each was last seen, and the capabilities it reported.",
+            "Lists the Runners, when each was last seen, and the capabilities and models it reported.",
         }),
         ...byKeyOrMember({ runner: ["read"] }),
       )
@@ -1105,6 +1159,44 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
             ),
         }),
       ),
+  },
+  models: {
+    list: forMembers
+      .meta(
+        openapi({
+          method: "GET",
+          path: "/models",
+          description:
+            "Lists the models the registered Runners offer, and the default model a new Batch takes when it names none. A Runner offers every model of the providers it is signed in to, and of those its settings name.",
+        }),
+        ...byKeyOrMember({ job: ["read"] }),
+      )
+      .input(noQueryParametersSchema)
+      .output(modelsSchema),
+    setDefault: forMembers
+      .meta(
+        openapi({
+          method: "PUT",
+          path: "/models/default",
+          description:
+            "Sets the Organization's default model, and answers as `GET /models` does. Only owners and admins may set it. It may be a model no Runner offers yet: a Batch that takes it is refused until one does. Batches already created keep the model they took.",
+        }),
+        ...byMember,
+      )
+      .input(
+        z.strictObject({
+          ...modelSchema.shape,
+          thinkingLevel: z._default(
+            thinkingLevelSchema.check(
+              z.describe(
+                "How hard the model thinks before it answers, on Pi's scale; `medium` by default.",
+              ),
+            ),
+            DEFAULT_THINKING_LEVEL,
+          ),
+        }),
+      )
+      .output(modelsSchema),
   },
   apiKeys: {
     create: forMembers
@@ -1204,7 +1296,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           method: "POST",
           path: "/batches",
           description:
-            "Creates a Batch and its optional first jobs, all or nothing. The answer is the Batch with each requested job in order, named by its `id` and `customId`, and whether it was created; read the job, or the job list, for how it stands. The hub checks the request shape first, a `customId` given twice included. A malformed job is refused before the agent's Output schema is checked, so a malformed job and an array Output schema take two attempts to diagnose. Once the shape is valid, the hub reports job input problems together with Output schemas that are invalid, describe a list or refer outside themselves. When the Output schema is invalid, the same 400 response includes any agent limits above the hub's maxima. A new Batch must meet the current limits. Retrying the same ID, agent, labels and breaker returns the existing Batch even after a maximum is lowered. Different Batch content under the same ID is refused with 422. Each custom ID follows the add's rule: matching content returns the held job even after cancellation, different content is refused with 422, and a cancelled Batch takes no new jobs (409).",
+            "Creates a Batch and its optional first jobs, all or nothing. The answer is the Batch with each requested job in order, named by its `id` and `customId`, and whether it was created; read the job, or the job list, for how it stands. The hub checks the request shape first, a `customId` given twice included. A malformed job is refused before the agent's Output schema is checked, so a malformed job and an array Output schema take two attempts to diagnose. Once the shape is valid, the hub reports job input problems together with Output schemas that are invalid, describe a list or refer outside themselves. When the Output schema is invalid, the same 400 response includes any agent limits above the hub's maxima. A new Batch must meet the current limits, and its model must be one a registered Runner offers: with no `model` in the agent it takes the Organization's default, and is refused while there is none. Retrying the same ID, agent, labels and breaker returns the existing Batch even after a maximum is lowered, the default model has changed or a Runner has left. Different Batch content under the same ID is refused with 422. Each custom ID follows the add's rule: matching content returns the held job even after cancellation, different content is refused with 422, and a cancelled Batch takes no new jobs (409).",
         }),
         ...byKeyOrMember({ job: ["create"] }),
       )
@@ -1279,7 +1371,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           method: "GET",
           path: "/batches/{id}/agent",
           description:
-            "Reads the agent a Batch was created with, which never changes: its instructions, its Output contract and the limits its jobs take. The model and tools are the Runner's, and not in it.",
+            "Reads the agent a Batch was created with, which never changes: its instructions, the model and thinking level its jobs run on, its Output contract and the limits its jobs take. The tools are the Runner's, and not in it.",
         }),
         ...byKeyOrMember({ job: ["read"] }),
       )

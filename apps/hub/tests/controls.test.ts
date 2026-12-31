@@ -359,8 +359,8 @@ describe("with a Runner", () => {
     await client.jobs.resume({ id: resumed });
     await client.jobs.delete({ id: deleting });
     const { id: unassigned } = await submitJob(client, SUBMISSION);
-    const [runner] = await system.owner().runners.list();
-    assert(runner, "The hub lists no Runner");
+    const runner = (await system.owner().runners.list()).find(({ connected }) => connected);
+    assert(runner, "The hub lists no connected Runner");
     const runnerId = runner.id;
     // What it holds now, as its page reads them.
     const held = await client.jobs.list({ runnerId, status: ["queued", "running", "paused"] });

@@ -64,6 +64,7 @@ import {
   UNFINISHED,
   USAGE_COPIED_COLUMNS,
 } from "./jobs.ts";
+import { modelProblems, modelSettingsOf } from "./models.ts";
 
 // Batches: every job belongs to one, the jobs added together, which run the Batch's agent and are
 // released, paused and cancelled as one. A Batch's row keeps only what its jobs cannot tell: its
@@ -439,27 +440,42 @@ export function getBatch(id: string) {
   });
 }
 
-/** The agent of the Batch `id`, as its creation gave it. */
+/** The agent of the Batch `id`, as its creation gave it, with the model and limits it took. */
 export function getBatchAgent(id: string) {
   return Effect.gen(function* () {
     const database = yield* Db;
     const agent = yield* database.query((db) =>
       db
         .selectFrom("batch")
-        .select(["instructions", "outputContract", "runTimeoutSeconds", "modelBudgetUsd"])
+        .select([
+          "instructions",
+          "modelProvider",
+          "modelId",
+          "thinkingLevel",
+          "outputContract",
+          "runTimeoutSeconds",
+          "modelBudgetUsd",
+        ])
         // A deployment serves one Organization, so the public ID alone finds the Batch (ADR 0007).
         .where("id", "=", id)
         .limit(1)
         .executeTakeFirst(),
     );
     if (!agent) return yield* Effect.fail(new NotFound());
-    return { ...agent, instructions: agent.instructions ?? undefined };
+    const { instructions, modelProvider, modelId, thinkingLevel, ...rest } = agent;
+    return {
+      ...rest,
+      instructions: instructions ?? undefined,
+      model: { provider: modelProvider, modelId },
+      thinkingLevel,
+    };
   });
 }
 
 /**
  * Creates or matches the Batch by its ID and creation content, then submits the requested jobs
- * under their custom IDs. Invalid inputs or a new Batch above the configured limits get 400.
+ * under their custom IDs. Invalid inputs, a new Batch above the configured limits, or one whose
+ * model no registered Runner offers get 400.
  * Reusing a Batch or custom ID with different content gets 422. Adding a new job after a cancel
  * gets 409. Each refusal leaves the Batch and jobs as they were.
  */
@@ -493,7 +509,8 @@ export function createBatch(
     // when the Batch was made, which its `uid`, a UUIDv7, orders by (ADR 0036).
     const id = creation.id ?? crypto.randomUUID();
     // The content a creation under the same ID must repeat, with the breaker as it resolves, so
-    // `true` and the defaults spelled out are the same.
+    // `true` and the defaults spelled out are the same. The agent is hashed as sent: a default
+    // model changes under a caller who repeats the same request, where the breaker's do not.
     const contentHash = contentHashOf({
       agent,
       labels: creation.labels,
@@ -501,6 +518,7 @@ export function createBatch(
     });
     const { batch, jobs: added } = yield* submissionTransaction(async (trx) => {
       const now = new Date();
+      const model = await modelSettingsOf(trx, agent);
       // A concurrent creation with the same ID waits here for the first to commit, then inserts
       // nothing; the select after it sees the committed Batch.
       const inserted = await trx
@@ -511,6 +529,9 @@ export function createBatch(
           id,
           contentHash,
           instructions: agent.instructions,
+          modelProvider: model.provider,
+          modelId: model.modelId,
+          thinkingLevel: model.thinkingLevel,
           outputContract: agent.outputContract,
           runTimeoutSeconds: agent.runTimeoutSeconds ?? settings.runTimeoutSeconds.default,
           modelBudgetUsd: agent.modelBudgetUsd ?? settings.modelBudgetUsd.default,
@@ -527,11 +548,15 @@ export function createBatch(
         .onConflict((conflict) => conflict.constraint("batch_id_organizationId_key").doNothing())
         .returning("uid")
         .executeTakeFirst();
-      // Current maxima govern only a new Batch. A repeat after a maximum falls still uses
-      // the accepted agent and its stored limits, including for new jobs.
+      // Current maxima and the models offered now govern only a new Batch. A repeat after a maximum
+      // falls, the default model changes or a Runner leaves still uses the accepted agent, its
+      // model and its stored limits, including for new jobs.
       if (inserted) {
-        const maximumProblems = agentLimitProblems();
-        if (maximumProblems.length) throw new InvalidInput({ problems: maximumProblems });
+        const newBatchProblems = [
+          ...agentLimitProblems(),
+          ...(await modelProblems(trx, agent, model)),
+        ];
+        if (newBatchProblems.length) throw new InvalidInput({ problems: newBatchProblems });
         return addJobsAndReadBatch(trx, inserted.uid, jobs, submitter);
       }
       const row = await trx

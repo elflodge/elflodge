@@ -2,6 +2,7 @@ import type { JobEvent } from "contract";
 import { afterAll, assert, beforeAll, expect, test } from "vite-plus/test";
 
 import { protocolClient, startedJobReport, startSystem, submitJob } from "./harness.ts";
+import { SCRIPTED_MODELS } from "./scripted-model.ts";
 
 const system = startSystem();
 
@@ -25,7 +26,7 @@ test("a member can walk back from the newest event and follow new reports from t
   const runner = protocolClient(socket);
   const {
     runs: [placed],
-  } = await runner.request("sync", { held: [], free: 1 }, 10_000);
+  } = await runner.request("sync", { held: [], free: 1, availableModels: SCRIPTED_MODELS }, 10_000);
   assert(placed?.jobId === id);
   const run = { jobId: id, runId: placed.runId };
   async function report(position: number, events: JobEvent[]) {

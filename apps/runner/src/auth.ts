@@ -9,8 +9,11 @@ import {
   ModelsError,
 } from "@earendil-works/pi-ai";
 import * as NodeStream from "@effect/platform-node-shared/NodeStream";
+import type { Model } from "contract";
 import { Effect } from "effect";
 import ensureError from "ensure-error";
+
+import { GOOGLE_AI_ULTRA_PROVIDER, type ProviderAtUrl } from "./models.ts";
 
 /**
  * A sign-in's requests belong to its provider's endpoint. Sending its tokens to a replacement
@@ -19,20 +22,12 @@ import ensureError from "ensure-error";
 const SIGN_IN_WITH_BASE_URL =
   "RUNNER_MODEL_BASE_URL takes a provider API key, not a subscription sign-in. Unset it, or use logout and then login with an API key; unset ANTHROPIC_OAUTH_TOKEN if supplied.";
 
-/**
- * Pi's coding agent signs in to the Google AI Ultra plan, and renews the sign-in, with an OAuth
- * client Google approved for Pi only (`PI_GOOGLE_AI_ULTRA_CLIENT`), which `ModelRuntime.create`
- * always uses; other apps must register their own. Elflodge has none, so the Runner neither signs in
- * to the plan nor starts on it. `logout` still removes a credential saved for it.
- */
-const GOOGLE_AI_ULTRA_PROVIDER = "google-ai-ultra";
-const GOOGLE_AI_ULTRA_REFUSED = `The Runner cannot use provider "${GOOGLE_AI_ULTRA_PROVIDER}": Pi signs in to it with an OAuth client Google approved for Pi only. Set RUNNER_MODEL_PROVIDER to another provider.`;
+/** How an operator of `elflodge stack` makes the Runner offer the providers' models. */
+export const howToOffer = (...providers: string[]) =>
+  `Run ${providers.map((provider) => `elflodge stack login --provider ${provider}`).join(" and ")}, or name ${providers.join(" and ")} in RUNNER_MODEL_PROVIDERS and forward that with the key, repeating every other --env: elflodge stack start --env RUNNER_MODEL_PROVIDERS --env NAME`;
 
-export interface ModelAuthSettings {
-  provider: string;
-  modelId: string;
-  baseUrl?: URL;
-}
+/** `logout` still removes a credential saved for it. */
+const GOOGLE_AI_ULTRA_REFUSED = `The Runner cannot use provider "${GOOGLE_AI_ULTRA_PROVIDER}": Pi signs in to it with an OAuth client Google approved for Pi only. Use another provider.`;
 
 export interface AuthProblem {
   kind: "missing" | "invalid";
@@ -55,6 +50,20 @@ export const readApiKey = (input: Readable) =>
   );
 
 /**
+ * The provider `RUNNER_MODEL_BASE_URL` is for: the only one `RUNNER_MODEL_PROVIDERS` names, or none,
+ * as with several nothing says which.
+ */
+export function providerAtUrl(
+  named: readonly string[],
+  baseUrl: URL | undefined,
+): ProviderAtUrl | undefined {
+  const [provider, ...others] = named;
+  return baseUrl && provider !== undefined && others.length === 0
+    ? { provider, baseUrl }
+    : undefined;
+}
+
+/**
  * Provider authentication for startup and credential commands. Pi owns credential resolution,
  * refresh, persistence and provider-specific prompts; this module owns the Runner's restrictions
  * and projects status without ever returning credentials to its callers.
@@ -74,18 +83,57 @@ export function createRunnerAuth(models: Models, credentials: CredentialStore) {
       : `${message}. No provider has configured authentication.`;
   });
 
+  /** Why the provider cannot be called at the URL, if it cannot. */
+  const urlProblem = Effect.fn(function* ({ provider }: ProviderAtUrl) {
+    // Azure's own environment settings take precedence over the model's base URL.
+    if (provider === "azure") {
+      return "RUNNER_MODEL_BASE_URL is not used with Azure OpenAI: set AZURE_OPENAI_BASE_URL to call its models at another URL.";
+    }
+    // Such as `openai-codex`, whose models `pinProviderToUrlWithApiKey` would leave at its own URL.
+    if (!models.getProvider(provider)?.auth.apiKey) {
+      return `RUNNER_MODEL_BASE_URL takes a provider API key, and provider "${provider}" has none, only a subscription sign-in. Unset it, or name another provider.`;
+    }
+    const configured = yield* Effect.tryPromise({
+      try: (signal) => models.checkAuth(provider, { signal }),
+      catch: ensureError,
+    });
+    // Pi accepts this subscription token through its API-key resolver and identifies its source.
+    return configured?.type === "oauth" || configured?.source === "ANTHROPIC_OAUTH_TOKEN"
+      ? SIGN_IN_WITH_BASE_URL
+      : undefined;
+  });
+
   return {
     /**
-     * Resolve authentication before startup, renewing OAuth through Pi. Only absent credentials
-     * invite onboarding; saved credentials Pi cannot resolve or renew require repair. The model
-     * URL override itself applies to each job's models (`acquireJobModels`).
+     * What is wrong with the providers the settings name (`named`) and the URL they give, if
+     * anything: what no sign-in could put right, so the Runner refuses to start. A provider that
+     * only lacks authentication is not among it: a `login` gives it some while the Runner runs.
+     */
+    settingsProblem: Effect.fn(function* (
+      named: readonly string[],
+      baseUrl: URL | undefined,
+    ): Effect.fn.Return<string | undefined, Error> {
+      if (named.includes(GOOGLE_AI_ULTRA_PROVIDER)) return GOOGLE_AI_ULTRA_REFUSED;
+      const unknown = named.find((provider) => !models.getProvider(provider));
+      if (unknown !== undefined) {
+        const known = models.getProviders().map(({ id }) => id);
+        return `RUNNER_MODEL_PROVIDERS names "${unknown}", which Pi does not know. Pi's providers: ${known.join(", ")}`;
+      }
+      if (!baseUrl) return undefined;
+      const atUrl = providerAtUrl(named, baseUrl);
+      if (!atUrl) {
+        return "RUNNER_MODEL_BASE_URL is for one provider's models: name that provider, and no other, in RUNNER_MODEL_PROVIDERS.";
+      }
+      return yield* urlProblem(atUrl);
+    }),
+
+    /**
+     * Resolve a provider's authentication before jobs run on it, renewing OAuth through Pi. Only absent
+     * credentials invite onboarding; saved credentials Pi cannot resolve or renew require repair.
+     * `settingsProblem` checks the model URL.
      */
     prepareModel: Effect.fn(
-      function* ({
-        provider,
-        modelId,
-        baseUrl,
-      }: ModelAuthSettings): Effect.fn.Return<AuthProblem | undefined, Error> {
+      function* ({ provider, modelId }: Model): Effect.fn.Return<AuthProblem | undefined, Error> {
         if (provider === GOOGLE_AI_ULTRA_PROVIDER) {
           return { kind: "invalid", message: GOOGLE_AI_ULTRA_REFUSED };
         }
@@ -96,23 +144,6 @@ export function createRunnerAuth(models: Models, credentials: CredentialStore) {
               `Pi does not know the model "${modelId}" of provider "${provider}"`,
             ),
           };
-        }
-        // Azure's own environment settings take precedence over the model's base URL.
-        if (baseUrl && provider === "azure") {
-          return {
-            kind: "invalid",
-            message:
-              "RUNNER_MODEL_BASE_URL is not used with Azure OpenAI: set AZURE_OPENAI_BASE_URL to call its models at another URL.",
-          };
-        }
-        if (baseUrl) {
-          const configured = yield* Effect.tryPromise({
-            try: (signal) => models.checkAuth(provider, { signal }),
-            catch: ensureError,
-          });
-          if (configured?.type === "oauth") {
-            return { kind: "invalid", message: SIGN_IN_WITH_BASE_URL };
-          }
         }
         const auth = yield* Effect.tryPromise({
           try: (signal) => models.getAuth(provider, { signal }),
@@ -132,13 +163,9 @@ export function createRunnerAuth(models: Models, credentials: CredentialStore) {
           return {
             kind: "missing",
             message: yield* withAvailable(
-              `Pi finds no authentication for provider "${provider}". Run elflodge stack login --provider ${provider}, or supply its environment explicitly with stack start --env NAME`,
+              `Pi finds no authentication for provider "${provider}". ${howToOffer(provider)}`,
             ),
           };
-        }
-        // Pi accepts this subscription token through its API-key resolver and identifies its source.
-        if (baseUrl && auth.source === "ANTHROPIC_OAUTH_TOKEN") {
-          return { kind: "invalid", message: SIGN_IN_WITH_BASE_URL };
         }
         return undefined;
       },
@@ -279,9 +306,6 @@ export function createRunnerAuth(models: Models, credentials: CredentialStore) {
 
     /** Configuration only: no OAuth refresh, token validation or credential values. */
     status: Effect.fn(function* (provider: string) {
-      if (!models.getProvider(provider)) {
-        return yield* Effect.fail(new Error(`Unknown provider "${provider}".`));
-      }
       const auth = yield* Effect.tryPromise({
         try: (signal) => models.checkAuth(provider, { signal }),
         catch: ensureError,

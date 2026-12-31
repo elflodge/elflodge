@@ -37,7 +37,6 @@
     "@standard-schema/utils": "catalog:",
     "atomically": "catalog:",
     "cidr-tools": "catalog:",
-    "contract": "workspace:*",
     "effect": "catalog:",
     "ensure-error": "catalog:",
     "folder-hash": "catalog:",
@@ -53,6 +52,7 @@
     "@types/node": "catalog:",
     "@types/proper-lockfile": "catalog:",
     "@types/ws": "catalog:",
+    "contract": "workspace:*",
     "typescript": "catalog:",
     "vite-plus": "catalog:",
     "vitest": "catalog:"

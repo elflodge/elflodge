@@ -10,7 +10,7 @@ exports[`the commands and their flags 1`] = `
         {
           "arguments": [],
           "commands": [],
-          "description": "Lists the Runners, when each was last seen, and the capabilities it reported.",
+          "description": "Lists the Runners, when each was last seen, and the capabilities and models it reported.",
           "name": "list",
           "options": [],
           "usage": "[options]",
@@ -27,7 +27,24 @@ exports[`the commands and their flags 1`] = `
         {
           "arguments": [],
           "commands": [],
-          "description": "Creates a Batch and its optional first jobs, all or nothing. The answer is the Batch with each requested job in order, named by its \`id\` and \`customId\`, and whether it was created; read the job, or the job list, for how it stands. The hub checks the request shape first, a \`customId\` given twice included. A malformed job is refused before the agent's Output schema is checked, so a malformed job and an array Output schema take two attempts to diagnose. Once the shape is valid, the hub reports job input problems together with Output schemas that are invalid, describe a list or refer outside themselves. When the Output schema is invalid, the same 400 response includes any agent limits above the hub's maxima. A new Batch must meet the current limits. Retrying the same ID, agent, labels and breaker returns the existing Batch even after a maximum is lowered. Different Batch content under the same ID is refused with 422. Each custom ID follows the add's rule: matching content returns the held job even after cancellation, different content is refused with 422, and a cancelled Batch takes no new jobs (409).",
+          "description": "Lists the models the registered Runners offer, and the default model a new Batch takes when it names none. A Runner offers every model of the providers it is signed in to, and of those its settings name.",
+          "name": "list",
+          "options": [],
+          "usage": "[options]",
+        },
+      ],
+      "description": "Available subcommands: list",
+      "name": "models",
+      "options": [],
+      "usage": "[options] [command]",
+    },
+    {
+      "arguments": [],
+      "commands": [
+        {
+          "arguments": [],
+          "commands": [],
+          "description": "Creates a Batch and its optional first jobs, all or nothing. The answer is the Batch with each requested job in order, named by its \`id\` and \`customId\`, and whether it was created; read the job, or the job list, for how it stands. The hub checks the request shape first, a \`customId\` given twice included. A malformed job is refused before the agent's Output schema is checked, so a malformed job and an array Output schema take two attempts to diagnose. Once the shape is valid, the hub reports job input problems together with Output schemas that are invalid, describe a list or refer outside themselves. When the Output schema is invalid, the same 400 response includes any agent limits above the hub's maxima. A new Batch must meet the current limits, and its model must be one a registered Runner offers: with no \`model\` in the agent it takes the Organization's default, and is refused while there is none. Retrying the same ID, agent, labels and breaker returns the existing Batch even after a maximum is lowered, the default model has changed or a Runner has left. Different Batch content under the same ID is refused with 422. Each custom ID follows the add's rule: matching content returns the held job even after cancellation, different content is refused with 422, and a cancelled Batch takes no new jobs (409).",
           "name": "create",
           "options": [
             {
@@ -231,7 +248,7 @@ exports[`the commands and their flags 1`] = `
         {
           "arguments": [],
           "commands": [],
-          "description": "Reads the agent a Batch was created with, which never changes: its instructions, its Output contract and the limits its jobs take. The model and tools are the Runner's, and not in it.",
+          "description": "Reads the agent a Batch was created with, which never changes: its instructions, the model and thinking level its jobs run on, its Output contract and the limits its jobs take. The tools are the Runner's, and not in it.",
           "name": "agent",
           "options": [
             {
@@ -385,6 +402,45 @@ exports[`the commands and their flags 1`] = `
               "negate": false,
               "optional": false,
               "required": true,
+              "variadic": false,
+            },
+            {
+              "attributeName": "provider",
+              "description": "The provider of the model every job runs on, such as openrouter, given with --model. Without both, jobs run on the Organization's default model. elflodge models list shows what the Runners offer.",
+              "flags": "--provider [string]",
+              "name": "provider",
+              "negate": false,
+              "optional": true,
+              "required": false,
+              "variadic": false,
+            },
+            {
+              "attributeName": "model",
+              "description": "The ID of the model every job runs on, as its provider names it, such as openrouter/free",
+              "flags": "--model [string]",
+              "name": "model",
+              "negate": false,
+              "optional": true,
+              "required": false,
+              "variadic": false,
+            },
+            {
+              "attributeName": "thinking",
+              "choices": [
+                "off",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+              ],
+              "description": "How hard the model thinks before it answers. Left out, it is the default model's own level without --model, and medium with it.",
+              "flags": "--thinking [string]",
+              "name": "thinking",
+              "negate": false,
+              "optional": true,
+              "required": false,
               "variadic": false,
             },
             {
@@ -941,7 +997,7 @@ exports[`the commands and their flags 1`] = `
         {
           "arguments": [],
           "commands": [],
-          "description": "Run and manage a hub, a Runner and Postgres on this machine. Starts the stack in the background with Docker and returns once the hub is healthy and the Runner has initialized and synced with it. The first start creates the hub's owner and an API key, which elflodge commands use while ELFLODGE_URL and ELFLODGE_API_KEY are unset. Use stack login for persistent provider authentication, or --env to forward explicitly named variables to the Runner. An interactive first start offers login if authentication is missing.",
+          "description": "Run and manage a hub, a Runner and Postgres on this machine. Starts the stack in the background with Docker and returns once the hub is healthy and the Runner has initialized and synced with it. The first start creates the hub's owner and an API key, which elflodge commands use while ELFLODGE_URL and ELFLODGE_API_KEY are unset. Use stack login for persistent provider authentication, or --env to forward explicitly named variables to the Runner. An interactive first start offers login if authentication is missing. Batches that name no model run on the Organization's default, openrouter/free from openrouter until --provider and --model or an owner set another.",
           "name": "start",
           "options": [
             {
@@ -956,7 +1012,7 @@ exports[`the commands and their flags 1`] = `
             },
             {
               "attributeName": "provider",
-              "description": "The provider of the model the Runner runs every job on, as Pi names it, such as anthropic; openrouter at first, then the last one given.",
+              "description": "The provider of the model --model names, as Pi names it, such as openrouter.",
               "flags": "--provider [string]",
               "name": "provider",
               "negate": false,
@@ -966,7 +1022,7 @@ exports[`the commands and their flags 1`] = `
             },
             {
               "attributeName": "model",
-              "description": "The model, as Pi names it, such as claude-sonnet-5-5; openrouter/free at first, then the last one given.",
+              "description": "The model to make the Organization's default, which Batches that name none run on, as Pi names it, such as openrouter/free. Without --provider and --model, a default already set stays, and openrouter/free is the first. On its own, it never replaces a running Runner.",
               "flags": "--model [string]",
               "name": "model",
               "negate": false,
@@ -976,7 +1032,7 @@ exports[`the commands and their flags 1`] = `
             },
             {
               "attributeName": "env",
-              "description": "Type: string; Pattern: ^[A-Za-z_][A-Za-z0-9_]*$ Forward named host variables to the Runner under the same names; repeatable. Saves names only. Omit to retain the list; supply a list to replace it and refresh values, requiring Runner recreation.; Min items: 1 array",
+              "description": "Type: string; Pattern: ^[A-Za-z_][A-Za-z0-9_]*$ Forward named host variables to the Runner under the same names; repeatable. A provider's key also needs RUNNER_MODEL_PROVIDERS, which names the providers to offer. Saves names only. Omit to retain the list; supply a list to replace it and refresh values, requiring Runner recreation.; Min items: 1 array",
               "flags": "--env [values...]",
               "name": "env",
               "negate": false,
@@ -986,7 +1042,7 @@ exports[`the commands and their flags 1`] = `
             },
             {
               "attributeName": "clearEnv",
-              "description": "Clear all forwarded variable names; cannot be combined with --env. The Runner must have another authentication source before recreation.",
+              "description": "Clear all forwarded variable names; cannot be combined with --env.",
               "flags": "--clear-env [boolean]",
               "name": "clear-env",
               "negate": false,
@@ -1006,7 +1062,7 @@ exports[`the commands and their flags 1`] = `
             },
             {
               "attributeName": "resetSearch",
-              "description": "Forget the named providers: web search goes back to the Runner's default, off, or through a ChatGPT subscription the model runs on. Cannot be combined with --search.",
+              "description": "Forget the named providers: web search goes back to the Runner's default, only for jobs whose model runs on a ChatGPT subscription, through it. Cannot be combined with --search.",
               "flags": "--reset-search [boolean]",
               "name": "reset-search",
               "negate": false,
@@ -1083,12 +1139,12 @@ exports[`the commands and their flags 1`] = `
         {
           "arguments": [],
           "commands": [],
-          "description": "Saves a provider API key or subscription sign-in in the Runner's data volume without starting the stack or changing its selected model. Interactive API key entry is hidden. See the Runner's README for what a sign-in allows.",
+          "description": "Saves a provider API key or subscription sign-in in the Runner's data volume, without starting the stack. A running Runner then offers the provider's models. Interactive API key entry is hidden. See the Runner's README for what a sign-in allows.",
           "name": "login",
           "options": [
             {
               "attributeName": "provider",
-              "description": "The provider to authenticate to, as Pi names it; defaults to the stack's selected provider. Does not change the selected provider or model.",
+              "description": "The provider to authenticate to, as Pi names it; openrouter unless given. Does not change the default model.",
               "flags": "--provider [string]",
               "name": "provider",
               "negate": false,
@@ -1122,12 +1178,12 @@ exports[`the commands and their flags 1`] = `
         {
           "arguments": [],
           "commands": [],
-          "description": "Removes the selected provider's stored credential from the Runner's data volume, without changing the deployment or forwarded environment.",
+          "description": "Removes a provider's stored credential from the Runner's data volume, without changing the deployment or forwarded environment.",
           "name": "logout",
           "options": [
             {
               "attributeName": "provider",
-              "description": "The provider whose stored credential to remove; defaults to the stack's selected provider.",
+              "description": "The provider whose stored credential to remove, as Pi names it; openrouter unless given.",
               "flags": "--provider [string]",
               "name": "provider",
               "negate": false,
@@ -1171,7 +1227,7 @@ exports[`the commands and their flags 1`] = `
       "usage": "[options] [command]",
     },
   ],
-  "description": "Available subcommands: runners, batches, jobs, stack",
+  "description": "Available subcommands: runners, models, batches, jobs, stack",
   "name": "elflodge",
   "options": [
     {

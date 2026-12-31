@@ -21,6 +21,7 @@ import {
   runnerHttpContract,
   runnerRequests,
   type RegisteredRunner,
+  type AvailableModels,
   type RunnerCapabilities,
   registeredRunnerSchema,
   socketRefusalSchema,
@@ -30,6 +31,7 @@ import {
   Cause,
   Data,
   Effect,
+  Equal,
   Exit,
   Fiber,
   FileSystem,
@@ -38,7 +40,6 @@ import {
   Result,
   Schedule,
   Scope,
-  Struct,
 } from "effect";
 import type { NonEmptyReadonlyArray } from "effect/Array";
 import * as Socket from "effect/socket/Socket";
@@ -46,7 +47,7 @@ import ensureError from "ensure-error";
 import WebSocket from "ws";
 import * as z from "zod/mini";
 
-import type { AgentModel, HubHttpClient } from "./agent.ts";
+import type { HubHttpClient } from "./agent.ts";
 import {
   ExtensionsUnavailable,
   type ExtensionFolders,
@@ -115,8 +116,12 @@ export interface RunnerOptions {
    * `ModelRuntime`, and those reach every job holding the same one (`acquireJobModels`).
    */
   jobModels: Effect.Effect<Models, never, Scope.Scope>;
-  /** The model every job runs on. */
-  model: AgentModel;
+  /**
+   * The models the Runner offers now (`offeredModels`), which the hub places jobs by. Read on every
+   * pass over its jobs, so a sign-in saved while the Runner runs is offered within a report
+   * interval, wherever its credentials are kept: a file watch would not see every file system.
+   */
+  availableModels: Effect.Effect<AvailableModels>;
   /** How many jobs the Runner runs at once. */
   maxJobs?: number;
   /** How jobs' sandboxes are made; `DEFAULT_SANDBOX_SETTINGS` unless given. */
@@ -127,8 +132,8 @@ export interface RunnerOptions {
   extensions?: ExtensionFolders;
   /**
    * The providers jobs may search the web through, as the search extension names them, applied to
-   * its default settings. Unset, search is off, except through a ChatGPT subscription the model runs
-   * on.
+   * its default settings. Unset, search is off, except for jobs whose model runs on a ChatGPT
+   * subscription, through it.
    */
   webSearch?: NonEmptyReadonlyArray<string>;
   /** How often to send a heartbeat; tests set it shorter. */
@@ -196,7 +201,10 @@ function prepareJobs(options: RunnerOptions) {
     const extensions = yield* prepareRunnerExtensions(
       options.dataDir,
       options.extensions,
-      { providers: options.webSearch, modelProvider: options.model.provider },
+      {
+        providers: options.webSearch,
+        modelProviders: Object.keys(yield* options.availableModels),
+      },
       { settings: options.network ?? DEFAULT_NETWORK_SETTINGS, proxy: environments.jobsProxy },
     );
     return { environments, extensions };
@@ -254,8 +262,9 @@ function runRegistered(
         ),
         environments,
         jobModels: options.jobModels,
-        model: options.model,
+        availableModels: options.availableModels,
         extensionHost,
+        webSearch: extensions.webSearch,
       };
       const jobs = new JobRunner(
         options.maxJobs ?? DEFAULT_MAX_JOBS,
@@ -269,11 +278,11 @@ function runRegistered(
         key: registration.key,
         heartbeatIntervalMs: options.heartbeatIntervalMs ?? HEARTBEAT_INTERVAL_MS,
         jobs,
+        availableModels: options.availableModels,
         syncNow,
         onReady: options.onReady ?? Effect.void,
         capabilities: {
           runnerVersion: RUNNER_VERSION,
-          model: Struct.pick(options.model, ["provider", "modelId", "thinkingLevel"]),
           extensions: extensions.packages,
           ...(extensions.webSearch === undefined ? {} : { webSearch: extensions.webSearch }),
         },
@@ -370,6 +379,7 @@ interface ConnectionContext {
   key: string;
   heartbeatIntervalMs: number;
   jobs: JobRunner;
+  availableModels: Effect.Effect<AvailableModels>;
   /** Opened when the hub asks for a sync or a job starts or ends, so the next pass goes at once. */
   syncNow: Latch.Latch;
   onReady: Effect.Effect<void>;
@@ -500,11 +510,11 @@ function connectAndSync(
      * report, changed or not, and sends them, or syncs when there are none: a report does all a sync
      * does, so the one pass offers the Runner's slots and keeps it counted as connected, and whatever
      * a hub lost without its position showing it, as in a failover, reaches it again within one
-     * interval. Both carry the Runner's load, and both answers are the desired state, which the job
-     * runner is brought to. Reports that leave events for later follow at once, and only a pass of
-     * every held job that leaves none sets the next one. A kubelet likewise checks every pod's
-     * status on a timer besides sending each change, though it compares with what the API server
-     * holds rather than sending again.
+     * interval. Both carry the Runner's load, and the models it offers when they changed or it is that
+     * pass, and both answers are the desired state, which the job runner is brought to. Reports that
+     * leave events for later follow at once, and only a pass of every held job that leaves none sets
+     * the next one. A kubelet likewise checks every pod's status on a timer besides sending each
+     * change, though it compares with what the API server holds rather than sending again.
      */
     const syncing = Effect.gen(function* () {
       const { syncIntervalMs, reportIntervalMs } = yield* request("hello", {
@@ -519,7 +529,10 @@ function connectAndSync(
       // sync whose answer gives the hub's position in each job's journal, which reports read from. A
       // Runner that held none has just synced.
       const heldBefore = context.jobs.load().held.length > 0;
-      context.jobs.reconcile(yield* request("sync", context.jobs.load()));
+      let offered = yield* context.availableModels;
+      context.jobs.reconcile(
+        yield* request("sync", { ...context.jobs.load(), availableModels: offered }),
+      );
       yield* context.onReady;
       let syncAt = heldBefore ? Date.now() : yield* nextSyncAt;
       for (;;) {
@@ -529,14 +542,20 @@ function connectAndSync(
           MAX_REPORT_BYTES,
           all,
         );
-        const load = context.jobs.load();
+        const availableModels = yield* context.availableModels;
+        const offersChanged = !Equal.equals(availableModels, offered);
+        const load = {
+          ...context.jobs.load(),
+          ...(offersChanged || all ? { availableModels } : {}),
+        };
         if (jobs.length > 0 || deleted.length > 0) {
           const answer = yield* request("report", { ...load, jobs, deleted });
           yield* context.jobs.recordRefusals(jobs, answer.refused);
           context.jobs.reconcile(answer);
-        } else if (prompted || all) {
+        } else if (prompted || all || offersChanged) {
           context.jobs.reconcile(yield* request("sync", load));
         }
+        offered = availableModels;
         if (all && !more) syncAt = yield* nextSyncAt;
         if (more) continue;
         const wait = Math.max(0, Math.min(reportIntervalMs, syncAt - Date.now()));

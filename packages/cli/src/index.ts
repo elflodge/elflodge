@@ -74,7 +74,7 @@ import ms from "ms";
 import { createCli, type Logger, os } from "trpc-cli";
 import * as z from "zod/mini";
 
-import { runToEnd, stackCommands, savedHub } from "./stack.ts";
+import { modelOf, runToEnd, stackCommands, savedHub } from "./stack.ts";
 
 // The `elflodge` command: one command per call of the hub's public API that an API key can
 // make, derived from the contract, so the commands cannot drift from the API, plus `jobs submit`,
@@ -1368,6 +1368,29 @@ function submitBatchCommand() {
           outputSchema: z
             .string()
             .check(z.describe("A file holding the JSON Schema each job's output must match")),
+          provider: z.optional(
+            z
+              .string()
+              .check(
+                z.describe(
+                  "The provider of the model every job runs on, such as openrouter, given with --model. Without both, jobs run on the Organization's default model. elflodge models list shows what the Runners offer.",
+                ),
+              ),
+          ),
+          model: z.optional(
+            z
+              .string()
+              .check(
+                z.describe(
+                  "The ID of the model every job runs on, as its provider names it, such as openrouter/free",
+                ),
+              ),
+          ),
+          thinking: agentSchema.shape.thinkingLevel.check(
+            z.describe(
+              "How hard the model thinks before it answers. Left out, it is the default model's own level without --model, and medium with it.",
+            ),
+          ),
           id: batchCreationSchema.shape.id.check(
             z.describe(
               "The Batch's ID, 1 to 100 letters, digits, _ and -, not beginning with -; one is made when left out, and printed if the command stops early or, without --wait, in the hint for following the Batch. Running the command again with it returns the same Batch and adds only the jobs it lacks.",
@@ -1455,6 +1478,7 @@ function submitBatchCommand() {
               new Error("Give a JSONL file of jobs, or files and folders with --each"),
             );
           }
+          const model = yield* modelOf(flags);
           const fs = yield* FileSystem.FileSystem;
           const schemaText = yield* fs.readFileString(flags.outputSchema);
           const schema = yield* Effect.try({
@@ -1464,6 +1488,8 @@ function submitBatchCommand() {
           });
           const parsedAgent = z.safeParse(agentSchema, {
             instructions: flags.instructions,
+            model,
+            thinkingLevel: flags.thinking,
             outputContract: { schema },
           });
           if (!parsedAgent.success) {

@@ -150,6 +150,7 @@ export function aRunner(name: string, fields: Partial<Runner> = {}): Runner {
     registeredAt: ago(7 * DAY),
     lastSeenAt: ago(20_000),
     capabilities: null,
+    availableModels: {},
     ...fields,
   };
 }
@@ -225,6 +226,8 @@ export const AN_INPUT: JobInputs = { input: "Count the invoices.", files: [] };
 
 /** The agent of the Batch `april`: no instructions, and a number for its Output. */
 export const AN_AGENT: BatchAgent = {
+  model: { provider: "openrouter", modelId: "openrouter/free" },
+  thinkingLevel: "medium",
   outputContract: { schema: { type: "integer" } },
   runTimeoutSeconds: 3600,
   modelBudgetUsd: 1,

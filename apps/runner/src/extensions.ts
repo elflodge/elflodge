@@ -110,12 +110,12 @@ export interface ExtensionFolders {
   readonly settings?: string;
 }
 
-/** Where jobs may search, and on what the jobs' model runs, which `planWebSearch` decides from. */
+/** Where jobs may search, and on what sign-in, which `planWebSearch` decides from. */
 export interface WebSearchSetting {
   /** The providers `RUNNER_WEB_SEARCH` names, if it is set. */
   readonly providers?: NonEmptyReadonlyArray<string>;
-  /** The jobs' model's Pi provider. */
-  readonly modelProvider: string;
+  /** The model providers the Runner offers as it starts. */
+  readonly modelProviders: readonly string[];
 }
 
 /** The extensions the Runner prepared, and what it reports about them. */
@@ -295,13 +295,12 @@ function configureWebSearch(
     );
     const chosen =
       settingsDir !== undefined && (yield* fs.exists(path.join(settingsDir, WEB_SEARCH_SETTINGS)));
-    // A ChatGPT sign-in is the only way `openai-codex` signs in, and the Runner does not start
-    // without one.
     const plan = planWebSearch({
       settings,
       chosen,
       providers: search.providers,
-      subscription: search.modelProvider === CHATGPT_PROVIDER ? search.modelProvider : undefined,
+      // A ChatGPT sign-in is the only way to authenticate to `openai-codex`.
+      signedInToChatGpt: search.modelProviders.includes(CHATGPT_PROVIDER),
     });
     if (Result.isFailure(plan)) return yield* new ExtensionsUnavailable({ message: plan.failure });
     const { settings: planned, capability, message, warning } = plan.success;

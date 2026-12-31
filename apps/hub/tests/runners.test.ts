@@ -4,10 +4,11 @@ import { Effect } from "effect";
 import { afterAll, assert, afterEach, beforeAll, expect, test } from "vite-plus/test";
 
 import { protocolClient, startSystem } from "./harness.ts";
+import { SCRIPTED_MODELS } from "./scripted-model.ts";
 
 const system = startSystem();
 
-beforeAll(() => system.start());
+beforeAll(() => system.start({ offerModel: false }));
 afterEach(() => system.stopRunner());
 afterAll(() => system.stop());
 
@@ -29,10 +30,10 @@ test("a runner that connects is listed under its host's name with its capabiliti
       connected: true,
       capabilities: {
         runnerVersion: expect.any(String),
-        model: { provider: expect.any(String), modelId: expect.any(String), thinkingLevel: "off" },
         extensions: [],
         webSearch: { enabled: false },
       },
+      availableModels: SCRIPTED_MODELS,
     });
   expect(await system.lastSeen(runnerId)).toBeGreaterThanOrEqual(before);
   expect((await system.findRunner(runnerId))?.registeredAt.getTime()).toBeGreaterThanOrEqual(
@@ -82,6 +83,7 @@ test("a runner whose capabilities the hub cannot read still connects, listed wit
     lastSeenAt: expect.any(Date),
     connected: true,
     capabilities: null,
+    availableModels: {},
   });
   socket.close();
 });

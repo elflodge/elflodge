@@ -9,7 +9,9 @@ export default defineConfig({
     // starting a Runner with `start`.
     entry: ["src/main.ts"],
     dts: false,
-    // `contract` exports TypeScript source, which the built Runner must not have to load.
+    // `contract` exports TypeScript source, which the built Runner must not have to load. Bundled, it
+    // is a dev dependency, so `pnpm deploy` leaves it out of the image. As a runtime one it would
+    // bring a second copy of pi-ai, over which pnpm 12.11 refuses to deploy (pnpm/pnpm#16807).
     deps: { alwaysBundle: ["contract"] },
   },
 });

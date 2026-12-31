@@ -78,6 +78,7 @@ import {
   readJobEvents,
   submitterOf,
 } from "./jobs.ts";
+import { listModels, setDefaultModel } from "./models.ts";
 import { generateOpenAPIDocument, sessionCookieName } from "./openapi.ts";
 import { RunnerConnections, type HubServices } from "./platform.ts";
 import { findRunnerByKey, registerRunner, removeRunner } from "./runner-registration.ts";
@@ -424,6 +425,15 @@ const router = implement<typeof hubContract, ApiContext>(hubContract)
         // Always a file to save, never a page: what an agent wrote must not run on the hub's
         // origin, where members' sessions are (ADR 0055).
         return fileDownload(input.path, sizeBytes, body);
+      }),
+    },
+    models: {
+      list: os.models.list.effect(function* () {
+        return yield* listModels;
+      }),
+      setDefault: os.models.setDefault.effect(function* ({ input, context }) {
+        const member = yield* callerMember(context.caller);
+        return yield* setDefaultModel(member.role, member.organization.id, input);
       }),
     },
     usage: {

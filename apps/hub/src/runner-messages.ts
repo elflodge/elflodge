@@ -52,6 +52,7 @@ import {
   summedToolCalls,
   USAGE_COPIED_COLUMNS,
 } from "./jobs.ts";
+import { modelsIn, recordAvailableModels } from "./models.ts";
 import {
   recordRunnerHello,
   recordRunnerSeen,
@@ -815,6 +816,20 @@ async function placeAndReadIn(
         ]),
     )
     .with("limit", (qb) => qb.selectNoFrom(limitLeft().as("left")))
+    .with(
+      // Materialized, as Postgres would otherwise carry the Runner's whole report along with each of
+      // its models: megabytes for a few hundred.
+      (cte) => cte("offered").materialized(),
+      (qb) =>
+        qb
+          .selectFrom("runner")
+          .innerJoinLateral(
+            (eb) => modelsIn(eb.ref("runner.availableModels")).as("model"),
+            (join) => join.onTrue(),
+          )
+          .where("runner.id", "=", runnerId)
+          .select(["model.provider", "model.modelId"]),
+    )
     .with("next", (qb) =>
       qb
         .selectFrom("job")
@@ -827,16 +842,27 @@ async function placeAndReadIn(
         // blockedByFrom's rule for an unsent queued job, written as existence predicates so
         // Postgres can check it while walking the queue in order. The Batch is read without
         // a lock: a placement already under way when a pause commits may still send the jobs
-        // it took (ADR 0033).
+        // it took (ADR 0033). The rule for the model is for this Runner alone: a job on a model it
+        // does not offer waits, and holds back none after it.
         .where((batchEb) =>
-          batchEb.not(
-            batchEb.exists(
-              batchEb
-                .selectFrom("batch")
-                .select("batch.uid")
-                .whereRef("batch.uid", "=", "job.batchUid")
-                .where("batch.pausedBy", "is not", null),
-            ),
+          batchEb.exists(
+            batchEb
+              .selectFrom("batch")
+              .select("batch.uid")
+              .whereRef("batch.uid", "=", "job.batchUid")
+              .where("batch.pausedBy", "is", null)
+              // Not `EXISTS`: Postgres hashes this subquery once for the whole queue, where it would
+              // read the Runner's models again for every job it passes.
+              .where((eb) =>
+                eb(
+                  eb.refTuple("batch.modelProvider", "batch.modelId"),
+                  "in",
+                  eb
+                    .selectFrom("offered")
+                    .select(["offered.provider", "offered.modelId"])
+                    .$asTuple("provider", "modelId"),
+                ),
+              ),
           ),
         )
         .where((canaryEb) =>
@@ -1001,6 +1027,11 @@ async function placeAndReadIn(
               .then(eb.lit(null))
               .else(
                 jsonBuildObject({
+                  model: jsonBuildObject({
+                    provider: eb.ref("batch.modelProvider"),
+                    modelId: eb.ref("batch.modelId"),
+                    thinkingLevel: eb.ref("batch.thinkingLevel"),
+                  }),
                   instructions: eb.ref("batch.instructions"),
                   input: eb.ref("wanted.input"),
                   outputContract: eb.ref("batch.outputContract"),
@@ -1076,6 +1107,17 @@ function costOf(jobId: Expression<JobId>) {
     .$notNull();
 }
 
+/**
+ * Records what a sync or a report says of the Runner itself, before the placement that depends on
+ * it: that the hub heard from it, when due, and the models it offers, whenever it sends them.
+ */
+async function recordHeard(context: RunnerMessageContext, { availableModels }: Load) {
+  if (context.recordSeen)
+    await runWithServices(context, recordRunnerSeen(context.runnerId, new Date()));
+  if (availableModels)
+    await runWithServices(context, recordAvailableModels(context.runnerId, availableModels));
+}
+
 /** Answers a Runner's message: the text to send back, if any. */
 export const handleRunnerMessage = createJsonRpcServer<typeof runnerRequests, RunnerMessageContext>(
   runnerRequests,
@@ -1100,13 +1142,11 @@ export const handleRunnerMessage = createJsonRpcServer<typeof runnerRequests, Ru
       return { syncIntervalMs: SYNC_INTERVAL_MS, reportIntervalMs: context.reportIntervalMs };
     },
     sync: async (load, context) => {
-      if (context.recordSeen)
-        await runWithServices(context, recordRunnerSeen(context.runnerId, new Date()));
+      await recordHeard(context, load);
       return await runWithServices(context, placeAndRead(context.runnerId, load));
     },
     report: async ({ jobs, deleted, ...load }, context) => {
-      if (context.recordSeen)
-        await runWithServices(context, recordRunnerSeen(context.runnerId, new Date()));
+      await recordHeard(context, load);
       // Each job's report is read on its own, so one the hub cannot apply is refused alone, and the
       // Runner's other jobs keep reporting.
       const [reports, refused] = Array.partition(jobs, (item) => {

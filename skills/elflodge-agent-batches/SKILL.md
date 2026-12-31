@@ -38,9 +38,11 @@ If step 1 noted a need for images, web pages or search, confirm this setup provi
 2. `runners list`, which prints the capabilities each Runner reported. Its API key needs `runner:read`, which the local stack's has.
 3. The Runner's operator, for what those leave open.
 
-Jobs go to any Runner with a free slot, whatever its model or web setup, so a need must hold for every Runner the hub may use.
+Jobs go to any Runner with a free slot that offers their model, whatever its web setup, so a need must hold for every Runner the hub may use.
 
-Work with the model, search and network the setup already has. When a need is unmet, tell the user which one and what the operator would change; a provider key that happens to be available is not a decision to use it.
+Choose the model: `npx elflodge models list` prints the ones the setup offers and its default. Use the default unless the user asks for another or the work needs one, such as a model that accepts images; then name it with `--provider` and `--model`, both given, and say so, as models differ in cost. Without a default, ask the user which to use.
+
+Work with the models, search and network the setup already has. When a need is unmet, tell the user which one and what the operator would change; a provider key that happens to be available is not a decision to use it.
 
 Continue when the hub answers and each requirement needed for the work is supported. If a requirement is unmet, resolve the setup or adapt the task before submitting dependent jobs.
 
@@ -69,11 +71,11 @@ Done when the outputs meet the task's acceptance criteria, or the user has accep
 
 ## 4. Run the batch
 
-Settle these three, then submit the full list with the pilot's command, instructions and schema, under a new Batch ID and into a new output directory.
+Settle these three, then submit the full list with the pilot's command, instructions, schema and model, under a new Batch ID and into a new output directory.
 
 **Jobs.** A glob such as `invoices/*.pdf` is not recursive. Expand the paths and confirm the job count before submitting, keep sidecar files out of the list, and keep a mapping from sources to any preprocessed inputs. For deep or very large collections, inventory the files first and use the CLI reference's JSONL submission; a shell argument list has a size limit.
 
-**Batch ID.** Choose a stable one, and save the command with its files. The same command with the same ID adds only the jobs the Batch lacks and leaves the others as they are. A Batch's instructions and schema cannot change; use a new ID after changing them.
+**Batch ID.** Choose a stable one, and save the command with its files. The same command with the same ID adds only the jobs the Batch lacks and leaves the others as they are. A Batch's instructions, schema and model cannot change; use a new ID after changing them.
 
 **Scale.** Stay within the user's intended workload and model budget. Default Runner concurrency is eight. Raising it needs host resources and provider capacity, so choose it from measured workload behavior, not from input count.
 
@@ -87,10 +89,10 @@ Done when you have reported: submitted count, outcomes by kind, output paths, un
 
 ## What jobs can reach
 
-These are set per Runner by its operator and apply to every job on it.
+The model is set per Batch; the rest is set per Runner by its operator and applies to every job on it.
 
-- **Model**: one per Runner, not per job. Images among a job's inputs, and PDF pages the agent renders, reach the model as images, so those jobs need a model that accepts images.
+- **Model**: one per Batch, not per job. Images among a job's inputs, and PDF pages the agent renders, reach the model as images, so those jobs need a model that accepts images.
 - **Commands**: by default they reach the public internet. The Runner's host and local or private addresses are refused unless the operator opened specific ranges. Consult the [Runner network documentation](https://github.com/elflodge/elflodge/blob/main/apps/runner/README.md#network) for restrictions, exceptions and proxy limitations.
 - **Web pages**: the Runner image includes pi-web-access, whose `fetch_content` reads web pages. Agents read PDFs with `pdftotext` and `pdftoppm`, downloading those on the web first; without network, give them as Input files.
-- **Search**: configured separately from the image and from the network. By default it is on only when the Runner's model runs on a ChatGPT subscription, and searches go through that subscription. An operator can name search providers instead, which may incur charges outside the job's model budget, or supply custom settings, in which case the subscription default does not apply.
+- **Search**: configured separately from the image and from the network. By default only jobs whose model runs on a ChatGPT subscription (provider `openai-codex`) can search, through that subscription. An operator can name search providers instead, which may incur charges outside the job's model budget, or supply custom settings, in which case the subscription default does not apply.
 - **`RUNNER_NETWORK=none`**: commands get no network and `fetch_content` is off. If search is enabled, it still works, with the page text a provider returns beside its results, but no page is fetched. Describe such a Runner by these three facts.

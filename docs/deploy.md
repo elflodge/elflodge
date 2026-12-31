@@ -13,8 +13,8 @@ On Ubuntu 24.04 and later, install the Runner's AppArmor profile before starting
 `npx elflodge stack start` runs a hub, its Postgres and a Runner from the images released with the CLI, in the background, and keeps running after the terminal closes. It returns once the hub is healthy and the Runner has started. On its first start it creates the hub's owner and an API key for jobs and the Runner listing; `elflodge` commands use that hub and key while `ELFLODGE_URL` and `ELFLODGE_API_KEY` are unset, and `npx elflodge stack env` prints both for other clients, such as `curl`. If your jobs key predates `runner:read`, sourcing `stack env` selects that key and `elflodge runners list` gets a 401. Unset both variables so the CLI uses the separate listing key created on upgrade.
 
 - **Dashboard.** Open `http://localhost:8787/dashboard/` (use your chosen port if you set `--port`) and sign in as `owner@example.com`. Run `npx elflodge stack initial-password` for the initial password. After changing it in the dashboard, use the password you chose. The hub's origin check refuses sign-in from `http://127.0.0.1:<port>`.
-- **Models.** The default is OpenRouter's free models. Choose another with `--provider` and `--model`, as Pi names them, such as `--provider anthropic --model claude-sonnet-5-5`. On first use the command offers provider login and saves it in the Runner's volume; keys are hidden as you type. `npx elflodge stack login --provider <provider>` adds or replaces one provider's credential, offering an API key or account sign-in where Pi supports them; `--with-api-key` reads a key from stdin. To supply a key from your environment instead, forward its variable by name: `OPENROUTER_API_KEY="$MY_KEY" npx elflodge stack start --env OPENROUTER_API_KEY`, where `MY_KEY` already holds the key, so it stays out of your shell history.
-- **Web access.** Jobs' agents read web pages with pi-web-access. Web search is off, except through a ChatGPT subscription the model runs on. To let jobs search through a provider, name it and forward its key: `BRAVE_API_KEY="$MY_BRAVE_KEY" npx elflodge stack start --search brave --env BRAVE_API_KEY`. A forwarded key alone does not turn search on, and `--reset-search` goes back to the default. The Runner's README covers [extensions](../apps/runner/README.md#extensions).
+- **Models.** Batches that name no model run on the default, at first OpenRouter's free models. Set another with `--provider` and `--model` together, as Pi names them, such as `--provider openrouter --model openrouter/free`. The first start offers provider login and saves it in the Runner's volume; keys are hidden as you type. `npx elflodge stack login --provider <provider>` adds another provider, or replaces one's credential, offering an API key or account sign-in where Pi supports them. Batches can then name any model of that provider ([Models](cli.md#models)). In a script, also before the first start, pipe the key: `printf %s "$MY_KEY" | npx elflodge stack login --provider openrouter --with-api-key`, where `MY_KEY` already holds it, so it stays out of your shell history. For a key injected on each run, forward it with the provider named: `RUNNER_MODEL_PROVIDERS=openrouter OPENROUTER_API_KEY="$MY_KEY" npx elflodge stack start --env RUNNER_MODEL_PROVIDERS --env OPENROUTER_API_KEY` ([Credentials](cli.md#credentials)).
+- **Web access.** Jobs' agents read web pages with pi-web-access. Web search is off, except for jobs whose model runs on a ChatGPT subscription, which search through it. To let every job search through a provider, name it and forward its key: `BRAVE_API_KEY="$MY_BRAVE_KEY" npx elflodge stack start --search brave --env BRAVE_API_KEY`. `--env` replaces the list of forwarded variables, so repeat any you already forward. A forwarded search key alone does not turn search on, and `--reset-search` goes back to the default. The Runner's README covers [extensions](../apps/runner/README.md#extensions).
 - **Status and logs.** `npx elflodge stack status` shows whether the stack is running, the hub's URL and health, the image versions in use and the Runner's authentication source. `npx elflodge stack logs` prints the logs; `--follow` keeps printing them. A job stays `queued` until a Runner has room for it, and the Runner's log shows any error that keeps it from connecting.
 - **Stopping.** `npx elflodge stack stop` keeps the containers, data and credentials for the next start. `npx elflodge stack delete` removes the database and Runner volumes, including saved logins, without a prompt.
 - **Upgrading.** Let the local Runner's jobs finish before running `npx elflodge stack stop`, which stops the Runner, hub and Postgres. A restarted Runner recovers its jobs from their journals, but a tool call cut off by the stop gets an `interrupted` result. Back up the stopped volumes. If you pin the images with `ELFLODGE_VERSION`, set it to the target version or unset it before starting, including when going back. Run `npx elflodge@<new-version> stack start`. It starts Postgres on its existing volume, waits up to 60 seconds for the hub to migrate and become healthy, then starts the matching Runner with its saved data and logins. If you forwarded variables with `--env`, have their values in your environment again. To go back, restore the pre-upgrade volumes and start with the previous CLI version.
@@ -63,24 +63,28 @@ The hub and a Runner from their published images on one machine, as a deployment
      export ELFLODGE_API_KEY
    ```
 
-3. **Start a Runner** with the model every job runs on and its provider's key; it registers with the key step 2 put in `.env`. On Ubuntu 24.04 and later, first run `echo RUNNER_APPARMOR_PROFILE=elflodge-runner >> .env`. In Bash or zsh, run `read -rs MY_KEY` on its own, paste the OpenRouter key, and press Enter. The shell hides the input and leaves it out of history. The command below saves it in the private `.env` so recreating the Runner keeps it. A variable exported in the shell, such as `OPENROUTER_API_KEY`, takes precedence over the same name in `.env`, so unset it before running Compose, including for upgrades.
+3. **Start a Runner** with the providers whose models it offers and their keys; it registers with the key step 2 put in `.env`. On Ubuntu 24.04 and later, first run `echo RUNNER_APPARMOR_PROFILE=elflodge-runner >> .env`. In Bash or zsh, run `read -rs MY_KEY` on its own, paste the OpenRouter key, and press Enter. The shell hides the input and leaves it out of history. The command below saves it in the private `.env` so recreating the Runner keeps it. A variable exported in the shell, such as `OPENROUTER_API_KEY`, takes precedence over the same name in `.env`, so unset it before running Compose, including for upgrades.
 
    ```sh
    (
      set -e
      : "${MY_KEY:?Set MY_KEY to your OpenRouter key}"
      cat >> .env <<'EOF'
-   RUNNER_MODEL_PROVIDER=openrouter
-   RUNNER_MODEL_ID=openrouter/free
+   RUNNER_MODEL_PROVIDERS=openrouter
    EOF
      printf 'OPENROUTER_API_KEY=%s\n' "$MY_KEY" >> .env
      docker compose up --wait runner
    )
    ```
 
-   Another model goes in `RUNNER_MODEL_ID` the same way, such as `anthropic/claude-haiku-5.5` or `openai/gpt-6-luna` for real work.
+   Then set the default model, which Batches that name none run on, in the shell of step 2. `ELFLODGE_URL="$HUB" npx elflodge models list` shows the models to choose from.
 
-   Jobs read web pages with pi-web-access, from the image's folder of extensions. Web search is off, except through a ChatGPT subscription the model runs on. To let jobs search through a provider, set `RUNNER_WEB_SEARCH`, such as `brave`, as the comment in `compose.yaml` shows, and add its key. To change the extensions, copy that folder out of the image you run with `docker compose cp runner:/app/extensions ./extensions`, edit the copy, mount it with `./extensions:/extensions:ro` in the runner's `volumes` and set `RUNNER_EXTENSIONS_DIR: /extensions`. When you upgrade the image, compare your own settings files, if any, with its defaults, and copy its folder to a new path, such as `./extensions-0.9.0`, and carry your edits over: its lockfile may pin newer extensions, and `docker compose cp` into an existing folder nests the copy inside it. The Runner's README covers [extensions](../apps/runner/README.md#extensions).
+   ```sh
+   curl -sS --fail-with-body -b cookies -X PUT -H 'content-type: application/json' \
+     -d '{"provider":"openrouter","modelId":"openrouter/free"}' "$HUB/models/default"
+   ```
+
+   Jobs read web pages with pi-web-access, from the image's folder of extensions. Web search is off, except for jobs whose model runs on a ChatGPT subscription, which search through it. To let every job search through a provider, set `RUNNER_WEB_SEARCH`, such as `brave`, as the comment in `compose.yaml` shows, and add its key. To change the extensions, copy that folder out of the image you run with `docker compose cp runner:/app/extensions ./extensions`, edit the copy, mount it with `./extensions:/extensions:ro` in the runner's `volumes` and set `RUNNER_EXTENSIONS_DIR: /extensions`. When you upgrade the image, compare your own settings files, if any, with its defaults, and copy its folder to a new path, such as `./extensions-0.9.0`, and carry your edits over: its lockfile may pin newer extensions, and `docker compose cp` into an existing folder nests the copy inside it. The Runner's README covers [extensions](../apps/runner/README.md#extensions).
 
 4. **Submit jobs** as in [the README's first job](../README.md#an-everyday-chore-done-by-an-agent), from writing `job.json` on, with `export ELFLODGE_URL=http://localhost:8787`; `docker compose logs runner` shows any error that keeps the Runner from connecting.
 
@@ -88,7 +92,7 @@ The hub and a Runner from their published images on one machine, as a deployment
 
 Allow a window for the hub to restart and migrate its database. Rerun only the `curl` line in step 1 from the new release's guide to get its Compose file. If you pin the image tags with `ELFLODGE_VERSION` in your shell or Compose `.env`, update it to the target version or unset it to use the file's tags. Do the same with the previous release's file if you go back. Run `docker compose pull hub` now so a failed image download leaves the old hub serving.
 
-Check `RUNNER_MODEL_ID` against [Pi 1.12’s provider catalogs](https://app.unpkg.com/@earendil-works/pi-ai@1.12.0/files/dist/providers/data), one file per provider, before changing images. A Runner configured with an unknown ID cannot start.
+A Runner's image decides which models it offers. Before changing images, check the default model and those of unfinished Batches against [Pi 1.12’s provider catalogs](https://app.unpkg.com/@earendil-works/pi-ai@1.12.0/files/dist/providers/data), one file per provider. Queued jobs on a model no Runner offers any more wait. A job already on a Runner fails when that Runner next opens it, so let the jobs on such a model finish first.
 
 - Pi 1.9 to 1.12 remove about 140 IDs, most without a changelog entry: among them OpenAI's `gpt-5`, `gpt-5-mini`, `gpt-5-nano`, `gpt-5-pro`, `o3` and `o3-pro`, also on Azure, Amazon Bedrock's dated Claude 4 IDs without a region prefix such as `us.`, Z.ai's `glm-4.7`, `glm-5-turbo` and `glm-5.2`, and Radius's `balanced`, `cheap` and `precise`.
 - Pi 1.8 removes, without a changelog entry, [Anthropic’s](https://unpkg.com/@earendil-works/pi-ai@1.8.0/dist/providers/data/anthropic.json) `claude-sonnet-4-5` and `claude-sonnet-4-5-20250929`.
@@ -201,8 +205,7 @@ In Bash or zsh on that machine, run `read -rs MY_KEY` on its own, paste your Ope
   umask 077
   cat > runner.env <<'EOF'
 HUB_URL=https://hub.example.com
-RUNNER_MODEL_PROVIDER=openrouter
-RUNNER_MODEL_ID=openrouter/free
+RUNNER_MODEL_PROVIDERS=openrouter
 RUNNER_EXTENSIONS_DIR=/app/extensions
 EOF
   printf 'RUNNER_REGISTRATION_KEY=%s\n' >> runner.env \
