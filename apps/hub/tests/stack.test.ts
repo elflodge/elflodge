@@ -38,6 +38,7 @@ const env: NodeJS.ProcessEnv = {
   ELFLODGE_VERSION: VERSION,
   // The Runner offers a provider's models only with a key for it; the job's paused Batch keeps it
   // from running.
+  RUNNER_MODEL_PROVIDERS: "openrouter",
   OPENROUTER_API_KEY: "not-a-key",
   // Nothing listens there, so no key reaches a provider.
   RUNNER_MODEL_BASE_URL: "http://127.0.0.1:9/v1",
@@ -81,6 +82,13 @@ describe.skipIf(inject("hub") !== "node" || process.platform !== "linux")("elflo
     await expect(elflodge("stack", "start", "--port", String(port))).rejects.toMatchObject({
       code: 1,
       stderr: expect.stringContaining("login"),
+    });
+    // Nor is a forwarded key without its provider named, which may be there for something else.
+    await expect(
+      elflodge("stack", "start", "--port", String(port), "--env", "OPENROUTER_API_KEY"),
+    ).rejects.toMatchObject({
+      code: 1,
+      stderr: expect.stringContaining("name openrouter in RUNNER_MODEL_PROVIDERS"),
     });
     expect(await dockerIds("ps")).toEqual([]);
 
@@ -136,12 +144,16 @@ describe.skipIf(inject("hub") !== "node" || process.platform !== "linux")("elflo
       models: expect.arrayContaining([{ ...first, connected: true }]),
       defaultModel: { ...first, thinkingLevel: "medium" },
     });
-    const choosing = ["stack", "start", "--provider", "openrouter", "--model"];
-    await expect(elflodge(...choosing, "openrouter/auto")).rejects.toMatchObject({
+    const firstContainers = await dockerIds("ps", "--filter", "status=running");
+    await expect(
+      elflodge("stack", "start", "--provider", "openrouter", "--model", "openrouter/auto"),
+    ).rejects.toMatchObject({
       code: 1,
       stderr: expect.stringContaining(`PUT ${url}/models/default`),
     });
     expect((await models()).defaultModel).toMatchObject(first);
+    // The default is no setting of the Runner's, whose jobs would stop with it.
+    expect(await dockerIds("ps", "--filter", "status=running")).toEqual(firstContainers);
 
     // Jobs search the web only through providers named here, which reach the settings the
     // Runner's extensions read; by default only a ChatGPT subscription's jobs do, through it.
@@ -180,22 +192,27 @@ describe.skipIf(inject("hub") !== "node" || process.platform !== "linux")("elflo
     expect(await webSearch()).toEqual(byDefault);
 
     await elflodge("stack", "logout", "--provider", "openrouter");
-    const forwarding = ["--env", "OPENROUTER_API_KEY", "--env", "RUNNER_MODEL_BASE_URL"];
-    await elflodge("stack", "start", ...forwarding);
+    const forwarding = ["RUNNER_MODEL_PROVIDERS", "OPENROUTER_API_KEY", "RUNNER_MODEL_BASE_URL"];
+    const start = ["stack", "start", ...forwarding.flatMap((name) => ["--env", name])];
+    await elflodge(...start);
     const containers = await dockerIds("ps", "--filter", "status=running");
-    // Neither leaves the running jobs without their provider's key, or sends it elsewhere.
+    // Neither replaces the Runner: one would leave its running jobs without their provider, and
+    // the other has settings no Runner starts with.
     env.BRAVE_API_KEY = "not-a-key";
     await expect(
       elflodge("stack", "start", "--search", "brave", "--env", "BRAVE_API_KEY"),
     ).rejects.toMatchObject({
       code: 1,
-      stderr: expect.stringContaining("OPENROUTER_API_KEY, RUNNER_MODEL_BASE_URL no longer"),
+      stderr: expect.stringContaining("no longer offer the models of openrouter"),
     });
     await expect(
-      elflodge("stack", "start", "--provider", "groq", "--model", "openai/gpt-oss-20b"),
+      run(CLI, start, {
+        env: { ...env, RUNNER_MODEL_PROVIDERS: "openrouter,groq" },
+        timeout: 120_000,
+      }),
     ).rejects.toMatchObject({
       code: 1,
-      stderr: expect.stringContaining("RUNNER_MODEL_BASE_URL serves one provider's models"),
+      stderr: expect.stringContaining("RUNNER_MODEL_BASE_URL is for one provider's models"),
     });
     expect(await dockerIds("ps", "--filter", "status=running")).toEqual(containers);
     // Forwarding saves only names; stopping and starting will use Docker's retained values.
@@ -337,11 +354,8 @@ describe.skipIf(inject("hub") !== "node" || process.platform !== "linux")("elflo
       storedLoginRunner,
     ]);
     await elflodge("stack", "logout");
-    // Checking a running Runner must not stop its jobs just because the saved login is gone.
-    await expect(elflodge(...choosing, "openrouter/free")).rejects.toMatchObject({
-      code: 1,
-      stderr: expect.stringContaining("elflodge stack login --provider openrouter"),
-    });
+    // A start must not stop a running Runner's jobs just because the saved login is gone.
+    await elflodge("stack", "start");
     expect(
       (await run("docker", ["inspect", "--format", "{{.State.StartedAt}}", storedLoginRunner]))
         .stdout,
@@ -349,16 +363,6 @@ describe.skipIf(inject("hub") !== "node" || process.platform !== "linux")("elflo
     expect(await dockerIds("ps", "--filter", "status=running")).toEqual(storedLoginContainers);
 
     await elflodge("stack", "stop");
-    // Without forwarded inputs, preflight can find missing authentication before starting
-    // any service, and must leave the deployment's endpoint and containers unchanged.
-    await expect(elflodge(...choosing, "openrouter/free")).rejects.toMatchObject({
-      code: 1,
-      stderr: expect.stringContaining("elflodge stack login --provider openrouter"),
-    });
-    expect(await dockerIds("ps")).toEqual(storedLoginContainers);
-    expect(await dockerIds("ps", "--filter", "status=running")).toEqual([]);
-    expect((await elflodge("stack", "env")).stdout).toBe(exports.replace(url, replacementUrl));
-
     const repair = elflodge("stack", "login", "--with-api-key");
     repair.child.stdin?.end("repaired-provider-key\n");
     await repair;

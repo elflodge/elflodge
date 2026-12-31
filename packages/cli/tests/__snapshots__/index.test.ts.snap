@@ -1022,7 +1022,7 @@ exports[`the commands and their flags 1`] = `
             },
             {
               "attributeName": "model",
-              "description": "The model to make the Organization's default, which Batches that name none run on, as Pi names it, such as openrouter/free. Without --provider and --model, a default already set stays, and openrouter/free is the first.",
+              "description": "The model to make the Organization's default, which Batches that name none run on, as Pi names it, such as openrouter/free. Without --provider and --model, a default already set stays, and openrouter/free is the first. On its own, it never replaces a running Runner.",
               "flags": "--model [string]",
               "name": "model",
               "negate": false,
@@ -1032,7 +1032,7 @@ exports[`the commands and their flags 1`] = `
             },
             {
               "attributeName": "env",
-              "description": "Type: string; Pattern: ^[A-Za-z_][A-Za-z0-9_]*$ Forward named host variables to the Runner under the same names; repeatable. Saves names only. Omit to retain the list; supply a list to replace it and refresh values, requiring Runner recreation.; Min items: 1 array",
+              "description": "Type: string; Pattern: ^[A-Za-z_][A-Za-z0-9_]*$ Forward named host variables to the Runner under the same names; repeatable. A provider's key also needs RUNNER_MODEL_PROVIDERS, which names the providers to offer. Saves names only. Omit to retain the list; supply a list to replace it and refresh values, requiring Runner recreation.; Min items: 1 array",
               "flags": "--env [values...]",
               "name": "env",
               "negate": false,
