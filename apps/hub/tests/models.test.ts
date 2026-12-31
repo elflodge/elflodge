@@ -1,3 +1,4 @@
+import type { AvailableModels } from "contract";
 import { afterAll, beforeAll, expect, test } from "vite-plus/test";
 
 import { backdateJobContact, problemResponse, protocolClient, startSystem } from "./harness.ts";
@@ -48,9 +49,9 @@ test("the models the registered Runners offer are listed with the default, which
   gone.close();
   await backdateJobContact([], gone.runnerId);
   const models = [
-    { provider: "groq", modelId: "fast", connected: false },
-    { ...FREE, connected: true },
-    { ...SMALL, connected: true },
+    { provider: "groq", modelId: "fast", connected: false, webSearch: false },
+    { ...FREE, connected: true, webSearch: false },
+    { ...SMALL, connected: true, webSearch: false },
   ];
   const set = { models, defaultModel: { ...SMALL, thinkingLevel: "high" as const } };
   expect(await system.owner().models.setDefault(set.defaultModel)).toEqual(set);
@@ -62,10 +63,66 @@ test("the models the registered Runners offer are listed with the default, which
 
   // A sign-out leaves a Runner offering less.
   await both.offer({ openrouter: ["openrouter/free"] });
-  expect((await client.models.list()).models).toContainEqual({ ...SMALL, connected: false });
+  expect((await client.models.list()).models).toContainEqual({
+    ...SMALL,
+    connected: false,
+    webSearch: false,
+  });
   await system.owner().runners.delete({ id: gone.runnerId });
   await system.owner().runners.delete({ id: both.runnerId });
   expect(await client.models.list()).toMatchObject({ models: [] });
+});
+
+/** Connects a Runner that reported `webSearch` among its capabilities, or nothing, and offers the models. */
+async function offerWithSearch(webSearch: object | undefined, availableModels: AvailableModels) {
+  const { runnerId, socket } = await system.connectRunner();
+  const runner = protocolClient(socket);
+  const capabilities = webSearch && { runnerVersion: "1.0.0", extensions: [], webSearch };
+  await runner.request("hello", { name: "a runner", capabilities }, 10_000);
+  await runner.request("sync", { held: [], free: 0, availableModels }, 10_000);
+  return { runnerId, socket };
+}
+
+/** The models listed as ones whose jobs can search the web. */
+async function modelsThatSearch() {
+  const { models } = await system.owner().models.list();
+  return models
+    .filter(({ webSearch }) => webSearch)
+    .map(({ provider, modelId }) => ({ provider, modelId }));
+}
+
+test("a model's jobs can search the web only when every Runner that offers it reported that they may", async () => {
+  const CODEX = { provider: "openai-codex", modelId: "gpt-6-sol" };
+  const codex = { [CODEX.provider]: [CODEX.modelId] };
+
+  // As a Runner reports its settings when its operator chose nothing: only jobs on a ChatGPT
+  // subscription search.
+  const subscriptionOnly = await offerWithSearch(
+    {
+      enabled: true,
+      allowedProviders: ["openai"],
+      openai: { mayUseApiKey: false },
+      onlyForModelsOf: CODEX.provider,
+    },
+    { ...codex, openrouter: [FREE.modelId] },
+  );
+  expect(await modelsThatSearch()).toEqual([CODEX]);
+
+  // One whose operator named a search provider lets every job search, so a model both offer
+  // searches only where both let it.
+  const everyJob = await offerWithSearch(
+    { enabled: true, allowedProviders: ["exa"] },
+    { ...codex, openrouter: [FREE.modelId, SMALL.modelId] },
+  );
+  expect(await modelsThatSearch()).toEqual([CODEX, SMALL]);
+
+  const silent = await offerWithSearch(undefined, codex);
+  expect(await modelsThatSearch()).toEqual([SMALL]);
+
+  for (const { runnerId, socket } of [subscriptionOnly, everyJob, silent]) {
+    socket.close(1000);
+    await system.owner().runners.delete({ id: runnerId });
+  }
 });
 
 test("a Batch that names no model keeps the default it was created with, and one that names a model or a level gets what it names", async () => {
