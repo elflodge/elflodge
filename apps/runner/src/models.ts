@@ -51,7 +51,7 @@ export function acquireModelRuntime(
  * Has `models` call `provider`'s models at `baseUrl` with its API key alone, and keeps them there:
  * a sign-in, as one `login` saves while the Runner runs, never reaches that URL, and the extension
  * adapter refuses a job's extension that registers the provider. The startup check refuses what
- * the URL cannot serve, such as a saved sign-in or Azure.
+ * the URL cannot serve, such as a saved sign-in, a provider that takes no API key, or Azure.
  */
 export function pinProviderToUrlWithApiKey(models: ModelRuntime, provider: string, baseUrl: URL) {
   const definition = models.getProvider(provider);

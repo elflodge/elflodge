@@ -48,7 +48,7 @@ describe("the Runner's command line", () => {
     { args: ["login", "--provider", "openrouter"] },
     { args: ["login", "--provider", "openrouter", "--with-api-key"] },
     { args: ["logout", "--provider", "openrouter"] },
-    { args: ["auth-check", "--provider", "openrouter", "--model", "openrouter/free"] },
+    { args: ["auth-check", "--provider", "openrouter"] },
     { args: ["auth-check", "--provider", "openrouter", "--model", "openrouter/free", "--login"] },
     { args: ["auth-status"] },
   ])("accepts $args", ({ args }) =>

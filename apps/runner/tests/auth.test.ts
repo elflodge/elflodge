@@ -324,7 +324,7 @@ it.live(
 );
 
 it.live(
-  "replacement endpoints reject Azure's conflicting setting and Anthropic's environment subscription token",
+  "replacement endpoints reject Azure's conflicting setting, a provider without API keys and Anthropic's environment subscription token",
   () =>
     Effect.gen(function* () {
       const baseUrl = new URL("http://localhost:4000/v1");
@@ -343,7 +343,9 @@ it.live(
       });
       const [model] = models.getModels("anthropic");
       if (!model) throw new Error("Pi has no Anthropic models");
-      const problem = yield* createRunnerAuth(models, credentials).prepareModel({
+      const auth = createRunnerAuth(models, credentials);
+      expect(yield* auth.settingsProblem(["openai-codex"], baseUrl)).toContain("openai-codex");
+      const problem = yield* auth.prepareModel({
         provider: "anthropic",
         modelId: model.id,
         baseUrl,

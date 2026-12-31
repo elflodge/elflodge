@@ -26,7 +26,8 @@ const GOOGLE_AI_ULTRA_REFUSED = `The Runner cannot use provider "${GOOGLE_AI_ULT
 
 export interface ModelAuthSettings {
   provider: string;
-  modelId: string;
+  /** Left out, only the provider's authentication is checked. */
+  modelId?: string;
   /** Where the provider's models are called instead of its own URL, if anywhere. */
   baseUrl?: URL;
 }
@@ -91,6 +92,10 @@ export function createRunnerAuth(models: Models, credentials: CredentialStore) {
     if (provider === "azure") {
       return "RUNNER_MODEL_BASE_URL is not used with Azure OpenAI: set AZURE_OPENAI_BASE_URL to call its models at another URL.";
     }
+    // Such as `openai-codex`, whose models `pinProviderToUrlWithApiKey` would leave at its own URL.
+    if (!models.getProvider(provider)?.auth.apiKey) {
+      return `RUNNER_MODEL_BASE_URL takes a provider API key, and provider "${provider}" has none, only a subscription sign-in. Unset it, or name another provider.`;
+    }
     const configured = yield* Effect.tryPromise({
       try: (signal) => models.checkAuth(provider, { signal }),
       catch: ensureError,
@@ -126,7 +131,7 @@ export function createRunnerAuth(models: Models, credentials: CredentialStore) {
     }),
 
     /**
-     * Resolve a model's authentication before jobs run on it, renewing OAuth through Pi. Only absent
+     * Resolve a provider's authentication before jobs run on it, renewing OAuth through Pi. Only absent
      * credentials invite onboarding; saved credentials Pi cannot resolve or renew require repair.
      * The model URL override itself applies to each job's models (`acquireJobModels`).
      */
@@ -139,7 +144,7 @@ export function createRunnerAuth(models: Models, credentials: CredentialStore) {
         if (provider === GOOGLE_AI_ULTRA_PROVIDER) {
           return { kind: "invalid", message: GOOGLE_AI_ULTRA_REFUSED };
         }
-        if (!models.getModel(provider, modelId)) {
+        if (modelId !== undefined && !models.getModel(provider, modelId)) {
           return {
             kind: "invalid",
             message: yield* withAvailable(

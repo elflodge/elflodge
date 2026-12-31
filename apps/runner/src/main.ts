@@ -437,13 +437,13 @@ const authStatus = Effect.gen(function* () {
 const NOTHING_OFFERED =
   "The Runner offers no models, so it gets no new jobs. Sign in to a provider with login, or name one whose key is in the Runner's environment in RUNNER_MODEL_PROVIDERS.";
 
-const authCheck = (options: { provider: string; model: string; login: boolean }) =>
+const authCheck = (options: { provider: string; model: Option.Option<string>; login: boolean }) =>
   Effect.gen(function* () {
     const { provider } = options;
     const settings = yield* authSettings;
     const baseUrl = baseUrlOf(provider, settings);
     const { auth } = yield* runnerAuth(settings.dataDir);
-    const selection = { provider, modelId: options.model, baseUrl };
+    const selection = { provider, modelId: Option.getOrUndefined(options.model), baseUrl };
     let problem = yield* auth.prepareModel(selection);
     if (problem?.kind === "missing" && options.login && hasTerminal()) {
       const confirmed = yield* Prompt.run(
@@ -603,7 +603,10 @@ const runner = Command.make("runner", { healthcheck }, (flags) =>
       "auth-check",
       {
         provider: providerFlag,
-        model: Flag.String("model").pipe(Flag.withDescription("The model, as Pi names it.")),
+        model: Flag.String("model").pipe(
+          Flag.optional,
+          Flag.withDescription("A model of the provider's to check too, as Pi names it."),
+        ),
         login: Flag.Boolean("login").pipe(
           Flag.withDefault(false),
           Flag.withDescription("Offer to log in when no authentication is configured."),
@@ -612,7 +615,7 @@ const runner = Command.make("runner", { healthcheck }, (flags) =>
       authCheck,
     ).pipe(
       Command.withDescription(
-        "Check that the Runner can authenticate to a model's provider, without starting it.",
+        "Check that the Runner can authenticate to a provider, without starting it.",
       ),
     ),
     Command.make("sandbox-check", {}, () => sandboxCheck).pipe(
