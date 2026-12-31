@@ -7,7 +7,8 @@ import { ModelAvailability, ModelName } from "./Model.tsx";
 
 /**
  * The model a Batch's jobs run on and how hard it thinks, as two facts of a record's list. While
- * jobs of it are `waiting` to start, it also says when no connected Runner offers the model.
+ * jobs of it are `waiting` to start, it also says when no connected Runner offers the model. Nothing
+ * until the hub has given them: the page says when it could not.
  */
 export function ModelFacts(props: { batchId: string; waiting?: boolean }) {
   // A Batch keeps the model it was created with, so it is read once and not again.
@@ -34,9 +35,12 @@ export function ModelFacts(props: { batchId: string; waiting?: boolean }) {
   );
 }
 
-/** Read only where it is asked for: a record whose jobs do not wait needs no list of models. */
+/**
+ * Read only where it is asked for, and again as often as the Runners while it is: a record whose
+ * jobs do not wait needs no list of models, and one whose jobs do shows when a Runner is back.
+ */
 function Availability(props: { model: { provider: string; modelId: string } }) {
-  const models = useModels();
+  const models = useModels(() => true);
   return (
     <Show when={models.held()}>
       {(held) => (

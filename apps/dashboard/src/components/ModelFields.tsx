@@ -1,4 +1,3 @@
-import { FieldControl } from "@ui-sdk/solid/field";
 import {
   DEFAULT_THINKING_LEVEL,
   type Model,
@@ -9,19 +8,17 @@ import {
 import { For, Show, createMemo, createSignal } from "solid-js";
 import * as z from "zod/mini";
 
-import { Button } from "~/components/ui/button";
 import {
-  Combobox,
-  ComboboxContent,
-  ComboboxEmpty,
-  ComboboxGroup,
-  ComboboxInput,
-  ComboboxItem,
-  ComboboxLabel,
-  ComboboxList,
-  ComboboxTrigger,
-} from "~/components/ui/combobox";
-import { NativeSelect } from "~/components/ui/native-select";
+  Select,
+  SelectContent,
+  SelectEmpty,
+  SelectGroup,
+  SelectInput,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "~/components/ui/select";
 
 import { fieldText } from "../form.ts";
 import { isSameModel, modelText, offeredAs, useModels } from "../models.ts";
@@ -38,12 +35,10 @@ const THE_DEFAULT: Model = { provider: "", modelId: "" };
 export function modelSettingsIn(
   data: FormData,
   names: { model: string; thinkingLevel: string },
-): { model?: Model; thinkingLevel?: ThinkingLevel } {
-  const model = z.safeDecode(modelText, fieldText(data, names.model));
-  const thinkingLevel = z.safeParse(thinkingLevelSchema, data.get(names.thinkingLevel));
+): { model: Model | undefined; thinkingLevel: ThinkingLevel | undefined } {
   return {
-    ...(model.success && { model: model.data }),
-    ...(thinkingLevel.success && { thinkingLevel: thinkingLevel.data }),
+    model: z.safeDecode(modelText, fieldText(data, names.model)).data,
+    thinkingLevel: z.safeParse(thinkingLevelSchema, data.get(names.thinkingLevel)).data,
   };
 }
 
@@ -79,20 +74,27 @@ export function ModelFields(props: {
   const model = () => (choice() === THE_DEFAULT ? organizationDefault() : choice());
   const byProvider = createMemo(() => Map.groupBy(offered(), (each) => each.provider));
   // What the hub gives a Batch that names no level: the default's own with the default model,
-  // and otherwise the same for every model.
-  const startingLevel = () =>
-    props.setting && (props.setting.current?.thinkingLevel ?? DEFAULT_THINKING_LEVEL);
-  const unsetLevel = () =>
-    (choice() === THE_DEFAULT ? organizationDefault()?.thinkingLevel : undefined) ??
-    DEFAULT_THINKING_LEVEL;
-  const [button, setButton] = createSignal<HTMLButtonElement | null>(null);
-  const [query, setQuery] = createSignal("");
+  // and otherwise the same for every model. Not known until the models are read.
+  const defaultLevel = () => {
+    if (!read.held()) return "Default";
+    const level = choice() === THE_DEFAULT ? organizationDefault()?.thinkingLevel : undefined;
+    return `Default (${level ?? DEFAULT_THINKING_LEVEL})`;
+  };
+  // What the open list says with nothing in it.
+  const noneListed = () => {
+    if (!read.held())
+      return read.query.isError ? "The models could not be read." : "Loading the models";
+    return offered().length > 0 ? "No model matches." : "No models";
+  };
   const refusal = () => props.refused(props.names.model);
   return (
     <>
       <Field label="Model" error={refusal()}>
         <Show
-          when={offered().length > 0 || !read.held()}
+          // The control stays with a choice made in it, which a send repeats whatever the Runners
+          // offer by then, and in the form that sets the default, which the browser keeps from
+          // sending without a model.
+          when={props.setting || picked() || offered().length > 0 || !read.held()}
           fallback={
             // Without a model to choose, the way to one stands in for the control. A refusal of the
             // form takes its place, so the field never says two things.
@@ -103,138 +105,121 @@ export function ModelFields(props: {
             </Show>
           }
         >
-          <Combobox<Model>
+          <Select<Model>
             name={props.names.model}
             value={choice()}
             onValueChange={setPicked}
             itemToValue={(item) => (item === THE_DEFAULT ? "" : z.encode(modelText, item))}
-            itemToLabel={(item) => (item === THE_DEFAULT ? "Default" : item.modelId)}
             isItemEqualToValue={isSameModel}
             // Setting the default sends a model, which the browser asks for; a Batch without one is
             // refused by the hub, whose words say why at the field.
             required={props.setting !== undefined}
             readOnly={props.pending}
-            autoHighlight="always"
             presentation="auto"
-            query={query()}
-            onQueryChange={setQuery}
-            onOpenChange={(open) => open && setQuery("")}
-            onOpenChangeComplete={(open) => {
-              // Another field that was clicked keeps the focus.
-              if (!open && document.activeElement === document.body) button()?.focus();
-            }}
+            placeholder="Choose a model"
           >
-            <ComboboxTrigger
-              ref={setButton}
-              // The field names it, which a label of its own would stop.
-              aria-label={undefined}
-              render={(part) => (
-                <Button
-                  {...part}
-                  variant="outline"
-                  // A model's ID can be longer than a phone is wide, and its end tells two apart, so
-                  // the button grows to a second line where a Button would cut its words off.
-                  class="h-auto min-h-8 w-full flex-wrap justify-start gap-x-2 py-1 font-normal whitespace-normal"
-                />
-              )}
+            <SelectTrigger
+              // A model's ID can be longer than a phone is wide, and its end tells two apart, so the
+              // value takes a second line where the trigger would cut it off.
+              class="min-h-8 w-full py-1 whitespace-normal data-[size=default]:h-auto *:data-[slot=select-value]:line-clamp-none"
             >
-              <Show
-                when={choice()}
-                keyed
-                fallback={<span class="text-muted-foreground">Choose a model</span>}
-              >
-                {(current) => (
-                  <>
-                    <Show when={current === THE_DEFAULT}>Default </Show>
-                    <Show when={model()} keyed>
-                      {(shown) => (
-                        <>
-                          <span
-                            class={current === THE_DEFAULT ? "text-muted-foreground" : undefined}
-                          >
-                            <ModelName model={shown} />
-                          </span>{" "}
-                          <span class="flex items-center gap-2 text-xs">
-                            <ModelStanding standing={offeredAs(offered(), shown)} />
-                          </span>
-                        </>
-                      )}
-                    </Show>
-                  </>
+              <SelectValue>
+                {(state) => (
+                  <Show when={choice()} keyed fallback={state.label}>
+                    {(current) => (
+                      <span class="flex flex-wrap items-center gap-x-2">
+                        <Show when={current === THE_DEFAULT}>Default</Show>
+                        <Show when={model()} keyed>
+                          {(shown) => (
+                            <>
+                              <span
+                                class={
+                                  current === THE_DEFAULT ? "text-muted-foreground" : undefined
+                                }
+                              >
+                                <ModelName model={shown} />
+                              </span>
+                              <span class="flex items-center gap-2 text-xs">
+                                <ModelStanding standing={offeredAs(offered(), shown)} />
+                              </span>
+                            </>
+                          )}
+                        </Show>
+                      </span>
+                    )}
+                  </Show>
+                )}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent
+              align="start"
+              search={
+                <>
+                  <SelectInput placeholder="Search" aria-label="Search" />
+                  <SelectEmpty>{noneListed()}</SelectEmpty>
+                </>
+              }
+            >
+              <Show when={takesDefault() && organizationDefault()} keyed>
+                {(taken) => (
+                  // Found by its model's name and provider too, as the models are.
+                  <SelectItem
+                    value={THE_DEFAULT}
+                    label={`Default ${taken.modelId} ${taken.provider}`}
+                  >
+                    Default
+                    <span class="text-muted-foreground">
+                      <ModelName model={taken} />
+                    </span>
+                    <span class="ms-auto flex items-center gap-2 text-xs">
+                      <ModelStanding standing={offeredAs(offered(), taken)} />
+                    </span>
+                  </SelectItem>
                 )}
               </Show>
-            </ComboboxTrigger>
-            <ComboboxContent anchor={button()}>
-              <ComboboxInput
-                autofocus
-                showTrigger={false}
-                placeholder="Search"
-                aria-label="Search"
-                // In a sheet UI SDK moves the input into the sheet's header, and the group Solid UI
-                // draws around it would stay behind as an empty box.
-                class="in-data-[presentation=sheet]:hidden"
-              />
-              <ComboboxEmpty>
-                {read.query.isError && !read.held()
-                  ? "The models could not be read."
-                  : "No model matches."}
-              </ComboboxEmpty>
-              <ComboboxList>
-                <Show when={takesDefault() && organizationDefault()} keyed>
-                  {(taken) => (
-                    <ComboboxItem
-                      value={THE_DEFAULT}
-                      label="Default"
-                      keywords={[taken.modelId, taken.provider]}
-                    >
-                      Default
-                      <span class="text-muted-foreground">
-                        <ModelName model={taken} />
-                      </span>
-                      <span class="ms-auto flex items-center gap-2 text-xs">
-                        <ModelStanding standing={offeredAs(offered(), taken)} />
-                      </span>
-                    </ComboboxItem>
-                  )}
-                </Show>
-                <For each={[...byProvider()]}>
-                  {([provider, models]) => (
-                    <ComboboxGroup>
-                      <ComboboxLabel class="font-mono">{provider}</ComboboxLabel>
-                      <For each={models}>
-                        {(item) => (
-                          <ComboboxItem value={item} label={item.modelId} keywords={[provider]}>
-                            <span class="font-mono wrap-anywhere">{item.modelId}</span>
-                            <span class="ms-auto flex items-center gap-2 text-xs">
-                              <ModelStanding standing={item} />
-                            </span>
-                          </ComboboxItem>
-                        )}
-                      </For>
-                    </ComboboxGroup>
-                  )}
-                </For>
-              </ComboboxList>
-            </ComboboxContent>
-          </Combobox>
+              <For each={[...byProvider()]}>
+                {([provider, models]) => (
+                  <SelectGroup>
+                    <SelectLabel class="font-mono">{provider}</SelectLabel>
+                    <For each={models}>
+                      {(item) => (
+                        // The label is what a search reads, so a provider's name finds its models.
+                        <SelectItem value={item} label={`${item.modelId} ${provider}`}>
+                          <span class="font-mono wrap-anywhere">{item.modelId}</span>
+                          <span class="ms-auto flex items-center gap-2 text-xs">
+                            <ModelStanding standing={item} />
+                          </span>
+                        </SelectItem>
+                      )}
+                    </For>
+                  </SelectGroup>
+                )}
+              </For>
+            </SelectContent>
+          </Select>
         </Show>
       </Field>
       <Field label="Thinking" error={props.refused(props.names.thinkingLevel)}>
-        <FieldControl
-          render={(part) => <NativeSelect {...part} class="w-full" />}
+        <Select<ThinkingLevel | "">
           name={props.names.thinkingLevel}
+          defaultValue={
+            props.setting ? (props.setting.current?.thinkingLevel ?? DEFAULT_THINKING_LEVEL) : ""
+          }
+          readOnly={props.pending}
         >
-          <Show when={!props.setting}>
-            <option value="">Default ({unsetLevel()})</option>
-          </Show>
-          <For each={thinkingLevelSchema.options}>
-            {(level) => (
-              <option value={level} defaultSelected={level === startingLevel()}>
-                {level}
-              </option>
-            )}
-          </For>
-        </FieldControl>
+          <SelectTrigger class="w-full">
+            {/* A level is its own name; the default's words change when the models arrive. */}
+            <SelectValue>{(state) => state.value || defaultLevel()}</SelectValue>
+          </SelectTrigger>
+          <SelectContent align="start">
+            <Show when={!props.setting}>
+              <SelectItem value="">{defaultLevel()}</SelectItem>
+            </Show>
+            <For each={thinkingLevelSchema.options}>
+              {(level) => <SelectItem value={level}>{level}</SelectItem>}
+            </For>
+          </SelectContent>
+        </Select>
       </Field>
     </>
   );
