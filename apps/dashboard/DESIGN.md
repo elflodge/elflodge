@@ -165,8 +165,6 @@ An address, a host name or a file name shown as data always goes in the mono; a 
 
 Use tabular figures and align numeric columns and their headings with `text-end`. Show a column’s unit on its own line beneath the heading.
 
-A Runner's model has its thinking level beside it in `span.unit`, such as "thinking low".
-
 ### Tables and lists
 
 Use Solid UI’s Table for comparing rows. Keep status and identifying links together at the start of a record table. Let the table scroll horizontally within the page. Hide secondary columns on narrow screens only when their values are available on the record page. A long ID that links to its record can shorten with the full value in its title.

@@ -141,10 +141,10 @@ A process that runs many jobs' agents at once; there can be many, self-hosted on
 _Avoid_: executor
 
 **Runner capabilities**:
-What jobs on a Runner can do, as the Runner reports it when it connects: its version, its extensions, where its jobs may search the web and whether a search may be billed to an API key. A report of what the Runner runs, not configuration given to it, and not what changes while it runs, such as its Offered models.
+What jobs on a Runner can do, as the Runner reports it when it connects: its version, its extensions, where its jobs may search the web and whether a search may be billed to an API key. A report of what the Runner runs, not configuration given to it, and not what changes while it runs, such as its Available models.
 _Avoid_: setup, runner config
 
-**Offered models**:
+**Available models**:
 The models a Runner can run jobs on: all those of the providers it is signed in to and of those its operator names. They change as it runs, with a Provider sign-in. A job is sent only to a Runner that offers its model.
 _Avoid_: supported models
 
