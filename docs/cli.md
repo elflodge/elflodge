@@ -89,17 +89,23 @@ The `stack` commands manage this machine regardless of the hub selected for `job
 
 ### Credentials
 
-An interactive start that sets the default model offers login if its provider has no credentials. `stack login --provider NAME` adds another provider or replaces one's credentials, also before the first start, and a running Runner then offers that provider's models beside the others. Pi supplies the supported methods: provider API keys, account sign-in, or a choice between them. Typed keys are hidden. Login saves to the Runner's volume, using a temporary container that is removed afterwards. For scripted setup, `stack login --provider NAME --with-api-key` reads a provider API key from stdin and saves it; providers needing additional inputs require interactive login. `stack logout --provider NAME` removes only that provider's saved credential.
-
-For externally managed credentials, repeat `--env NAME` to forward variables under Pi's existing names, only to the Runner:
+`stack login --provider NAME` signs in to a provider, or saves its API key, in the Runner's volume. It works before the first start, and a running Runner then offers that provider's models beside the others, so it is also how to add a second provider. Pi supplies the methods: provider API keys, account sign-in, or a choice between them. Typed keys are hidden. An interactive first start offers the same login. In a script, pipe the key:
 
 ```sh
-OPENROUTER_API_KEY="$MY_KEY" elflodge stack start --env OPENROUTER_API_KEY
+printf %s "$MY_KEY" | elflodge stack login --provider openrouter --with-api-key
 ```
 
-A forwarded key serves the providers of the models `stack start` was given, which is `openrouter` for a first start without any. To add a second provider, use `stack login`.
+Providers needing additional inputs require interactive login. `stack logout --provider NAME` removes only that provider's saved credential.
 
-The stack imports no provider keys merely because they exist in your shell. It saves forwarded names, never their values. Docker retains the values in the existing container, so an unchanged start or a restart after `stack stop` needs no original variables. Recreating the Runner requires them again. Omitting `--env` retains the names; an explicit list replaces them and refreshes their values; `--clear-env` removes them. A start that would leave a provider's running jobs without authentication this way is refused, and changes nothing. Saved provider login takes precedence over ordinary environment credentials, as in Pi. A failed sign-in refresh requires repair rather than silently switching to an environment key.
+Forward variables instead when keys are injected for each run, when a provider's credentials are several variables, or to call its models at a URL of your own with `RUNNER_MODEL_BASE_URL`. Repeat `--env NAME` for each, under Pi's names, and name the providers to offer in `RUNNER_MODEL_PROVIDERS`, separated by commas:
+
+```sh
+RUNNER_MODEL_PROVIDERS=openrouter OPENROUTER_API_KEY="$MY_KEY" elflodge stack start --env RUNNER_MODEL_PROVIDERS --env OPENROUTER_API_KEY
+```
+
+Only the Runner gets them. The stack imports no provider keys merely because they exist in your shell. It saves forwarded names, never their values. Docker retains the values in the existing container, so an unchanged start or a restart after `stack stop` needs no original variables. Recreating the Runner requires them again. Omitting `--env` retains the names; an explicit list replaces them and refreshes their values; `--clear-env` removes them. Saved provider login takes precedence over ordinary environment credentials, as in Pi. A failed sign-in refresh requires repair rather than silently switching to an environment key.
+
+Before a start creates or replaces the Runner, it checks that the new one would offer the default model it sets and every provider the running one offers. If not, it changes nothing and says what to add. To retire a provider, run `stack stop` first.
 
 ### Operating the stack
 
