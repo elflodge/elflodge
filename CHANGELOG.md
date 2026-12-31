@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.13.0](https://github.com/elflodge/elflodge/compare/v0.12.2...v0.13.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* Postgres 19 does not start on a database made by 18. Upgrade an existing one with pg_upgrade, or start with a new one.
+
+### Features
+
+* give callers the files a job's agent leaves ([#367](https://github.com/elflodge/elflodge/issues/367)) ([dcc10db](https://github.com/elflodge/elflodge/commit/dcc10dba6d5b97a04ed121dd53a22a9a4618496e))
+* **hub:** add a monthly spend limit ([#362](https://github.com/elflodge/elflodge/issues/362)) ([7060f3f](https://github.com/elflodge/elflodge/commit/7060f3fd2ba341f4f7266da5efbac2a8c9318381))
+* read back what a job was given ([#368](https://github.com/elflodge/elflodge/issues/368)) ([0f5e52b](https://github.com/elflodge/elflodge/commit/0f5e52b1fd236f4e866c222dae811dd4b59a7cca))
+* run Postgres 19 ([#365](https://github.com/elflodge/elflodge/issues/365)) ([762ad6b](https://github.com/elflodge/elflodge/commit/762ad6bdaa087a3cae23707d97458e4dd16ae7b2))
+* run sandboxed jobs on stock Ubuntu 24.04 and 26.04 ([#360](https://github.com/elflodge/elflodge/issues/360)) ([dd12537](https://github.com/elflodge/elflodge/commit/dd12537f2e24ba573f9bb123366410b350f77d2e))
+* show what a job was given beside its Output ([#369](https://github.com/elflodge/elflodge/issues/369)) ([b7e10cf](https://github.com/elflodge/elflodge/commit/b7e10cf1f4f594a16f7c25bb4a99d7c3ea9ececb))
+
 ## [0.12.2](https://github.com/elflodge/elflodge/compare/v0.12.1...v0.12.2) (2026-12-29)
 
 
