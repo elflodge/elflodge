@@ -37,8 +37,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .alterColumn("modelId", (col) => col.setNotNull())
     .alterColumn("thinkingLevel", (col) => col.setNotNull())
     .execute();
-  // The model a new Batch takes when its creation names none. All null while the Organization has
-  // no default.
+  // The model a new Batch takes when its creation names none. All null until the Organization sets
+  // its default.
   await schema
     .alterTable("organizationSettings")
     .addColumn("defaultModelProvider", "text")
@@ -53,7 +53,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     )
     .execute();
   // The models the Runner offers, as `{ provider: [modelId] }`, replaced whole by each report of
-  // them. None until a Runner reports some, as one of the previous release never does.
+  // them. None until it reports some.
   await schema
     .alterTable("runner")
     .addColumn("availableModels", "jsonb", (col) => col.notNull().defaultTo(sql`'{}'::jsonb`))
