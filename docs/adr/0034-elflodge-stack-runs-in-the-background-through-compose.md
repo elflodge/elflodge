@@ -31,10 +31,10 @@ A forwarded key serves the providers that `RUNNER_MODEL_PROVIDERS` names, forwar
 Before a Runner is created or replaced, the Runner's `auth-check` runs in a temporary container with the proposed environment, while nothing has been stopped. It refuses:
 
 - settings no Runner starts with;
-- a default this start sets, given or the first, that the Runner would not offer;
-- losing a provider that the running Runner offers, as its running jobs would fail. The hub says what it offers now, so with the hub stopped nothing is compared, and `stack stop` first is how to retire a provider.
+- a default this start is given, or a new stack's first, that the Runner would not offer;
+- losing a provider that the running Runner offers, as its running jobs would fail. The hub says what it offers now, so a start is refused too while the hub does not answer. `stack stop` first, which leaves nothing running to compare, is how to retire a provider or go ahead without the hub.
 
-One command decides all three, by the rule the Runner offers models by, and the stack reads only its exit code. The stack could compare what the command prints instead, but an interactive check holds the terminal for its login prompt, so its output cannot be captured as well. An interactive check offers the same login operation when authentication is missing; a noninteractive one gives instructions. A stored sign-in whose refresh fails is a repair case, not permission to silently use a different credential. The check resolves Pi's configured credentials; it does not prove that an API key will be accepted by the provider.
+One command decides all three against the proposed settings, by the rule the Runner offers models by, and the stack reads only its exit code. The stack could compare what the command prints instead, but an interactive check holds the terminal for its login prompt, so its output cannot be captured as well. An interactive check offers the same login operation when authentication is missing; a noninteractive one gives instructions. A stored sign-in whose refresh fails is a repair case, not permission to silently use a different credential. The check resolves Pi's configured credentials; it does not prove that an API key will be accepted by the provider.
 
 A Runner that stays is not checked: its environment is as it was, and the default is the Organization's choice whether or not a Runner offers it (ADR 0013). The start says when none does.
 

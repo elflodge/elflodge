@@ -8,7 +8,7 @@ import * as NodeFileSystem from "@effect/platform-node-shared/NodeFileSystem";
 import * as NodePath from "@effect/platform-node-shared/NodePath";
 import * as NodeRuntime from "@effect/platform-node-shared/NodeRuntime";
 import { createORPCClient } from "@orpc/client";
-import type { ContractRouterClient } from "@orpc/contract";
+import { type ContractRouterClient, ValidationError } from "@orpc/contract";
 import { writeFile } from "atomically";
 import { createAuthClient } from "better-auth/client";
 import { setCookieToHeader } from "better-auth/cookies";
@@ -715,8 +715,28 @@ type StartFlags = {
   resetSearch?: boolean;
 } & Parameters<typeof modelOf>[0];
 
+/**
+ * What the stack saved, or what the first command saves for it: its secrets, before Docker can make
+ * a volume with them, and no flags, so a start that is refused leaves the next one nothing to undo.
+ */
+const savedState = Effect.gen(function* () {
+  const saved = yield* readState();
+  if (saved) return saved;
+  const state: State = {
+    postgresPassword: secret(),
+    betterAuthSecret: secret(),
+    ownerPassword: secret(),
+    port: 8787,
+    env: [],
+    search: [],
+    apparmor: "unconfined",
+  };
+  yield* writeState(state);
+  return state;
+});
+
 /** Proposes settings without committing a failed start's selection or endpoint. */
-function stateForStart(flags: StartFlags, saved: State | undefined) {
+function stateForStart(flags: StartFlags, saved: State) {
   return Effect.gen(function* () {
     if (flags.env !== undefined && flags.clearEnv) {
       return yield* Effect.fail(new Error("Use either --env or --clear-env, not both"));
@@ -724,20 +744,11 @@ function stateForStart(flags: StartFlags, saved: State | undefined) {
     if (flags.search !== undefined && flags.resetSearch) {
       return yield* Effect.fail(new Error("Use either --search or --reset-search, not both"));
     }
-    const state: State = saved ?? {
-      postgresPassword: secret(),
-      betterAuthSecret: secret(),
-      ownerPassword: secret(),
-      port: 8787,
-      env: [],
-      search: [],
-      apparmor: "unconfined",
-    };
-    const env = flags.clearEnv ? [] : (flags.env ?? state.env);
-    const search = flags.resetSearch ? [] : (flags.search ?? state.search);
+    const env = flags.clearEnv ? [] : (flags.env ?? saved.env);
+    const search = flags.resetSearch ? [] : (flags.search ?? saved.search);
     return {
-      ...state,
-      port: flags.port ?? state.port,
+      ...saved,
+      port: flags.port ?? saved.port,
       env: [...new Set(env)].toSorted(),
       // In the order given: the Runner tries the providers in that order.
       search: [...new Set(search)],
@@ -802,17 +813,17 @@ const modelFlags = {
   ),
 };
 
+const NOTHING_REPLACED = "No Runner was stopped or replaced.";
+
 /** Starts the stack in the background, waiting for the hub and the Runner's completed startup. */
 function start(version: string, flags: StartFlags) {
   return Effect.gen(function* () {
     yield* lockState;
     const given = yield* modelOf(flags);
-    const saved = yield* readState();
+    const saved = yield* savedState;
+    // Saved once its hub is healthy; until then the saved settings stay authoritative.
     let state = yield* stateForStart(flags, saved);
     const images = yield* imageVersion(version);
-    // Save initial secrets even if Docker is unavailable, and before preflight can create a
-    // volume. An existing deployment's settings stay authoritative until its hub is healthy.
-    if (saved === undefined) yield* writeState(state);
     const runner = yield* existingRunner();
     const needsReplacing = (proposed: State) =>
       runner === undefined ||
@@ -831,8 +842,8 @@ function start(version: string, flags: StartFlags) {
       // The new Runner's settings are checked in its own environment, before anything stops. It must
       // offer the default this start sets, and the providers the running one offers, whose jobs
       // would fail without them.
-      const model = given ?? (saved?.apiKey === undefined ? DEFAULT_MODEL : undefined);
-      const kept = saved && runner?.running ? yield* offeredProviders(saved) : [];
+      const model = given ?? (saved.apiKey === undefined ? DEFAULT_MODEL : undefined);
+      const kept = runner?.running ? yield* offeredProviders(saved) : [];
       yield* runRunnerCommand(
         state,
         images,
@@ -844,11 +855,7 @@ function start(version: string, flags: StartFlags) {
         ],
         interactive,
         interactive,
-      ).pipe(
-        Effect.mapError(
-          (error) => new Error(`${error.message}. No Runner was stopped or replaced.`),
-        ),
-      );
+      ).pipe(Effect.mapError((error) => new Error(`${error.message}. ${NOTHING_REPLACED}`)));
     }
     yield* writeComposeFile(state, images);
     // The first Runner needs a registration key from the healthy hub before it can start.
@@ -920,7 +927,7 @@ function start(version: string, flags: StartFlags) {
     const { provider, modelId } = defaultModel;
     const isOffered = models.some((each) => each.connected && isSameModel(each, defaultModel));
     yield* say(
-      `Batches that name no model run on ${modelId} from ${provider}${isOffered ? "" : ", which no connected Runner offers. A new login takes up to a minute to show"}.\nelflodge models list shows what the Runner offers. elflodge stack login --provider NAME adds a provider, or forward its key and RUNNER_MODEL_PROVIDERS, which names it. elflodge stack start --provider NAME --model ID changes the default.`,
+      `Batches that name no model run on ${modelId} from ${provider}${isOffered ? "" : ", which no connected Runner offers. A new login takes a few seconds to show"}.\nelflodge models list shows what the Runner offers. elflodge stack login --provider NAME adds a provider, or forward its key and RUNNER_MODEL_PROVIDERS, which names it. elflodge stack start --provider NAME --model ID changes the default.`,
     );
   }).pipe(Effect.scoped);
 }
@@ -957,12 +964,27 @@ function readRunner({ port, runnerReadKey }: StateWithReadKey) {
   });
 }
 
-/** The providers the running Runner offers, as the hub says; none when it cannot say, as while it is stopped. */
+/**
+ * The providers the running Runner offers, as the hub says: none before the stack has a key to ask
+ * with, or from a hub of an earlier release, whose answer lacks them and so does not validate. Fails
+ * when the hub does not answer, as the new Runner could then leave running jobs without their
+ * provider unnoticed.
+ */
 function offeredProviders(state: State) {
   if (!hasReadKey(state)) return Effect.succeed([]);
   return readRunner(state).pipe(
     Effect.map((runner) => Object.keys(runner?.availableModels ?? {})),
-    Effect.orElseSucceed(() => []),
+    Effect.catchIf(
+      (error) => error.cause instanceof ValidationError,
+      () => Effect.succeed([]),
+    ),
+    Effect.mapError(
+      (error) =>
+        new Error(
+          `The hub could not be asked which providers the running Runner offers (${error.message}), and jobs running on one the new Runner lacks would fail. ${NOTHING_REPLACED} See elflodge stack logs, or run elflodge stack stop first to go ahead anyway.`,
+          { cause: error },
+        ),
+    ),
   );
 }
 
@@ -1018,9 +1040,7 @@ function runCredentialCommand(
       );
     }
     yield* lockState;
-    const saved = yield* readState();
-    const state = saved ?? (yield* stateForStart({}, undefined));
-    if (saved === undefined) yield* writeState(state);
+    const state = yield* savedState;
     // Authentication never imports the deployment's forwarded environment. The isolated container
     // shares only the Runner's existing data volume.
     yield* runRunnerCommand(

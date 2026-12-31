@@ -102,6 +102,13 @@ describe.skipIf(inject("hub") !== "node" || process.platform !== "linux")("elflo
     await elflodge("stack", "delete");
     expect(await dockerIds("volume")).toEqual([]);
     await expect(stat(stateFile)).rejects.toMatchObject({ code: "ENOENT" });
+    // A refused start leaves none of its flags behind: the start after the login needs no `ONCE`.
+    await expect(
+      run(CLI, ["stack", "start", "--env", "ONCE"], {
+        env: { ...env, ONCE: "1" },
+        timeout: 120_000,
+      }),
+    ).rejects.toMatchObject({ code: 1, stderr: expect.stringContaining("login") });
     const loginAgain = elflodge("stack", "login", "--provider", "openrouter", "--with-api-key");
     loginAgain.child.stdin?.end("stored-provider-key\n");
     await loginAgain;
@@ -230,6 +237,13 @@ describe.skipIf(inject("hub") !== "node" || process.platform !== "linux")("elflo
 
     const { stdout: exports } = await elflodge("stack", "env");
     expect(exports).toContain(`export ELFLODGE_URL=${url}`);
+    // While the hub cannot say what the running Runner offers, replacing it could fail its jobs.
+    const [hub] = await dockerIds("ps", "--filter", "label=com.docker.compose.service=hub");
+    await run("docker", ["stop", hub]);
+    await expect(elflodge("stack", "start", "--clear-env")).rejects.toMatchObject({
+      code: 1,
+      stderr: expect.stringContaining("run elflodge stack stop first"),
+    });
     await elflodge("stack", "start");
     expect(await dockerIds("ps", "--filter", "status=running")).toEqual(containers);
     expect((await elflodge("stack", "env")).stdout).toBe(exports);
