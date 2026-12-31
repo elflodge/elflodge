@@ -9,6 +9,7 @@ import {
   ModelsError,
 } from "@earendil-works/pi-ai";
 import * as NodeStream from "@effect/platform-node-shared/NodeStream";
+import type { Model } from "contract";
 import { Effect } from "effect";
 import ensureError from "ensure-error";
 
@@ -21,16 +22,12 @@ import { GOOGLE_AI_ULTRA_PROVIDER, type ProviderAtUrl } from "./models.ts";
 const SIGN_IN_WITH_BASE_URL =
   "RUNNER_MODEL_BASE_URL takes a provider API key, not a subscription sign-in. Unset it, or use logout and then login with an API key; unset ANTHROPIC_OAUTH_TOKEN if supplied.";
 
+/** How an operator of `elflodge stack` makes the Runner offer the providers' models. */
+export const howToOffer = (...providers: string[]) =>
+  `Run ${providers.map((provider) => `elflodge stack login --provider ${provider}`).join(" and ")}, or name ${providers.join(" and ")} in RUNNER_MODEL_PROVIDERS and forward that with the key: elflodge stack start --env RUNNER_MODEL_PROVIDERS --env NAME`;
+
 /** `logout` still removes a credential saved for it. */
 const GOOGLE_AI_ULTRA_REFUSED = `The Runner cannot use provider "${GOOGLE_AI_ULTRA_PROVIDER}": Pi signs in to it with an OAuth client Google approved for Pi only. Use another provider.`;
-
-export interface ModelAuthSettings {
-  provider: string;
-  /** Left out, only the provider's authentication is checked. */
-  modelId?: string;
-  /** Where the provider's models are called instead of its own URL, if anywhere. */
-  baseUrl?: URL;
-}
 
 export interface AuthProblem {
   kind: "missing" | "invalid";
@@ -133,18 +130,14 @@ export function createRunnerAuth(models: Models, credentials: CredentialStore) {
     /**
      * Resolve a provider's authentication before jobs run on it, renewing OAuth through Pi. Only absent
      * credentials invite onboarding; saved credentials Pi cannot resolve or renew require repair.
-     * The model URL override itself applies to each job's models (`acquireJobModels`).
+     * `settingsProblem` checks the model URL.
      */
     prepareModel: Effect.fn(
-      function* ({
-        provider,
-        modelId,
-        baseUrl,
-      }: ModelAuthSettings): Effect.fn.Return<AuthProblem | undefined, Error> {
+      function* ({ provider, modelId }: Model): Effect.fn.Return<AuthProblem | undefined, Error> {
         if (provider === GOOGLE_AI_ULTRA_PROVIDER) {
           return { kind: "invalid", message: GOOGLE_AI_ULTRA_REFUSED };
         }
-        if (modelId !== undefined && !models.getModel(provider, modelId)) {
+        if (!models.getModel(provider, modelId)) {
           return {
             kind: "invalid",
             message: yield* withAvailable(
@@ -152,8 +145,6 @@ export function createRunnerAuth(models: Models, credentials: CredentialStore) {
             ),
           };
         }
-        const wrongUrl = baseUrl && (yield* urlProblem({ provider, baseUrl }));
-        if (wrongUrl) return { kind: "invalid", message: wrongUrl };
         const auth = yield* Effect.tryPromise({
           try: (signal) => models.getAuth(provider, { signal }),
           catch: ensureError,
@@ -172,7 +163,7 @@ export function createRunnerAuth(models: Models, credentials: CredentialStore) {
           return {
             kind: "missing",
             message: yield* withAvailable(
-              `Pi finds no authentication for provider "${provider}". Run elflodge stack login --provider ${provider}, or supply its environment explicitly with stack start --env NAME`,
+              `Pi finds no authentication for provider "${provider}". ${howToOffer(provider)}`,
             ),
           };
         }

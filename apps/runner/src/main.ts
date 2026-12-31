@@ -34,7 +34,7 @@ import { Command, Flag } from "effect/cli";
 import * as Prompt from "effect/cli/Prompt";
 
 import packageJson from "../package.json" with { type: "json" };
-import { createRunnerAuth, providerAtUrl, readApiKey } from "./auth.ts";
+import { createRunnerAuth, howToOffer, providerAtUrl, readApiKey } from "./auth.ts";
 import { fileCredentialStore } from "./credentials.ts";
 import { DEFAULT_NETWORK_SETTINGS, DEFAULT_SANDBOX_SETTINGS, runRunner } from "./index.ts";
 import { acquireJobModels, acquireModelRuntime, offeredModels } from "./models.ts";
@@ -437,14 +437,51 @@ const authStatus = Effect.gen(function* () {
 const NOTHING_OFFERED =
   "The Runner offers no models, so it gets no new jobs. Sign in to a provider with login, or name one whose key is in the Runner's environment in RUNNER_MODEL_PROVIDERS.";
 
-const authCheck = (options: { provider: string; model: Option.Option<string>; login: boolean }) =>
+/**
+ * What a Runner with `settings` offers, for its start and for the check before one, so both go by
+ * the same rule. Refuses settings no Runner starts with.
+ */
+const offerOf = (settings: Config.Success<typeof authSettings>) =>
   Effect.gen(function* () {
-    const { provider } = options;
+    const { modelProviders } = settings;
+    const baseUrl = Option.getOrUndefined(settings.modelBaseUrl);
+    const { credentials, auth } = yield* runnerAuth(settings.dataDir);
+    const unreadable = () => refuse("Pi cannot read the saved provider authentication.");
+    const problem = yield* auth
+      .settingsProblem(modelProviders, baseUrl)
+      .pipe(Effect.catch(unreadable));
+    if (problem) return yield* refuse(problem);
+    const atUrl = providerAtUrl(modelProviders, baseUrl);
+    const jobModels = acquireJobModels(credentials, atUrl);
+    const offered = offeredModels(yield* jobModels, credentials, modelProviders);
+    return { auth, jobModels, offered, offeredNow: offered.pipe(Effect.catch(unreadable)) };
+  });
+
+const authCheck = (options: {
+  provider: Option.Option<string>;
+  model: Option.Option<string>;
+  keep: readonly string[];
+  login: boolean;
+}) =>
+  Effect.gen(function* () {
     const settings = yield* authSettings;
-    const baseUrl = baseUrlOf(provider, settings);
-    const { auth } = yield* runnerAuth(settings.dataDir);
-    const selection = { provider, modelId: Option.getOrUndefined(options.model), baseUrl };
-    let problem = yield* auth.prepareModel(selection);
+    const { auth, offeredNow } = yield* offerOf(settings);
+    const offered = yield* offeredNow;
+    const lost = options.keep.filter((provider) => !(provider in offered));
+    if (lost.length > 0) {
+      yield* refuse(
+        `The Runner would no longer offer the models of ${lost.join(" and ")}, and running jobs on them would fail. ${howToOffer(...lost)}. To retire a provider on purpose, run elflodge stack stop first.`,
+      );
+    }
+    const selected = Option.all({ provider: options.provider, modelId: options.model });
+    if (Option.isNone(selected)) {
+      if (Option.isSome(options.provider) || Option.isSome(options.model)) {
+        yield* refuse("Give --provider and --model together.");
+      }
+      return;
+    }
+    const { provider, modelId } = selected.value;
+    let problem = yield* auth.prepareModel(selected.value);
     if (problem?.kind === "missing" && options.login && hasTerminal()) {
       const confirmed = yield* Prompt.run(
         Prompt.Confirm({ message: `No authentication for ${provider}. Log in now?` }),
@@ -453,11 +490,18 @@ const authCheck = (options: { provider: string; model: Option.Option<string>; lo
         Effect.catch(() => refuse("Login cancelled.")),
       );
       if (confirmed) {
+        const baseUrl = baseUrlOf(provider, settings);
         yield* loginProvider(auth, { dataDir: settings.dataDir, provider, baseUrl });
-        problem = yield* auth.prepareModel(selection);
+        problem = yield* auth.prepareModel(selected.value);
       }
     }
     if (problem) yield* refuse(problem.message);
+    // Such as a key in the environment whose provider the settings do not name.
+    if (!(yield* offeredNow)[provider]?.includes(modelId)) {
+      yield* refuse(
+        `Pi can call the model "${modelId}" of provider "${provider}", but the Runner would not offer it. ${howToOffer(provider)}`,
+      );
+    }
   }).pipe(Effect.scoped);
 
 /**
@@ -484,22 +528,8 @@ const run = (options: { register: boolean; healthcheck: boolean }) =>
         "RUNNER_NETWORK_EXCEPTIONS is set with RUNNER_NETWORK=none, which gives jobs no network to open ranges in.",
       );
     }
-    const { modelProviders } = settings;
-    const baseUrl = Option.getOrUndefined(settings.modelBaseUrl);
-    const { credentials, auth } = yield* runnerAuth(settings.dataDir);
-    const problem = yield* auth
-      .settingsProblem(modelProviders, baseUrl)
-      .pipe(Effect.catch(() => refuse("Pi cannot read the saved provider authentication.")));
-    if (problem) return yield* refuse(problem);
-    const atUrl = providerAtUrl(modelProviders, baseUrl);
-    const offered = offeredModels(
-      yield* acquireJobModels(credentials, atUrl),
-      credentials,
-      modelProviders,
-    );
-    let lastOffered = yield* offered.pipe(
-      Effect.catch(() => refuse("Pi cannot read the saved provider authentication.")),
-    );
+    const { jobModels, offered, offeredNow } = yield* offerOf(settings);
+    let lastOffered = yield* offeredNow;
     // Started all the same: a login offers models without a restart, and the jobs the Runner holds
     // still end, are paused and are deleted.
     if (Object.keys(lastOffered).length === 0) yield* Effect.logWarning(NOTHING_OFFERED);
@@ -514,7 +544,7 @@ const run = (options: { register: boolean; healthcheck: boolean }) =>
       hubUrl: settings.hubUrl,
       registrationKey: Redacted.value(settings.registrationKey),
       dataDir: settings.dataDir,
-      jobModels: acquireJobModels(credentials, atUrl),
+      jobModels,
       availableModels,
       maxJobs: Option.getOrUndefined(settings.maxJobs),
       sandbox: {
@@ -602,10 +632,16 @@ const runner = Command.make("runner", { healthcheck }, (flags) =>
     Command.make(
       "auth-check",
       {
-        provider: providerFlag,
+        provider: providerFlag.pipe(Flag.optional),
         model: Flag.String("model").pipe(
           Flag.optional,
-          Flag.withDescription("A model of the provider's to check too, as Pi names it."),
+          Flag.withDescription("A model of the provider's the Runner must offer, as Pi names it."),
+        ),
+        keep: Flag.String("keep").pipe(
+          Flag.atLeast(0),
+          Flag.withDescription(
+            "A provider the Runner offers now and must go on offering; repeatable.",
+          ),
         ),
         login: Flag.Boolean("login").pipe(
           Flag.withDefault(false),
@@ -615,7 +651,7 @@ const runner = Command.make("runner", { healthcheck }, (flags) =>
       authCheck,
     ).pipe(
       Command.withDescription(
-        "Check that the Runner can authenticate to a provider, without starting it.",
+        "Check the Runner's model settings, and that it would offer what is named, without starting it.",
       ),
     ),
     Command.make("sandbox-check", {}, () => sandboxCheck).pipe(
