@@ -49,7 +49,12 @@ Run a small pilot as its own Batch: ordinary and difficult cases with known expe
 
 When the user already has a tested agent, reuse that work as the pilot evidence.
 
-Compare every pilot output with its source and expected answer. If you revise instructions or the schema, run a new pilot Batch and check the revised outputs before scaling. Proceed when the task’s acceptance criteria are met, or report the remaining limitations so the user can decide whether they are acceptable.
+Read every pilot output beside its source and expected answer, and sort what is off:
+
+- **Plainly wrong**: it contradicts the source or the instructions. Revise the instructions or the schema yourself.
+- **The user's call**: the source allows more than one answer, and the right one depends on what they want, such as which of two dates counts. Bring them only these cases, each as a question with your recommendation and a link to the job, `<hub URL>/dashboard/jobs/<id>`, with the `id` from its result line. After sign-in, that page shows the output beside the job's input, files and instructions. Write their answer into the instructions, so it holds for every job.
+
+After any revision, run a new pilot Batch and check its outputs before scaling. Proceed when the task’s acceptance criteria are met, or report the remaining limitations so the user can decide whether they are acceptable.
 
 ### 4. Run the batch
 
@@ -65,11 +70,11 @@ After submission, verify the Batch ID and submitted count match the intended wor
 
 `output.jsonl` holds success records shaped as `{customId, id, status, output}`; `error.jsonl` holds the other outcomes, with failure reasons where available. A file is absent when it has no records. To get files back, such as reports or images, tell the agent in the instructions to put them in its `artifacts` folder; they are saved in `artifacts/<id>/`, and the record lists them as `artifacts`. Check `output`, not the wrapper, against the task's expected answer: schema validation checks structure, not truth or completeness.
 
-For an existing Batch, first inspect `batches get --id ID`. Recover the original submission details from saved files; ask for missing details rather than inventing them. To collect, repeat the original `batches submit` command with the same ID, inputs, instructions and schema, `--wait`, and a fresh `--output-dir`. A destination that already holds `output.jsonl`, `error.jsonl` or `artifacts` is refused, including after a partial save. Keep those files as evidence and pick a new directory each attempt.
+For an existing Batch, first inspect `batches get --id ID`. Recover the original submission details from saved files. The hub returns what those lack: `batches agent --id ID` prints the Batch's instructions and schema, `jobs inputs --id ID` a job's input text and list of files, and `jobs download --id ID --input-files` saves those files. Ask the user only for what neither has. To collect, repeat the original `batches submit` command with the same ID, inputs, instructions and schema, `--wait`, and a fresh `--output-dir`. With `--each`, give the same paths too: a job is known by its path, so the same file at another path is submitted as a new job. A destination that already holds `output.jsonl`, `error.jsonl` or `artifacts` is refused, including after a partial save. Keep those files as evidence and pick a new directory each attempt.
 
 When the waiter exits:
 
-- `0`: all jobs succeeded. Check substantive quality next.
+- `0`: all jobs succeeded. Next, read a sample beside its sources and sort it as in the [pilot](#3-pilot): some ordinary results, and those most likely to be wrong, such as ones with nulls, notes or unusual inputs.
 - `1`: a job failed, the Batch was cancelled or its breaker paused it, or saving results failed. Read the actual reason before acting: `batches get --id ID` for the Batch, `jobs get --id ID` or `jobs events --id ID` for a job. For a paused Batch, address the cause, then follow the CLI's resume guidance.
 - `124`: the wait timed out and jobs may still be running. Inspect, then collect as above. The Batch is intact; only the local wait ended.
 - `130` / Ctrl-C: waiting stopped, not the Batch. Inspect and collect as above.
@@ -78,7 +83,7 @@ A job that failed with `journalLost` had a missing or stale journal, and resume 
 
 `stack stop` preserves local data. `stack delete` destroys volumes and credentials without confirmation and is never a recovery step.
 
-Done when you have reported: submitted count, outcomes by kind, output paths, unresolved failures, and which semantic checks you performed. A submission that returned successfully is not a completed batch.
+Done when you have reported: submitted count, outcomes by kind, output paths, unresolved failures, and which outputs you read beside their sources, with what you found. A submission that returned successfully is not a completed batch.
 
 ## What jobs can reach
 
