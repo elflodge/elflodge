@@ -85,18 +85,17 @@ test("an owner changes the default model, and the page shows the new one", async
   await expect.element(section).toMatchTextContent(/openrouter\/free openrouter\s*thinking medium/);
   await section.getByRole("button", { name: "Change the default" }).click();
   const dialog = page.getByRole("dialog");
-  // Another owner sets a default meanwhile. The level, left alone, follows it, so the form sends
-  // the level it shows with the model chosen.
+  // Another owner sets a default meanwhile: the level, untouched, follows it as the model does.
   hub.models.list.answers({
     ...MODELS,
-    defaultModel: { provider: "openrouter", modelId: "openrouter/free", thinkingLevel: "high" },
+    defaultModel: { provider: "openrouter", modelId: "openrouter/free", thinkingLevel: "low" },
   });
   readAgain();
-  await expect
-    .element(dialog.getByRole("combobox", { name: "Thinking" }))
-    .toHaveTextContent("high");
+  await expect.element(dialog.getByRole("combobox", { name: "Thinking" })).toHaveTextContent("low");
   await dialog.getByRole("combobox", { name: "Model" }).click();
   await page.getByRole("option", { name: /gpt-6-sol/ }).click();
+  await dialog.getByRole("combobox", { name: "Thinking" }).click();
+  await page.getByRole("option", { name: "high", exact: true }).click();
   const chosen = { provider: "openai-codex", modelId: "gpt-6-sol", thinkingLevel: "high" } as const;
   hub.models.setDefault.answers({ ...MODELS, defaultModel: chosen });
   await dialog.getByRole("button", { name: "Save the default" }).click();
