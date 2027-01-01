@@ -31,3 +31,7 @@ Adding jobs checks the files of the new ones only. A job already in the Batch is
 - A very heavy user can still fill a disk within 30 days: at 2,000 such jobs a day, 40 GB fills in 20. Deleting jobs by hand is then the only relief.
 - `batches submit --wait --output-dir` saves results when the whole Batch has settled. In a Batch that stays open for over 30 days, the first results are gone by then: the command lists those jobs in `error.jsonl` and exits with 1.
 - A Batch's instructions and schema stay with the Batch.
+
+## When to reconsider
+
+The fixed period, when somebody needs another number, or when a month's content no longer fits the disk.

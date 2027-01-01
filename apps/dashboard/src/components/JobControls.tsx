@@ -393,14 +393,18 @@ export function JobControls(props: {
           ) : (
             <p>
               {props.job.contentExpiredAt
-                ? "Its record goes from the hub now, so adding it again would run it again"
+                ? "Its record goes from the hub now"
                 : "Its input, Input files, Events, Output and Artifacts go from the hub now"}
               <Show when={!!props.job.runner}>
                 {props.job.runner?.name
                   ? `, and any files left on ${props.job.runner.name} once that Runner has deleted them`
                   : ", and any files left on its Runner once it has deleted them"}
               </Show>
-              . Its Usage record stays.
+              .
+              <Show when={props.job.contentExpiredAt}>
+                {" The hub then forgets its custom ID, which kept it from being run twice."}
+              </Show>{" "}
+              Its Usage record stays.
             </p>
           )
         }

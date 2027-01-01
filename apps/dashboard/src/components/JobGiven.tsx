@@ -75,21 +75,21 @@ export function JobGiven(props: { job: Job; besideOutput: boolean; children: JSX
       )}
     >
       {props.children}
-      <div
-        ref={(element) => {
-          givenPart = element;
-        }}
-        tabindex={-1}
-        class={cn(
-          // A column before the Output arrives too: an element whose kind of box changes is built anew
-          // by the browser, which then holds no reader's place in it.
-          "record-sections flex flex-col",
-          // The height of the Output and the instructions, so a file shown here stays in view while
-          // they are read.
-          props.besideOutput && "lg:col-start-2 lg:row-[1/span_2]",
-        )}
-      >
-        <Show when={!props.job.contentExpiredAt}>
+      <Show when={!props.job.contentExpiredAt}>
+        <div
+          ref={(element) => {
+            givenPart = element;
+          }}
+          tabindex={-1}
+          class={cn(
+            // A column before the Output arrives too: an element whose kind of box changes is built anew
+            // by the browser, which then holds no reader's place in it.
+            "record-sections flex flex-col",
+            // The height of the Output and the instructions, so a file shown here stays in view while
+            // they are read.
+            props.besideOutput && "lg:col-start-2 lg:row-[1/span_2]",
+          )}
+        >
           <Show
             when={inputs()}
             keyed
@@ -119,8 +119,8 @@ export function JobGiven(props: { job: Job; besideOutput: boolean; children: JSX
               </>
             )}
           </Show>
-        </Show>
-      </div>
+        </div>
+      </Show>
       <Show when={props.job.batchId}>
         <div
           ref={(element) => {

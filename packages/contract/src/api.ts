@@ -343,8 +343,8 @@ const jobBaseSchema = z.object({
   contentExpiresAt: z.optional(z.date()),
   /**
    * When the hub deleted the job's content, present only once it has. Everything else the job shows
-   * stays, and its `customId` stays taken: adding the job again answers with it. Reading the content
-   * fails with `GONE`.
+   * stays, and its `customId` stays taken: adding the job again answers with it. Reading its input,
+   * files or events fails with `GONE`.
    */
   contentExpiredAt: z.optional(z.date()),
   /**
