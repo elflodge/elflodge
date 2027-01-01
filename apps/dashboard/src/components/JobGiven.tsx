@@ -33,7 +33,8 @@ type InputFile = JobInputs["files"][number];
  * What a job was given: its input and Input files, and its Batch's instructions. `children` is what
  * it answered, once it has an Output (`besideOutput`), for a reader to check against them.
  *
- * Once the hub has deleted the job's content, the instructions alone are left: they are the Batch's.
+ * Once the hub has deleted the job's details, the instructions alone are left, as they are the
+ * Batch's, and take the input's place beside the Output.
  *
  * It keeps its elements when the Output arrives, so a file the reader opened and a text they unfolded
  * stay open, and the browser can keep their place.
@@ -42,7 +43,7 @@ export function JobGiven(props: { job: Job; besideOutput: boolean; children: JSX
   // What the job was given never changes, so each part is read once and not again.
   const inputsRead = useQuery(() =>
     orpc.jobs.inputs.queryOptions({
-      input: props.job.contentExpiredAt ? skipToken : { id: props.job.id },
+      input: props.job.detailsDeletedAt ? skipToken : { id: props.job.id },
       staleTime: "static",
     }),
   );
@@ -75,7 +76,7 @@ export function JobGiven(props: { job: Job; besideOutput: boolean; children: JSX
       )}
     >
       {props.children}
-      <Show when={!props.job.contentExpiredAt}>
+      <Show when={!props.job.detailsDeletedAt}>
         <div
           ref={(element) => {
             givenPart = element;
@@ -129,7 +130,10 @@ export function JobGiven(props: { job: Job; besideOutput: boolean; children: JSX
           tabindex={-1}
           class={cn(
             "record-sections content-start",
-            props.besideOutput && "lg:col-start-1 lg:row-start-2",
+            props.besideOutput &&
+              (props.job.detailsDeletedAt
+                ? "lg:col-start-2 lg:row-start-1"
+                : "lg:col-start-1 lg:row-start-2"),
           )}
         >
           <Show

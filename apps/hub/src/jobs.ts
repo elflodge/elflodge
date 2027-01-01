@@ -6,7 +6,7 @@ import {
   type Artifact,
   type BlockedBy,
   type ToolCalls,
-  ContentExpired,
+  DetailsDeleted,
   ControlRefused,
   FINAL_JOB_STATUSES,
   KEY_SUBMITTER,
@@ -118,7 +118,7 @@ const JOB_COLUMNS = [
   "failureMessage",
   "pendingControl",
   "pendingControlRequestedAt",
-  "contentExpiredAt",
+  "detailsDeletedAt",
   "customId",
   "labels",
   ...SUBMITTER_COLUMNS,
@@ -139,7 +139,7 @@ type SelectedJob = Pick<JobRow, (typeof JOB_COLUMNS)[number]> &
     runner: RunnerOfJob | null;
     artifacts: Artifact[] | null;
     resumableUntil: Date | null;
-    contentExpiresAt: Date | null;
+    detailsExpireAt: Date | null;
   };
 
 /**
@@ -167,8 +167,8 @@ function toApiJob(job: SelectedJob) {
     submitterName,
     artifacts,
     resumableUntil,
-    contentExpiresAt,
-    contentExpiredAt,
+    detailsExpireAt,
+    detailsDeletedAt,
     ...rest
   } = job;
   const summary = {
@@ -190,14 +190,19 @@ function toApiJob(job: SelectedJob) {
       : {}),
     ...(blockedBy === null ? {} : { blockedBy }),
     ...(resumableUntil === null ? {} : { resumableUntil }),
-    ...(contentExpiresAt === null ? {} : { contentExpiresAt }),
-    ...(contentExpiredAt === null ? {} : { contentExpiredAt }),
+    ...(detailsExpireAt === null ? {} : { detailsExpireAt }),
+    ...(detailsDeletedAt === null ? {} : { detailsDeletedAt }),
   };
-  const content =
-    contentExpiredAt === null ? { output, artifacts: artifacts ?? undefined } : undefined;
   return withOutcome(
     { ...rest, ...summary },
-    { status, ...content, failureReason, failureMessage },
+    {
+      status,
+      output,
+      // No artifacts would say the job left none.
+      artifacts: detailsDeletedAt === null ? (artifacts ?? undefined) : undefined,
+      failureReason,
+      failureMessage,
+    },
   );
 }
 
@@ -442,23 +447,23 @@ function endRecordedAtOf(jobId: Expression<JobId>) {
 }
 
 /**
- * How long the hub keeps a finished job's content from its latest end (ADR 0058). Longer than a job
- * can be resumed, so no expired job ever needs its content again.
+ * How long the hub keeps a finished job's details from its latest end (ADR 0058). Longer than a job
+ * can be resumed, so no job that can still run loses what it needs.
  */
-const CONTENT_KEPT_FOR = Duration.days(30);
+const DETAILS_KEPT_FOR = Duration.days(30);
 
 /**
- * From when the hub deletes the content of an ended job, by the sweep after it, or null when the job
- * has not ended or its content is gone.
+ * From when the hub deletes the details of an ended job, by the sweep after it, or null when the job
+ * has not ended or they are gone.
  */
-function contentExpiresAtOf(job: {
-  [Column in "id" | "status" | "contentExpiredAt"]: Expression<JobRow[Column]>;
+function detailsExpireAtOf(job: {
+  [Column in "id" | "status" | "detailsDeletedAt"]: Expression<JobRow[Column]>;
 }) {
   const eb = expressionBuilder<Database>();
   return eb
     .case()
-    .when(eb.and([eb(job.status, "in", FINAL_STATUSES), eb(job.contentExpiredAt, "is", null)]))
-    .then(plusDuration(endRecordedAtOf(job.id), CONTENT_KEPT_FOR))
+    .when(eb.and([eb(job.status, "in", FINAL_STATUSES), eb(job.detailsDeletedAt, "is", null)]))
+    .then(plusDuration(endRecordedAtOf(job.id), DETAILS_KEPT_FOR))
     .end();
 }
 
@@ -534,7 +539,7 @@ function selectJobs(db: Kysely<Database>, now = new Date()) {
       runnerOf(eb.ref("j.runnerId"), now).as("runner"),
       artifactsOf(eb.ref("j.id"), eb.ref("j.status")).as("artifacts"),
       resumableUntilOf(resumableJobOf(eb), now).as("resumableUntil"),
-      contentExpiresAtOf(contentOf(eb)).as("contentExpiresAt"),
+      detailsExpireAtOf(detailsOf(eb)).as("detailsExpireAt"),
       statusUnknownOf(
         {
           status: eb.ref("j.status"),
@@ -547,12 +552,12 @@ function selectJobs(db: Kysely<Database>, now = new Date()) {
     ]);
 }
 
-/** What `contentExpiresAtOf` reads of the job `j`. */
-function contentOf(eb: ExpressionBuilder<Database & { j: JobRow }, "j">) {
+/** What `detailsExpireAtOf` reads of the job `j`. */
+function detailsOf(eb: ExpressionBuilder<Database & { j: JobRow }, "j">) {
   return {
     id: eb.ref("j.id"),
     status: eb.ref("j.status"),
-    contentExpiredAt: eb.ref("j.contentExpiredAt"),
+    detailsDeletedAt: eb.ref("j.detailsDeletedAt"),
   };
 }
 
@@ -1565,21 +1570,21 @@ export const sweepRunnerFiles = Db.use((database) =>
 );
 
 /**
- * How many jobs one statement of `sweepExpiredContent` empties: each may have hundreds of rows of
- * events, and the statement must stay far below Hyperdrive's 60 seconds for a query.
+ * How many jobs one statement of `sweepJobDetails` takes: each may have hundreds of rows of events,
+ * and the statement must stay far below Hyperdrive's 60 seconds for a query.
  */
-const CONTENT_SWEEP_BATCH = 1000;
+const DETAILS_SWEEP_BATCH = 1000;
 
 /**
- * Deletes the content of jobs that ended `CONTENT_KEPT_FOR` ago (`contentExpiresAtOf`): their input,
- * Input files, events, failure message, output and artifacts. The Blob sweep then deletes the files
- * nothing else uses. The job's row stays, so a repeated submission still finds it. A job being
- * changed meanwhile is left to the next sweep.
+ * Deletes the details of jobs that ended `DETAILS_KEPT_FOR` ago (`detailsExpireAtOf`): their input,
+ * Input files, events and artifacts. The Blob sweep then deletes the files nothing else uses. The
+ * job stays, with its output or failure message, so a repeated submission still finds it. A job
+ * being changed meanwhile is left to the next sweep.
  */
-export const sweepExpiredContent = Db.use((database) =>
+export const sweepJobDetails = Db.use((database) =>
   database.query(async (db) => {
     const now = new Date();
-    const cutoff = new Date(now.getTime() - Duration.toMillis(CONTENT_KEPT_FOR));
+    const cutoff = new Date(now.getTime() - Duration.toMillis(DETAILS_KEPT_FOR));
     for (;;) {
       const { numUpdatedRows } = await db
         .with("expired", (qb) =>
@@ -1587,9 +1592,9 @@ export const sweepExpiredContent = Db.use((database) =>
             .selectFrom("job")
             .select("job.id")
             .where("job.status", "in", FINAL_STATUSES)
-            .where("job.contentExpiredAt", "is", null)
+            .where("job.detailsDeletedAt", "is", null)
             .where((eb) => eb(endRecordedAtOf(eb.ref("job.id")), "<=", cutoff))
-            .limit(CONTENT_SWEEP_BATCH)
+            .limit(DETAILS_SWEEP_BATCH)
             .forUpdate()
             .skipLocked(),
         )
@@ -1619,10 +1624,10 @@ export const sweepExpiredContent = Db.use((database) =>
         )
         .updateTable("job")
         .from("expired")
-        .set({ input: null, output: null, failureMessage: null, contentExpiredAt: now })
+        .set({ input: null, detailsDeletedAt: now })
         .whereRef("job.id", "=", "expired.id")
         .executeTakeFirst();
-      if (numUpdatedRows < CONTENT_SWEEP_BATCH) return;
+      if (numUpdatedRows < DETAILS_SWEEP_BATCH) return;
     }
   }),
 );
@@ -1933,7 +1938,7 @@ export function listJobs(query: JobListQuery) {
           runnerOf(eb.ref("j.runnerId"), now).as("runner"),
           statusUnknownOf(listedJobOf(eb), now).as("statusUnknown"),
           resumableUntilOf(resumableJobOf(eb), now).as("resumableUntil"),
-          contentExpiresAtOf(contentOf(eb)).as("contentExpiresAt"),
+          detailsExpireAtOf(detailsOf(eb)).as("detailsExpireAt"),
         ])
         .orderBy("page.id", "desc")
         .execute();
@@ -1966,7 +1971,7 @@ const LISTED_JOB_COLUMNS = [
   "failureReason",
   "pendingControl",
   "pendingControlRequestedAt",
-  "contentExpiredAt",
+  "detailsDeletedAt",
   "customId",
   "labels",
   ...SUBMITTER_COLUMNS,
@@ -2033,7 +2038,7 @@ function hasJob(row: Nullable<SelectedJob>): row is SelectedJob {
 }
 
 /**
- * A page of a job's events, or a 404 if the job is missing and a 410 once its content is deleted.
+ * A page of a job's events, or a 404 if the job is missing and a 410 once its details are deleted.
  * Each stored row holds one report. Split the selected rows into events and skip those at or before
  * the cursor in the requested order (IDs at or below it for ascending, at or above it for
  * descending). Zero starts the read.
@@ -2069,7 +2074,7 @@ export function readJobEvents(
         .select([
           "id",
           "status",
-          "contentExpiredAt",
+          "detailsDeletedAt",
           chunks
             .select("lastId")
             .orderBy("lastId", descending ? "asc" : "desc")
@@ -2103,7 +2108,7 @@ export function readJobEvents(
           .select([
             "journal.endChunkId",
             "journal.status as pageStatus",
-            "journal.contentExpiredAt as eventsExpiredAt",
+            "journal.detailsDeletedAt as eventsDeletedAt",
           ])
           .select((eb) => [
             jsonArrayFrom(eb.selectFrom("pageChunks").selectAll()).as("chunks"),
@@ -2124,8 +2129,8 @@ export function readJobEvents(
     });
     if (!row) return yield* Effect.fail(new NotFound());
 
-    const { chunks: stored, boundary, endChunkId, pageStatus, eventsExpiredAt, ...job } = row;
-    if (eventsExpiredAt !== null) return yield* Effect.fail(new ContentExpired());
+    const { chunks: stored, boundary, endChunkId, pageStatus, eventsDeletedAt, ...job } = row;
+    if (eventsDeletedAt !== null) return yield* Effect.fail(new DetailsDeleted());
     const events: JobEvent[] = [];
     const page = (hasMore: boolean): JobEventsPage => ({
       events,

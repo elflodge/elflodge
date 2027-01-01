@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer";
 
-import { ContentExpired, type JobSubmission, NotFound } from "contract";
+import { DetailsDeleted, type JobSubmission, NotFound } from "contract";
 import { Array, Effect, Order, Stream } from "effect";
 import { getMimeType } from "hono/utils/mime";
 import type { Kysely } from "kysely";
@@ -143,14 +143,14 @@ export async function lockJobBlobs(trx: Kysely<Database>, jobId: JobId): Promise
   return rows.map((row) => row.sha256);
 }
 
-/** Why the job `jobId` has no file asked for: its content is deleted, or it never had it. */
+/** Why the job `jobId` has no file asked for: its details are deleted, or it never had it. */
 export function missingFile(jobId: JobId) {
   return Effect.gen(function* () {
     const database = yield* Db;
     const job = yield* database.query((db) =>
-      db.selectFrom("job").select("contentExpiredAt").where("id", "=", jobId).executeTakeFirst(),
+      db.selectFrom("job").select("detailsDeletedAt").where("id", "=", jobId).executeTakeFirst(),
     );
-    return yield* Effect.fail(job?.contentExpiredAt ? new ContentExpired() : new NotFound());
+    return yield* Effect.fail(job?.detailsDeletedAt ? new DetailsDeleted() : new NotFound());
   });
 }
 
@@ -186,7 +186,7 @@ const SHOWN_MEDIA_TYPES: Record<string, string> = {
 
 /**
  * What the job `jobId` gave its Batch's agent; fails with `NOT_FOUND` when there is no such job, and
- * with `GONE` once its content is deleted.
+ * with `GONE` once its details are deleted.
  */
 export function readJobInputs(jobId: JobId) {
   return Effect.gen(function* () {
@@ -196,7 +196,7 @@ export function readJobInputs(jobId: JobId) {
         .selectFrom("job")
         .select((eb) => [
           "job.input",
-          "job.contentExpiredAt",
+          "job.detailsDeletedAt",
           jsonArrayFrom(
             eb
               .selectFrom("inputFile")
@@ -213,7 +213,7 @@ export function readJobInputs(jobId: JobId) {
         .executeTakeFirst(),
     );
     if (!inputs) return yield* Effect.fail(new NotFound());
-    if (inputs.contentExpiredAt !== null) return yield* Effect.fail(new ContentExpired());
+    if (inputs.detailsDeletedAt !== null) return yield* Effect.fail(new DetailsDeleted());
     return {
       input: inputs.input ?? undefined,
       files: Array.sortWith(inputs.files, ({ path }) => path, Order.String).map((file) => ({
@@ -227,7 +227,7 @@ export function readJobInputs(jobId: JobId) {
 /**
  * The job `jobId`'s Input file at `path`: its size, the media type a browser may show it as, and its
  * bytes, read a chunk at a time as they are asked for; fails with `NOT_FOUND` when there is none, and
- * with `GONE` once the job's content is deleted.
+ * with `GONE` once the job's details are deleted.
  */
 export function readInputFile(jobId: JobId, path: InputFilePath) {
   return Effect.gen(function* () {

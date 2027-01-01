@@ -6,14 +6,15 @@ import { JobId } from "../src/db/types.ts";
 import { blobRef, runSweep, startSystem, storedOf, untilStatus, uploadContent } from "./harness.ts";
 import { callTool } from "./scripted-model.ts";
 
-// The hub deletes what a finished job was given and left 30 days after it ended, and keeps its record.
+// The hub deletes a finished job's input, files and events 30 days after it ended, and keeps the job
+// with its output.
 
 const system = startSystem();
 
 beforeAll(() => system.start());
 afterAll(() => system.stop());
 
-test("a finished job's content is deleted 30 days after its end, and its record still answers a repeated add", async () => {
+test("a finished job's details are deleted 30 days after its end, and the job keeps its output and answers a repeated add", async () => {
   await system.startRunner();
   await using db = openDatabase(inject("databaseUrl"));
   /** Makes the job `id` as if it had happened `days` earlier, its upload holds too. */
@@ -65,8 +66,8 @@ test("a finished job's content is deleted 30 days after its end, and its record 
     await runSweep();
     const kept = await client.jobs.get({ id });
     expect(kept).toMatchObject({ output: "Done.", artifacts: [{ path: "chart.txt" }] });
-    assert(kept.contentExpiresAt, "The job says no time at which its content goes");
-    const daysLeft = (kept.contentExpiresAt.getTime() - Date.now()) / (24 * 60 * 60 * 1000);
+    assert(kept.detailsExpireAt, "The job says no time at which its details go");
+    const daysLeft = (kept.detailsExpireAt.getTime() - Date.now()) / (24 * 60 * 60 * 1000);
     expect(daysLeft).toBeGreaterThan(0.9);
     expect(daysLeft).toBeLessThanOrEqual(1);
 
@@ -78,9 +79,10 @@ test("a finished job's content is deleted 30 days after its end, and its record 
       customId: "chart",
       endedAt: kept.endedAt,
       usage: kept.usage,
-      contentExpiredAt: expect.any(Date),
+      output: "Done.",
+      detailsDeletedAt: expect.any(Date),
     });
-    for (const gone of ["output", "artifacts", "contentExpiresAt"]) {
+    for (const gone of ["artifacts", "detailsExpireAt"]) {
       expect(expired).not.toHaveProperty(gone);
     }
     for (const read of [

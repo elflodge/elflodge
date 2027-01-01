@@ -58,7 +58,7 @@ npx elflodge batches submit --id invoices-pilot-1 --each pilot/*.pdf \
 
 Each file after `--each` becomes one job, except hidden ones, which are left out. Each directory becomes one job holding that directory's files, so a parent directory yields one job, not one per file; use a directory per job for related files that must be reasoned over together.
 
-The output directory holds one JSON line per job: successes in `output.jsonl` as `{customId, id, status, output}`, and the other outcomes in `error.jsonl`, with failure reasons where available. A job whose results the hub has already deleted is in `error.jsonl` with `contentExpiredAt`, even if it succeeded. A file that would be empty is absent. Files the agents returned are in `artifacts/<id>/`, listed as `artifacts` on the job's line. If the wait ends with an exit code other than `0`, read [Recover a Batch](references/recover.md).
+The output directory holds one JSON line per job: successes in `output.jsonl` as `{customId, id, status, output}`, and the other outcomes in `error.jsonl`, with failure reasons where available. A file that would be empty is absent. Files the agents returned are in `artifacts/<id>/`, listed as `artifacts` on the job's line. If the wait ends with an exit code other than `0`, read [Recover a Batch](references/recover.md).
 
 Schema validation checks an output's structure, not its truth or completeness. Read every output beside its source and expected answer, check that no file it should return is missing, open those files, and sort what is off:
 

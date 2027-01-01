@@ -225,10 +225,10 @@ export function JobControls(props: {
         <Show when={props.cannotResume} keyed>
           {(reason) => <p class="control-note">{reason}</p>}
         </Show>
-        <Show when={props.job.contentExpiredAt}>
+        <Show when={props.job.detailsDeletedAt}>
           <p class="control-note">
-            The hub deleted its input, Input files, Events and results on{" "}
-            <Instant value={props.job.contentExpiredAt} />. Its record stays.
+            The hub deleted its input, Input files, Events and any Artifacts on{" "}
+            <Instant value={props.job.detailsDeletedAt} />.
           </p>
         </Show>
         <Show when={props.resumeOffered && props.job.resumableUntil}>
@@ -392,8 +392,8 @@ export function JobControls(props: {
             <p>{cancelConsequence(props.job)}</p>
           ) : (
             <p>
-              {props.job.contentExpiredAt
-                ? "Its record goes from the hub now"
+              {props.job.detailsDeletedAt
+                ? "The job goes from the hub now"
                 : "Its input, Input files, Events, Output and Artifacts go from the hub now"}
               <Show when={!!props.job.runner}>
                 {props.job.runner?.name
@@ -401,7 +401,7 @@ export function JobControls(props: {
                   : ", and any files left on its Runner once it has deleted them"}
               </Show>
               .
-              <Show when={props.job.contentExpiredAt}>
+              <Show when={props.job.detailsDeletedAt}>
                 {" The hub then forgets its custom ID, which kept it from being run twice."}
               </Show>{" "}
               Its Usage record stays.

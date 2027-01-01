@@ -84,7 +84,7 @@ test("a member opens a job's tool calls by name, and they stay open as a count g
   await expect.element(table).toBeVisible();
 });
 
-test("a job whose content the hub deleted says so, and keeps its record and its Batch's instructions", async ({
+test("a job whose details the hub deleted says so, and keeps its Output and its Batch's instructions", async ({
   hub,
   open,
 }) => {
@@ -92,7 +92,8 @@ test("a job whose content the hub deleted says so, and keeps its record and its 
     status: "succeeded",
     ...STARTED,
     endedAt: NOW,
-    contentExpiredAt: NOW,
+    detailsDeletedAt: NOW,
+    output: { total: 12 },
   });
   hub.jobs.get.answers(job);
   hub.jobs.inputs.refuses("GONE");
@@ -100,8 +101,8 @@ test("a job whose content the hub deleted says so, and keeps its record and its 
   const page = await open(`jobs/${job.id}`);
   await expect
     .element(page.getByRole("status").filter({ hasText: "Succeeded" }))
-    .toMatchTextContent(/The hub deleted its input, Input files, Events and results on/);
-  await expect.element(page.getByRole("region", { name: "Limits and usage" })).toBeVisible();
+    .toMatchTextContent(/The hub deleted its input, Input files, Events and any Artifacts on/);
+  await expect.element(output(page)).toMatchTextContent(/12/);
   await expect.element(page.getByRole("region", { name: "Instructions" })).toBeVisible();
   await expect
     .element(page.getByRole("region", { name: "Input", exact: true }))

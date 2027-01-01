@@ -563,15 +563,15 @@ function downloadCommand() {
           if (job.status !== "succeeded") {
             yield* Effect.fail(
               new Error(
-                `The job is ${job.status}; only a succeeded job has artifacts.${job.resumableUntil ? " Its files are on its Runner, and resuming the job can deliver them." : ""}${job.contentExpiredAt ? "" : " --input-files downloads the files it was given."}`,
+                `The job is ${job.status}; only a succeeded job has artifacts.${job.resumableUntil ? " Its files are on its Runner, and resuming the job can deliver them." : ""}${job.detailsDeletedAt ? "" : " --input-files downloads the files it was given."}`,
               ),
             );
             return;
           }
-          if (job.contentExpiredAt) {
+          if (job.detailsDeletedAt) {
             yield* Effect.fail(
               new Error(
-                `The hub deleted the job's artifacts on ${job.contentExpiredAt.toISOString().slice(0, 10)}`,
+                `The hub deleted any artifacts of the job on ${job.detailsDeletedAt.toISOString().slice(0, 10)}`,
               ),
             );
           }
@@ -1028,18 +1028,18 @@ const ARTIFACTS_DIR = "artifacts";
 
 /**
  * The line `batches submit --wait --output-dir` saves for a job: its output, and its artifacts if it
- * left any, or why it failed; and when the hub deleted its content, which takes an output and
- * artifacts with it. Its ID names its folder of artifacts, as a custom ID may not be a file's name.
+ * left any, or why it failed; and when the hub deleted its details, which takes any artifacts with
+ * them. Its ID names its folder of artifacts, as a custom ID may not be a file's name.
  */
 function jobLine(customId: string, job: Job) {
-  const { id, status, contentExpiredAt } = job;
-  const expired = contentExpiredAt && { contentExpiredAt };
-  if (status === "succeeded" && !expired) {
+  const { id, status, detailsDeletedAt } = job;
+  const deleted = detailsDeletedAt && { detailsDeletedAt };
+  if (status === "succeeded") {
     const { output, artifacts = [] } = job;
-    return { customId, id, status, output, ...(artifacts.length > 0 && { artifacts }) };
+    return { customId, id, status, output, ...(artifacts.length > 0 && { artifacts }), ...deleted };
   }
-  if (status === "failed") return { customId, id, status, failure: job.failure, ...expired };
-  return { customId, id, status, ...expired };
+  if (status === "failed") return { customId, id, status, failure: job.failure, ...deleted };
+  return { customId, id, status, ...deleted };
 }
 type JobLine = ReturnType<typeof jobLine>;
 
@@ -1125,8 +1125,8 @@ const prepareOutputDir = Effect.fnUntraced(function* (dir: string) {
  * Reads the line of each of `jobs`, by its custom ID and job ID, and saves them, in order, in
  * `dir`: those that succeeded in `output.jsonl`, the rest in `error.jsonl`, leaving out a file
  * that would hold none, as openai-cli does, then downloads the artifacts of those that left any.
- * Where a person watches, stderr says what it saved. Fails, once all that is left is saved, when the
- * hub has deleted what some of the jobs left.
+ * Where a person watches, stderr says what it saved. It always says when the hub had deleted any
+ * artifacts of a job that succeeded; whether there were any, nobody can tell any more.
  */
 const saveJobLines = Effect.fnUntraced(function* (
   client: ApiClient,
@@ -1146,7 +1146,7 @@ const saveJobLines = Effect.fnUntraced(function* (
     { concurrency: SUGGESTED_AT_ONCE },
   );
   const [succeeded, rest] = Array.partition(lines, (line) =>
-    "output" in line ? Result.succeed(line) : Result.fail(line),
+    line.status === "succeeded" ? Result.succeed(line) : Result.fail(line),
   );
   for (const [name, kept] of [
     ["output", succeeded],
@@ -1181,11 +1181,11 @@ const saveJobLines = Effect.fnUntraced(function* (
       ),
     );
   }
-  const expired = rest.filter((line) => "contentExpiredAt" in line).length;
-  if (expired > 0) {
-    yield* Effect.fail(
-      new Error(
-        `The hub had already deleted what ${expired} of ${jobs.length} jobs left; error.jsonl lists them with contentExpiredAt`,
+  const deleted = succeeded.filter(({ detailsDeletedAt }) => detailsDeletedAt).length;
+  if (deleted > 0) {
+    yield* Effect.sync(() =>
+      process.stderr.write(
+        `The hub had already deleted any artifacts of ${deleted} of ${jobs.length} jobs, which have detailsDeletedAt in their line\n`,
       ),
     );
   }

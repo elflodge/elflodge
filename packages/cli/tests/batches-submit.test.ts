@@ -496,26 +496,20 @@ test("batches submit --wait keeps waiting while its jobs' status is unknown, and
   expect(stderr).toContain("Every job's status is known again.");
 });
 
-test("batches submit --wait --output-dir exits 1 when the hub has deleted what a job left, and lists it in error.jsonl", async () => {
-  const cwd = await folderWith({ "a.pdf": "a", "b.pdf": "b" });
-  const contentExpiredAt = new Date("2026-12-01T00:00:00Z");
-  const hub = fakeHub((customId) =>
-    customId === "a.pdf"
-      ? { status: "succeeded", contentExpiredAt }
-      : { status: "succeeded", output: "b" },
-  );
-  const args = ["--each", "a.pdf", "b.pdf", "--wait", "--output-dir", "outputs"];
+test("batches submit --wait --output-dir saves the output of a job whose artifacts the hub has deleted, and says so", async () => {
+  const cwd = await folderWith({ "a.pdf": "a" });
+  const detailsDeletedAt = new Date("2026-12-01T00:00:00Z");
+  const hub = fakeHub(() => ({ status: "succeeded", output: "a", detailsDeletedAt }));
+  const args = ["--each", "a.pdf", "--wait", "--output-dir", "outputs"];
 
   const { exitCode, stderr } = await submit(hub.listener, cwd, args);
 
-  expect(exitCode).toBe(1);
-  expect(stderr).toContain("deleted what 1 of 2 jobs left");
-  const line = async (name: string) =>
-    JSON.parse(await readFile(path.join(cwd, "outputs", name), "utf8"));
-  expect(await line("output.jsonl")).toMatchObject({ customId: "b.pdf", output: "b" });
-  expect(await line("error.jsonl")).toMatchObject({
-    customId: "a.pdf",
-    contentExpiredAt: contentExpiredAt.toISOString(),
+  expect(exitCode).toBe(0);
+  expect(stderr).toContain("deleted any artifacts of 1 of 1 jobs");
+  const line = await readFile(path.join(cwd, "outputs/output.jsonl"), "utf8");
+  expect(JSON.parse(line)).toMatchObject({
+    output: "a",
+    detailsDeletedAt: detailsDeletedAt.toISOString(),
   });
 });
 

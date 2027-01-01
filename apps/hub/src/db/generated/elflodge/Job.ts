@@ -87,7 +87,7 @@ export default interface JobTable {
     RunnerFilesStatus | null
   >;
 
-  contentExpiredAt: ColumnType<Date | null, Date | string | null, Date | string | null>;
+  detailsDeletedAt: ColumnType<Date | null, Date | string | null, Date | string | null>;
 }
 
 export type Job = Selectable<JobTable>;

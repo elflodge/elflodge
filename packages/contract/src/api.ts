@@ -335,18 +335,18 @@ const jobBaseSchema = z.object({
    */
   resumableUntil: z.optional(z.date()),
   /**
-   * When the hub deletes a finished job's content, to within about an hour: 30 days after it recorded
-   * the job's end, started afresh by a resume and its next end. The content is the job's input, Input
-   * files, events, failure message, output and artifacts. Absent while the job is not finished, and
-   * once its content is deleted.
+   * When the hub deletes a finished job's details, to within about an hour: 30 days after it recorded
+   * the job's end, started afresh by a resume and its next end. The details are the job's input,
+   * Input files, events and artifacts. Absent while the job is not finished, and once they are
+   * deleted.
    */
-  contentExpiresAt: z.optional(z.date()),
+  detailsExpireAt: z.optional(z.date()),
   /**
-   * When the hub deleted the job's content, present only once it has. Everything else the job shows
-   * stays, and its `customId` stays taken: adding the job again answers with it. Reading its input,
-   * files or events fails with `GONE`.
+   * When the hub deleted the job's details, present only once it has. The job itself stays, with its
+   * output or failure message, and its `customId` stays taken: adding the job again answers with it.
+   * Reading its details fails with `GONE`.
    */
-  contentExpiredAt: z.optional(z.date()),
+  detailsDeletedAt: z.optional(z.date()),
   /**
    * Present while the hub cannot confirm the job's `status`, which is then its recorded status:
    * for a job sent to a Runner and not yet ended, paused or cancelled, when the job has
@@ -376,18 +376,18 @@ export const jobSchema = z
     z.extend(jobBaseSchema, { status: z.enum(["queued", "running", "paused", "cancelled"]) }),
     z.extend(jobBaseSchema, {
       status: z.literal("succeeded"),
-      /** The job's output. Absent once its content, or the job, is deleted. */
+      /** The job's output. Absent once the job is deleted, as its content is. */
       output: z.optional(z.unknown()),
       /**
        * The files the job's agent left for the caller in its Workspace's `artifacts/` folder, by
-       * path; `GET /jobs/{id}/artifacts/{path}` downloads one. Absent once its content, or the job,
-       * is deleted.
+       * path; `GET /jobs/{id}/artifacts/{path}` downloads one. Absent once its details, or the job,
+       * are deleted.
        */
       artifacts: z.optional(z.array(artifactSchema)),
     }),
     z.extend(jobBaseSchema, {
       status: z.literal("failed"),
-      /** Why the job failed. Its message is absent once its content, or the job, is deleted. */
+      /** Why the job failed. Its message is absent once the job is deleted, as its content is. */
       failure: openFailureSchema,
     }),
   ])
@@ -1016,9 +1016,9 @@ export const AlreadySetUp = error("CONFLICT", { message: "The hub is already set
  * succeeded, or jobs added to a cancelled Batch; its message says why.
  */
 export const ControlRefused = error("CONFLICT");
-/** Content of a job asked for after the hub deleted it, while the job's record stays. */
-export const ContentExpired = error("GONE", {
-  message: "The hub has deleted the job's content; its record stays",
+/** Details of a job asked for after the hub deleted them, while the job itself stays. */
+export const DetailsDeleted = error("GONE", {
+  message: "The hub has deleted the job's input, files and events; the job itself stays",
 });
 /**
  * A Batch created under an ID, or jobs added under custom IDs, already used for one with other
@@ -1469,20 +1469,20 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
       .input(jobRefSchema)
       .output(jobSchema),
     inputs: forMembers
-      .errors({ [NotFound.code]: NotFound, [ContentExpired.code]: ContentExpired })
+      .errors({ [NotFound.code]: NotFound, [DetailsDeleted.code]: DetailsDeleted })
       .meta(
         openapi({
           method: "GET",
           path: "/jobs/{id}/inputs",
           description:
-            "Reads what a job gave its Batch's agent to work on, which never changes: its input text and the list of its Input files. Submitting one of the files again takes its `path`, `digest` and `sizeBytes`. `GET /batches/{id}/agent` reads what the agent was told. Not found once the job is deleted, and gone once its content is, 30 days after it ended.",
+            "Reads what a job gave its Batch's agent to work on, which never changes: its input text and the list of its Input files. Submitting one of the files again takes its `path`, `digest` and `sizeBytes`. `GET /batches/{id}/agent` reads what the agent was told. Not found once the job is deleted, and gone once its details are, 30 days after it ended.",
         }),
         ...byKeyOrMember({ job: ["read"] }),
       )
       .input(jobRefSchema)
       .output(jobInputsSchema),
     downloadInputFile: forMembers
-      .errors({ [NotFound.code]: NotFound, [ContentExpired.code]: ContentExpired })
+      .errors({ [NotFound.code]: NotFound, [DetailsDeleted.code]: DetailsDeleted })
       .meta(
         openapi({
           method: "GET",
@@ -1490,7 +1490,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           outputStructure: "detailed",
           responseBodyHint: "octet-stream",
           description:
-            "Downloads one of a job's Input files, as it was uploaded, by its path in the job's `inputs`. A browser shows a file whose entry there has an `inlineMediaType`, text always as plain text, and saves any other. Not found once the job is deleted, and gone once its content is, 30 days after it ended.",
+            "Downloads one of a job's Input files, as it was uploaded, by its path in the job's `inputs`. A browser shows a file whose entry there has an `inlineMediaType`, text always as plain text, and saves any other. Not found once the job is deleted, and gone once its details are, 30 days after it ended.",
         }),
         ...byKeyOrMember({ job: ["read"] }),
       )
@@ -1502,7 +1502,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
       )
       .output(inputFileDownloadSchema),
     downloadArtifact: forMembers
-      .errors({ [NotFound.code]: NotFound, [ContentExpired.code]: ContentExpired })
+      .errors({ [NotFound.code]: NotFound, [DetailsDeleted.code]: DetailsDeleted })
       .meta(
         openapi({
           method: "GET",
@@ -1510,7 +1510,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           outputStructure: "detailed",
           responseBodyHint: "octet-stream",
           description:
-            "Downloads one of a succeeded job's artifacts, the files its agent left for the caller, by its path in the job's `artifacts`, always as an attachment. Not found while the job has not succeeded: a failed or cancelled job's files stay on its Runner while it can be resumed, and resuming it can deliver them. Gone once the job's content is deleted, 30 days after it ended.",
+            "Downloads one of a succeeded job's artifacts, the files its agent left for the caller, by its path in the job's `artifacts`, always as an attachment. Not found while the job has not succeeded: a failed or cancelled job's files stay on its Runner while it can be resumed, and resuming it can deliver them. Gone once the job's details are deleted, 30 days after it ended.",
         }),
         ...byKeyOrMember({ job: ["read"] }),
       )
@@ -1595,13 +1595,13 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
       .input(jobRefSchema)
       .output(jobSchema),
     events: forMembers
-      .errors({ [NotFound.code]: NotFound, [ContentExpired.code]: ContentExpired })
+      .errors({ [NotFound.code]: NotFound, [DetailsDeleted.code]: DetailsDeleted })
       .meta(
         openapi({
           method: "GET",
           path: "/jobs/{id}/events",
           description:
-            "Reads a job's events, oldest first unless `order` is desc. With `order` desc and `limit` 2 returning IDs 98 and 93, pass `after` 93 in the same order for older events, and `after` 98 in ascending order to follow new ones, or `after` 0 if the first page was empty. `hasMore` says whether more events are stored in that order. When following, read again at once while `hasMore` is true, or after a few seconds otherwise, and stop when an ascending page has a final `status` and `hasMore` is false. The Events have a 1 MiB budget. The first eligible event is always included, even if it alone exceeds the budget. Events lost with a host may be missing. Gone once the job's content is deleted, 30 days after it ended.",
+            "Reads a job's events, oldest first unless `order` is desc. With `order` desc and `limit` 2 returning IDs 98 and 93, pass `after` 93 in the same order for older events, and `after` 98 in ascending order to follow new ones, or `after` 0 if the first page was empty. `hasMore` says whether more events are stored in that order. When following, read again at once while `hasMore` is true, or after a few seconds otherwise, and stop when an ascending page has a final `status` and `hasMore` is false. The Events have a 1 MiB budget. The first eligible event is always included, even if it alone exceeds the budget. Events lost with a host may be missing. Gone once the job's details are deleted, 30 days after it ended.",
         }),
         ...byKeyOrMember({ job: ["read"] }),
       )
