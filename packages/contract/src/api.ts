@@ -1506,7 +1506,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           outputStructure: "detailed",
           responseBodyHint: "octet-stream",
           description:
-            "Downloads one of a succeeded job's artifacts, the files its agent left for the caller, by its path in the job's `artifacts`, always as an attachment. Not found while the job has not succeeded: a failed or cancelled job's files stay on its Runner while it can be resumed, and resuming it can deliver them. Gone once the job is pruned.",
+            "Downloads one of a succeeded job's artifacts, the files its agent left for the caller, by its path in the job's `artifacts`, always as an attachment. Not found while the job has not succeeded: a failed or cancelled job's files stay on its Runner while it can be resumed, and resuming it can deliver them. Gone once the job is pruned, which its `pruneAfter` dates.",
         }),
         ...byKeyOrMember({ job: ["read"] }),
       )
@@ -1597,7 +1597,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           method: "GET",
           path: "/jobs/{id}/events",
           description:
-            "Reads a job's events, oldest first unless `order` is desc. With `order` desc and `limit` 2 returning IDs 98 and 93, pass `after` 93 in the same order for older events, and `after` 98 in ascending order to follow new ones, or `after` 0 if the first page was empty. `hasMore` says whether more events are stored in that order. When following, read again at once while `hasMore` is true, or after a few seconds otherwise, and stop when an ascending page has a final `status` and `hasMore` is false. The Events have a 1 MiB budget. The first eligible event is always included, even if it alone exceeds the budget. Events lost with a host may be missing. Gone once the job is pruned.",
+            "Reads a job's events, oldest first unless `order` is desc. With `order` desc and `limit` 2 returning IDs 98 and 93, pass `after` 93 in the same order for older events, and `after` 98 in ascending order to follow new ones, or `after` 0 if the first page was empty. `hasMore` says whether more events are stored in that order. When following, read again at once while `hasMore` is true, or after a few seconds otherwise, and stop when an ascending page has a final `status` and `hasMore` is false. The Events have a 1 MiB budget. The first eligible event is always included, even if it alone exceeds the budget. Events lost with a host may be missing. Gone once the job is pruned, which its `pruneAfter` dates.",
         }),
         ...byKeyOrMember({ job: ["read"] }),
       )

@@ -18,7 +18,7 @@ const inputLineSchema = z.object({ input: z.optional(z.string()) });
  * and written at once, unless a single report had more. As much as a whole page of events, so a long
  * job leaves few rows.
  */
-export const ARCHIVED_CHUNK_BYTES = 1024 * 1024;
+const ARCHIVED_CHUNK_BYTES = 1024 * 1024;
 
 /** Moves the closed job `jobId`'s input text and events from the database to its archive. */
 export function archiveJob(jobId: JobId) {
@@ -80,7 +80,7 @@ export function archiveJob(jobId: JobId) {
           .select("id")
           .where("id", "=", jobId)
           .where("archiveSha256", "is", null)
-          // A resume, which starts a new run, may have been under way when the sweep chose the job.
+          // Not one resumed, which starts a new run, since the sweep chose the job.
           .where("status", "in", FINAL_JOB_STATUSES)
           .where("runId", "is not distinct from", runId)
           .forUpdate()

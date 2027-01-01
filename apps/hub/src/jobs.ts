@@ -2242,7 +2242,7 @@ export const archiveJobs = Effect.gen(function* () {
       .select("j.id")
       .where("j.status", "in", FINAL_STATUSES)
       .where("j.archiveSha256", "is", null)
-      // As `sweepRunnerFiles`: an hour later, no resume from before the deadline is still under way.
+      // An hour after the deadline, so that no resume allowed before it comes upon an archived job.
       .where((eb) => eb(resumableUntilOf(resumableJobOf(eb), hourAgo()), "is", null))
       .where((eb) =>
         eb.or([
