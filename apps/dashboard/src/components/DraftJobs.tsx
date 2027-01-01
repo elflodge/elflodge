@@ -17,7 +17,7 @@ import {
 } from "~/components/ui/alert-dialog";
 import { Button } from "~/components/ui/button";
 import { FileUpload, FileUploadDropzone, FileUploadTrigger } from "~/components/ui/file-upload";
-import { inputClass } from "~/components/ui/input";
+import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
 
 import {
@@ -277,8 +277,9 @@ export function DraftJobs(props: {
                             ? wordsOf(...current.problems, refusal?.file)
                             : wordsOf(refusal?.input);
                         };
-                        // A draft can mount 1,000 rows at once. Native controls keep that fast and
-                        // let each row supply its own accessible names, focus targets and errors.
+                        // A draft can mount 1,000 rows at once. Controls without a Field keep that
+                        // fast and let each row supply its own accessible names, focus targets and
+                        // errors.
                         return (
                           <li
                             id={id}
@@ -288,8 +289,7 @@ export function DraftJobs(props: {
                               {formatCount(number())}
                             </span>
                             <div class="space-y-1">
-                              <input
-                                class={inputClass}
+                              <Input
                                 id={rowControlId(first.key, "customId")}
                                 name={`jobs[${index()}][customId]`}
                                 aria-label={`Custom ID of job ${number()}`}

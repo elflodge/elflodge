@@ -1,10 +1,9 @@
 import { createFileRoute, redirect, useRouter } from "@tanstack/solid-router";
-import { FieldControl } from "@ui-sdk/solid/field";
 import { Show, createSignal } from "solid-js";
 import * as z from "zod/mini";
 
 import { Button } from "~/components/ui/button";
-import { Input, inputClass } from "~/components/ui/input";
+import { Input } from "~/components/ui/input";
 
 import { api, hubFailureMessage, readFromHub } from "../api-client.ts";
 import { authClient } from "../auth-client.ts";
@@ -79,13 +78,7 @@ function SignIn() {
           <Input name="email" type="email" autocomplete="username" required />
         </Field>
         <Field label="Password">
-          <FieldControl
-            class={inputClass}
-            name="password"
-            type="password"
-            autocomplete="current-password"
-            required
-          />
+          <Input name="password" type="password" autocomplete="current-password" required />
         </Field>
         <Show when={error()} keyed>
           {(message) => <Notice role="alert">{message}</Notice>}

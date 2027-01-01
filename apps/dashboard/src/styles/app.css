@@ -113,7 +113,7 @@
 }
 
 /* What every field and button has beside Solid UI's classes, here so that the files in components/ui stay as
-   generated. It reaches the native fields and those that Solid UI's own parts hold, which a class
+   generated. It reaches the fields that Solid UI's own parts hold, which a class
    where each is used would miss. In the utilities layer and in this file, after the import: in an
    earlier layer, as the other stylesheets are, Solid UI's classes would win. */
 @layer utilities {

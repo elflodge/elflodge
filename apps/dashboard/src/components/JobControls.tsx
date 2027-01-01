@@ -2,12 +2,11 @@ import { useMutation, useQueryClient } from "@tanstack/solid-query";
 import { createFocusRecovery } from "@ui-sdk/core";
 import { AlertDialogTrigger, createAlertDialogController } from "@ui-sdk/solid/alert-dialog";
 import { DialogTrigger, createDialogController } from "@ui-sdk/solid/dialog";
-import { FieldControl } from "@ui-sdk/solid/field";
 import { FINAL_JOB_STATUSES, type Job } from "contract";
 import { Show, createSignal, flush, onCleanup, onFlush } from "solid-js";
 
 import { Button } from "~/components/ui/button";
-import { inputClass } from "~/components/ui/input";
+import { Input } from "~/components/ui/input";
 
 import { hubWriteFailureMessage } from "../api-client.ts";
 import { buttonClass } from "../button.ts";
@@ -357,8 +356,7 @@ export function JobControls(props: {
             hint={`Cost so far ${USD_THRESHOLD.format(props.job.usage.cost.totalUsd)} USD, est. The new budget must exceed this cost.`}
             error={fields.refused("modelBudgetUsd")}
           >
-            <FieldControl
-              class={inputClass}
+            <Input
               name="modelBudgetUsd"
               type="number"
               required

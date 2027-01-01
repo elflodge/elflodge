@@ -1,10 +1,9 @@
 import { ORPCError } from "@orpc/client";
 import { Link, createFileRoute, redirect, useLocation, useNavigate } from "@tanstack/solid-router";
-import { FieldControl } from "@ui-sdk/solid/field";
 import { Show, createSignal } from "solid-js";
 
 import { Button } from "~/components/ui/button";
-import { Input, inputClass } from "~/components/ui/input";
+import { Input } from "~/components/ui/input";
 
 import { api, failureDetailSuffix, hubFailureDetail, readFromHub } from "../api-client.ts";
 import { authClient } from "../auth-client.ts";
@@ -136,8 +135,7 @@ function Setup() {
               <Input name="email" type="email" autocomplete="username" required />
             </Field>
             <Field label="Password" error={field("password")}>
-              <FieldControl
-                class={inputClass}
+              <Input
                 name="password"
                 type="password"
                 autocomplete="new-password"

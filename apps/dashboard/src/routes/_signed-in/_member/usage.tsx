@@ -22,7 +22,7 @@ import * as z from "zod/mini";
 
 import { PageHeader } from "~/components/PageHeader.tsx";
 import { Button } from "~/components/ui/button";
-import { Input, inputClass } from "~/components/ui/input";
+import { Input } from "~/components/ui/input";
 import { NativeSelect } from "~/components/ui/native-select";
 
 import { HubReadError, hubFailureMessage } from "../../../api-client.ts";
@@ -303,8 +303,7 @@ function ReportForm(props: { report?: UsageReport; error?: unknown }) {
           <For each={["from", "to"] as const}>
             {(name) => (
               <Field layout="inline" label={name === "from" ? "From" : "To"} error={field(name)}>
-                <FieldControl
-                  class={inputClass}
+                <Input
                   type="date"
                   name={name}
                   required={name === "from"}
