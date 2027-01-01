@@ -166,7 +166,7 @@ function JobPage() {
       return "Its Runner was removed, so it cannot be resumed.";
     // The Batch is read apart from the job, so a cancel of it may not show above yet.
     if (job().status !== "paused" && !job().resumableUntil)
-      return "It can no longer be resumed: a job can be for 7 days after it ended, unless its Batch is cancelled.";
+      return "It can no longer be resumed. A job can be resumed for 7 days after it ends, unless its Batch is cancelled.";
     return undefined;
   };
   const resumeOffered = () => stopped() && !cannotResume();

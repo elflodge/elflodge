@@ -888,7 +888,6 @@ export function controlJob(jobId: JobId, control: Control, given: GivenLimits = 
     eb.cast<number>(eb.val(given.modelBudgetUsd ?? null), "numeric");
   return Effect.gen(function* () {
     const database = yield* Db;
-    const now = new Date();
     const controlled = yield* database.query((db) =>
       db.transaction().execute(async (trx) => {
         // A resume is decided on its Batch's cancel, which waits for this resume or comes first,
@@ -961,6 +960,8 @@ export function controlJob(jobId: JobId, control: Control, given: GivenLimits = 
           .forUpdate("job")
           .executeTakeFirst();
         if (!job) return undefined;
+        // After the waits for the locks, so that a resume is not decided on a time long gone.
+        const now = new Date();
         // A statement of its own: the one that waits for the job's lock would miss the Usage record of
         // an end that came meanwhile, and count from the end before it.
         const shown = await jobById(trx, jobId, now).executeTakeFirstOrThrow();
@@ -1485,9 +1486,9 @@ const RUNNER_FILES_SWEEP_BATCH = 10_000;
  */
 export const sweepRunnerFiles = Db.use((database) =>
   database.query(async (db) => {
-    // An hour past the deadline: a resume accepted just before it, whose new end this statement would
-    // not see, has then long been seen.
-    const now = new Date(Date.now() - Duration.toMillis(Duration.hours(1)));
+    // A job resumed just before its deadline could end again while this statement runs, which would
+    // see only its old end. An hour later, no such resume can still be under way.
+    const anHourAgo = new Date(Date.now() - Duration.toMillis(Duration.hours(1)));
     for (;;) {
       const { numUpdatedRows } = await db
         .with("closed", (qb) =>
@@ -1496,7 +1497,7 @@ export const sweepRunnerFiles = Db.use((database) =>
             .select("j.id")
             .where("j.status", "in", FINAL_STATUSES)
             .where("j.runnerFilesStatus", "is", null)
-            .where((eb) => eb(resumableUntilOf(resumableJobOf(eb), now), "is", null))
+            .where((eb) => eb(resumableUntilOf(resumableJobOf(eb), anHourAgo), "is", null))
             .where((eb) =>
               eb.exists(
                 eb

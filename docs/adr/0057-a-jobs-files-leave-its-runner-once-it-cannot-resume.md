@@ -28,6 +28,6 @@ It says nothing about the job's content at the hub, which goes at another time a
 
 - A hub restored from an older backup cannot be sent again the end of a job whose files are gone. Where the backup holds some of the job's events, the job fails with `journalLost` (ADR 0040); where it holds none, the job runs again from its start.
 - An answer lists at most 100 jobs, the oldest first. A job whose files the Runner cannot delete keeps its place in that list, and the Runner logs each attempt; a hundred such jobs would stop the removals, and point to a fault of the host.
-- Until when a job can be resumed is one expression (`resumableUntilOf`): the API shows it as `resumableUntil`, a resume is refused without it, and the sweep removes the files of the jobs that have none, an hour late, so that it cannot take a job resumed at the last moment for one left alone.
+- Until when a job can be resumed is one expression (`resumableUntilOf`): the API shows it as `resumableUntil`, a resume is refused without it, and the sweep removes the files of the jobs that have none. It waits an hour past the seven days, so that it cannot take a job resumed at the last moment for one left alone.
 - More failures than the disk holds in a week still fill it. Removing the oldest first when space runs low would need Runners to report their free space.
 - A setting for the seven days can come when somebody needs another number.
