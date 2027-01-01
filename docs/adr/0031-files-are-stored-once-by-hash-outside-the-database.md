@@ -38,7 +38,7 @@ An answer lists each of a job's files to its Runner by path, digest and size, ne
 - **The store is on the path of every job with files.** While it is down, uploads and downloads fail. A Runner tries for five minutes, and then the job fails or its agent is told.
 - **A full folder stops uploads**, and events too where the database is on the same disk.
 - **Bytes outlast a deletion** by up to an hour, or longer where thousands of files go at once.
-- Files the database held before are not moved. The migration prunes the finished jobs that had any (ADR 0058), cancels the Batches whose agent had some, and refuses to run while a job with files has not ended.
+- Files the database held before are not moved. The migration prunes the finished jobs that had any (ADR 0058), and refuses to run while a job with files has not ended.
 - A file lost from the store stays lost while its blob has a row: uploading the same content again keeps the blob as it is.
 
 ## When to reconsider

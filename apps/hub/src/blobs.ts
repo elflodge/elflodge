@@ -297,7 +297,8 @@ export function storeBlob<E = never>(
       if (problems.length > 0) return yield* Effect.fail(new InvalidInput({ problems }));
       return actual;
     }).pipe(
-      // Now, not at the sweep: a full disk must not stay full of the uploads it refused.
+      // Now, not at the sweep: a full disk must not stay full of the uploads it refused. Not once
+      // publishing began: a commit may have succeeded though its answer was lost.
       Effect.onError(() => Effect.ignoreCause(files.delete(fileKey(uploadId)))),
     );
     yield* database.query(

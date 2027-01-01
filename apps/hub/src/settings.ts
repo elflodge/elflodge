@@ -109,7 +109,7 @@ const fileStore = Config.all({
         ) {
           return yield* refuseSetting(
             "FILE_STORE",
-            "Expected a bucket, as s3://<name>, beside the S3 settings",
+            "Names a folder beside S3 settings: name the bucket as s3://<name>, or unset them",
           );
         }
         return { kind: "folder" as const, path: place.value };
