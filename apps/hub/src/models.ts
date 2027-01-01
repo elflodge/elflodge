@@ -92,8 +92,9 @@ function everyLevelOf(level: Expression<ThinkingLevel>) {
 
 /**
  * The level a new Batch gets on a model when none is named, given one of the model's levels in each
- * row: the usual one if the model has it, else the next one up, else the next one down, as Pi
- * picks. The enum holds the levels in Pi's order.
+ * row: the usual one if the model has it, else the next one up, else the next one down. Pi's own
+ * function for this takes its model object, which only a Runner has. The enum holds the levels in
+ * Pi's order.
  */
 function defaultLevelOf(level: Expression<ThinkingLevel>) {
   const eb = expressionBuilder<Database>();
