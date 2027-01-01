@@ -17,7 +17,7 @@ A model is a provider and a model ID, with a thinking level beside them, exactly
 
 ## Which level runs
 
-A model has some of Pi's levels, not all. Given one it lacks, Pi runs another without saying so: most of its provider code takes the next level up, or else the next one down, and its code for Anthropic's models follows a rule of its own. Across Pi's models the substitute is mostly a higher level: on a third of them, a job asked to run with thinking `off` would think, and cost more. So no job reaches Pi at a level its model lacks, and the level a Batch shows is the one its jobs run at.
+A model has some of Pi's levels, not all. Given one it lacks, Pi runs another without saying so: most of its provider code takes the next level up, or else the next one down, and its code for Anthropic's models follows a rule of its own. Across Pi's models the substitute is mostly a higher level: on about a third of them, a job asked to run with thinking `off` would think, and cost more. So no job reaches Pi at a level its model lacks, and the level a Batch shows is the one its jobs run at.
 
 - **Runners report the levels**, as they make the calls: the hub may run another version of Pi. Where Runners differ on a model, each level that one of them has is offered, and a job goes only to a Runner that has its level.
 - **A level the caller names is a requirement.** The hub refuses one the model lacks and lists those it has, before anything is spent.

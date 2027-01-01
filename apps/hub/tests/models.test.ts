@@ -191,10 +191,12 @@ test("a Batch is refused at a level its model lacks, and gets the nearest to med
 
   await expect(
     create({ model: onGroq("downward"), thinkingLevel: "medium" }),
-  ).rejects.toMatchObject(atLevel("at the thinking level medium, only at: off, minimal, low"));
+  ).rejects.toMatchObject(atLevel("has no thinking level medium, only off, minimal, low"));
   // The default's own level is held to the same, and one set without a level always fits its model.
   await system.owner().models.setDefault({ ...onGroq("never"), thinkingLevel: "high" });
-  await expect(create({})).rejects.toMatchObject(atLevel("the Organization's default model"));
+  await expect(create({})).rejects.toMatchObject(
+    atLevel("The Organization's default model is set to high"),
+  );
   await system.owner().models.setDefault(onGroq("never"));
   const { id } = await create({});
   expect(await client.batches.agent({ id })).toMatchObject({

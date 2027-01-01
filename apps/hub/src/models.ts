@@ -209,23 +209,25 @@ export async function settleModel(
     modelId,
     thinkingLevel: named ?? offered.defaultThinkingLevel ?? DEFAULT_THINKING_LEVEL,
   };
-  const inWords = `the model ${JSON.stringify(modelId)} of the provider ${JSON.stringify(provider)}`;
-  if (!offered.thinkingLevels) {
-    const message = `No registered Runner offers ${inWords}`;
-    const path = AGENT_MODEL_PATH;
-    const problem = agent.model ? message : `${message}. It is the Organization's default model`;
-    return { settings, problems: [{ message: problem, path }] };
+  const inWords = `model ${JSON.stringify(modelId)} of the provider ${JSON.stringify(provider)}`;
+  const { thinkingLevels } = offered;
+  if (!thinkingLevels) {
+    const message = `No registered Runner offers the ${inWords}`;
+    const fromDefault = `${message}. It is the Organization's default model`;
+    return {
+      settings,
+      problems: [{ message: agent.model ? message : fromDefault, path: AGENT_MODEL_PATH }],
+    };
   }
-  if (offered.thinkingLevels.includes(settings.thinkingLevel)) return { settings, problems: [] };
-  const levels = offered.thinkingLevels.join(", ");
-  const message = `No registered Runner offers ${inWords} at the thinking level ${settings.thinkingLevel}, only at: ${levels}`;
+  const level = settings.thinkingLevel;
+  if (thinkingLevels.includes(level)) return { settings, problems: [] };
+  const message = `The ${inWords} has no thinking level ${level}, only ${thinkingLevels.join(", ")}`;
+  const fromDefault = `${message}. The Organization's default model is set to ${level}`;
   return {
     settings,
     problems: [
       {
-        message: agent.thinkingLevel
-          ? message
-          : `${message}. It is the level set with the Organization's default model`,
+        message: agent.thinkingLevel ? message : fromDefault,
         path: ["agent", "thinkingLevel"],
       },
     ],
