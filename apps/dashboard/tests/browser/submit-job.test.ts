@@ -1,8 +1,16 @@
 import { expect, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser/context";
 
-import { aBatch, aJob, JOB_LIMITS, jobsCounted, NO_JOBS_LISTED } from "../records.ts";
-import { historyIndex, descriptionOnFocus, liveRegions, test } from "./dashboard.tsx";
+import type { Hub } from "../hub.ts";
+import { aBatch, aJob, JOB_LIMITS, jobsCounted, MODELS, NO_JOBS_LISTED } from "../records.ts";
+import {
+  historyIndex,
+  descriptionOnFocus,
+  liveRegions,
+  type Open,
+  readAgain,
+  test,
+} from "./dashboard.tsx";
 
 // Submit a job: the hub's refusals at their fields, and leaving a draft. What the hub does with the
 // job is in tests/journeys.
@@ -76,6 +84,77 @@ test("a member can correct the limits the hub refused without retyping the job",
   });
 });
 
+/** Arranges the hub to take a job, and returns what the page sent for its agent once it shows. */
+async function agentSent(hub: Hub, page: Awaited<ReturnType<Open>>) {
+  const job = aJob("invoice-17", { batchId: "invoice-17" });
+  hub.batches.create.answers({
+    ...aBatch("invoice-17", { jobCounts: jobsCounted({ queued: 1 }) }),
+    jobs: [{ created: true, job: { id: job.id, customId: "invoice-17" } }],
+  });
+  hub.jobs.get.answers(job);
+  hub.jobs.events.answers({ events: [], hasMore: false, status: job.status, job });
+  await page.getByRole("button", { name: "Submit job" }).click();
+  await expect.element(page.getByRole("heading", { level: 1 })).toMatchTextContent("invoice-17");
+  return hub.batches.create.calls.at(-1)?.agent;
+}
+
+test("a job submitted without choosing a model names none, leaving it to the Organization's default", async ({
+  hub,
+  open,
+}) => {
+  hub.jobs.limits.answers(JOB_LIMITS);
+  const page = await open("jobs/new");
+  await page.getByLabelText("Input", { exact: true }).fill("Invoice 17");
+  await expect
+    .element(page.getByRole("combobox", { name: "Model" }))
+    .toMatchTextContent(/^Default\s*openrouter\/free openrouter\s*$/);
+  await expect
+    .element(page.getByRole("combobox", { name: "Thinking" }))
+    .toMatchTextContent("Default (medium)");
+  const agent = await agentSent(hub, page);
+  expect(agent).not.toHaveProperty("model");
+  expect(agent).not.toHaveProperty("thinkingLevel");
+});
+
+test("a member picks the model and the thinking level a job runs on", async ({ hub, open }) => {
+  hub.jobs.limits.answers(JOB_LIMITS);
+  const page = await open("jobs/new");
+  await page.getByLabelText("Input", { exact: true }).fill("Invoice 17");
+  const model = page.getByRole("combobox", { name: "Model" });
+  await model.click();
+  // By its provider's name, which two providers' models of one ID are told apart by.
+  await page.getByRole("combobox", { name: "Search" }).fill("codex");
+  const found = page.getByRole("listbox").getByRole("option");
+  await expect.element(found).toHaveLength(1);
+  await found.click();
+  await expect.element(model).toMatchTextContent(/^gpt-6-sol openai-codex\s*Web search$/);
+  await page.getByRole("combobox", { name: "Thinking" }).click();
+  await page.getByRole("option", { name: "high", exact: true }).click();
+  expect(await agentSent(hub, page)).toMatchObject({
+    model: { provider: "openai-codex", modelId: "gpt-6-sol" },
+    thinkingLevel: "high",
+  });
+});
+
+test("a model the hub refuses is said at the Model field, and choosing another ends it", async ({
+  hub,
+  open,
+}) => {
+  hub.jobs.limits.answers(JOB_LIMITS);
+  const refusal =
+    'No registered Runner offers the model "openrouter/free" of the provider "openrouter". It is the Organization\'s default model';
+  hub.batches.create.refusesInput([{ message: refusal, path: ["agent", "model"] }]);
+  const page = await open("jobs/new");
+  await page.getByLabelText("Input", { exact: true }).fill("Invoice 17");
+  await page.getByRole("button", { name: "Submit job" }).click();
+  const model = page.getByRole("combobox", { name: "Model" });
+  await expect.element(model).toHaveFocus();
+  await expect.element(model).toHaveAccessibleDescription(refusal);
+  await model.click();
+  await page.getByRole("option", { name: /gpt-6-sol/ }).click();
+  await expect.element(model).not.toHaveAccessibleDescription();
+});
+
 test("a member leaving typed input, by a link or by Back, can stay with the draft or discard it", async ({
   hub,
   open,
@@ -114,4 +193,32 @@ test("a member leaving typed input, by a link or by Back, can stay with the draf
   expect(historyIndex()).toBe(entry + 1);
   await expect.element(page.getByCSS("[inert]")).toHaveLength(0);
   await expect.element(page.getByCSS('[data-slot="alert-dialog-content"]')).toHaveLength(0);
+});
+
+test("a job refused on its model is sent again on that model, though the Runners offer none by then", async ({
+  hub,
+  open,
+}) => {
+  hub.jobs.limits.answers(JOB_LIMITS);
+  const page = await open("jobs/new");
+  await page.getByLabelText("Input", { exact: true }).fill("Invoice 17");
+  const model = page.getByRole("combobox", { name: "Model" });
+  await model.click();
+  await page.getByRole("option", { name: /gpt-6-sol/ }).click();
+  hub.batches.create.refusesInput([
+    {
+      message: 'No registered Runner offers the model "gpt-6-sol" of the provider "openai-codex"',
+      path: ["agent", "model"],
+    },
+  ]);
+  await page.getByRole("button", { name: "Submit job" }).click();
+  await expect.element(model).toHaveFocus();
+
+  // Its Runner is removed, the last one.
+  hub.models.list.answers({ ...MODELS, models: [] });
+  readAgain();
+  await expect.element(model).toMatchTextContent(/^gpt-6-sol openai-codex\s*No Runner offers it$/);
+  expect(await agentSent(hub, page)).toMatchObject({
+    model: { provider: "openai-codex", modelId: "gpt-6-sol" },
+  });
 });

@@ -689,7 +689,7 @@ function ensureDefaultModel(
     Effect.mapError(
       (error) =>
         new Error(
-          `The default model was not set: ${error.message}\nIf you changed the owner's password, sign in as an owner or admin and set it with PUT ${hubUrl(port)}/models/default.`,
+          `The default model was not set: ${error.message}\nIf you changed the owner's password, sign in as an owner or admin and set it on the dashboard's Organization page, ${hubUrl(port)}/dashboard/organization.`,
           { cause: error },
         ),
     ),

@@ -12,6 +12,7 @@ import {
   type JobEvent,
   type JobInputs,
   type ListedJob,
+  type Models,
   type OpenFailure,
   type rankedUsageSchema,
   type Runner,
@@ -231,6 +232,18 @@ export const AN_AGENT: BatchAgent = {
   outputContract: { schema: { type: "integer" } },
   runTimeoutSeconds: 3600,
   modelBudgetUsd: 1,
+};
+
+/**
+ * The models the Runners offer, one of them with web search, and the Organization's default, which
+ * is `AN_AGENT`'s.
+ */
+export const MODELS: Models = {
+  models: [
+    { provider: "openai-codex", modelId: "gpt-6-sol", connected: true, webSearch: true },
+    { provider: "openrouter", modelId: "openrouter/free", connected: true, webSearch: false },
+  ],
+  defaultModel: { ...AN_AGENT.model, thinkingLevel: AN_AGENT.thinkingLevel },
 };
 
 /** A failure for `reason`, as a job reports it. */

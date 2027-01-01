@@ -148,7 +148,7 @@ describe.skipIf(inject("hub") !== "node" || process.platform !== "linux")("elflo
       );
     };
     expect(await models()).toMatchObject({
-      models: expect.arrayContaining([{ ...first, connected: true }]),
+      models: expect.arrayContaining([expect.objectContaining({ ...first, connected: true })]),
       defaultModel: { ...first, thinkingLevel: "medium" },
     });
     const firstContainers = await dockerIds("ps", "--filter", "status=running");
@@ -156,7 +156,7 @@ describe.skipIf(inject("hub") !== "node" || process.platform !== "linux")("elflo
       elflodge("stack", "start", "--provider", "openrouter", "--model", "openrouter/auto"),
     ).rejects.toMatchObject({
       code: 1,
-      stderr: expect.stringContaining(`PUT ${url}/models/default`),
+      stderr: expect.stringContaining(`${url}/dashboard/organization`),
     });
     expect((await models()).defaultModel).toMatchObject(first);
     // The default is no setting of the Runner's, whose jobs would stop with it.
@@ -437,14 +437,14 @@ describe.skipIf(inject("hub") !== "node" || process.platform !== "linux")("elflo
     await elflodge("stack", "start", "--clear-env");
     const offered = async () => (await models()).models.filter(({ connected }) => connected);
     const soon = { timeout: 120_000, interval: 2_000 };
-    await expect.poll(offered, soon).toContainEqual({ ...first, connected: true });
+    await expect.poll(offered, soon).toContainEqual(expect.objectContaining(first));
     await elflodge("stack", "logout");
     await expect.poll(offered, soon).toEqual([]);
     expect((await elflodge("stack", "start")).stderr).toContain("no connected Runner offers");
     const lastLogin = elflodge("stack", "login", "--with-api-key");
     lastLogin.child.stdin?.end("repaired-provider-key\n");
     await lastLogin;
-    await expect.poll(offered, soon).toContainEqual({ ...first, connected: true });
+    await expect.poll(offered, soon).toContainEqual(expect.objectContaining(first));
 
     await elflodge("stack", "delete");
     expect(await dockerIds("ps")).toEqual([]);

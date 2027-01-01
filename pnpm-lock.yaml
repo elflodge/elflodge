@@ -297,11 +297,11 @@ catalogs:
       specifier: ^8.18.2
       version: 8.18.2
     '@ui-sdk/core':
-      specifier: 0.1.0-beta.25
-      version: 0.1.0-beta.25
+      specifier: 0.1.0-beta.26
+      version: 0.1.0-beta.26
     '@ui-sdk/solid':
-      specifier: 0.1.0-beta.25
-      version: 0.1.0-beta.25
+      specifier: 0.1.0-beta.26
+      version: 0.1.0-beta.26
     '@vitest/browser-playwright':
       specifier: 5.1.2
       version: 5.1.2
@@ -559,10 +559,10 @@ importers:
         version: 2.0.0-rc.12(@solidjs/web@2.0.6(solid-js@2.0.6))(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(rolldown@1.6.0)(rollup@4.65.0)(solid-js@2.0.6)(supports-color@10.2.2)(typescript@7.1.2)(yaml@2.9.1)
       '@ui-sdk/core':
         specifier: 'catalog:'
-        version: 0.1.0-beta.25
+        version: 0.1.0-beta.26
       '@ui-sdk/solid':
         specifier: 'catalog:'
-        version: 0.1.0-beta.25(@solidjs/web@2.0.6(solid-js@2.0.6))(@ui-sdk/core@0.1.0-beta.25)(solid-js@2.0.6)
+        version: 0.1.0-beta.26(@solidjs/web@2.0.6(solid-js@2.0.6))(@ui-sdk/core@0.1.0-beta.26)(solid-js@2.0.6)
       better-auth:
         specifier: 'catalog:'
         version: 1.7.32(@tanstack/solid-start@2.0.0-rc.12(@solidjs/web@2.0.6(solid-js@2.0.6))(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(rolldown@1.6.0)(rollup@4.65.0)(solid-js@2.0.6)(supports-color@10.2.2)(typescript@7.1.2)(yaml@2.9.1))(pg@8.23.1)(solid-js@2.0.6)(vitest@5.1.2)
@@ -3579,14 +3579,14 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@ui-sdk/core@0.1.0-beta.25':
-    resolution: {integrity: sha512-hKF2mFYdD+nzW8j6M38wXeLPWz/EP1D3DsoXN0XEjnRxTXNgTJvoAiL+MOl7xoqMPqMGQAeKx2shNeRB0xh7yg==}
+  '@ui-sdk/core@0.1.0-beta.26':
+    resolution: {integrity: sha512-VP0AQxU2PBtFuVSXFUew4p80KVy0HuQY9rDKTgqO6C3ipRDeVSEsG7gX/nT3pJmm0Lb0ecXF6aJnURHsvcUuqw==}
 
-  '@ui-sdk/solid@0.1.0-beta.25':
-    resolution: {integrity: sha512-i14FCV6qxYTUyC5GJdd32rNYm7ixmPwnq8yM4Ajkt7rc/26/YX0YxuGgqjFc8TGkhoNW55uWp8dUxcVx9nK5jw==}
+  '@ui-sdk/solid@0.1.0-beta.26':
+    resolution: {integrity: sha512-fsp8TVdKVJdEqWr9xazbRZGHhr4eoNHI80qEvjaDYl/nyVNS5HaPNeWbqbNPTj+LectZ6IlVQQLX1Mmi8uCjBg==}
     peerDependencies:
       '@solidjs/web': ^2.0.0
-      '@ui-sdk/core': ^0.1.0-beta.25
+      '@ui-sdk/core': ^0.1.0-beta.26
       solid-js: ^2.0.0
 
   '@vitest/browser-playwright@5.1.2':
@@ -8899,12 +8899,12 @@ snapshots:
   '@typescript/typescript-win32-x64@7.1.2':
     optional: true
 
-  '@ui-sdk/core@0.1.0-beta.25': {}
+  '@ui-sdk/core@0.1.0-beta.26': {}
 
-  '@ui-sdk/solid@0.1.0-beta.25(@solidjs/web@2.0.6(solid-js@2.0.6))(@ui-sdk/core@0.1.0-beta.25)(solid-js@2.0.6)':
+  '@ui-sdk/solid@0.1.0-beta.26(@solidjs/web@2.0.6(solid-js@2.0.6))(@ui-sdk/core@0.1.0-beta.26)(solid-js@2.0.6)':
     dependencies:
       '@solidjs/web': 2.0.6(solid-js@2.0.6)
-      '@ui-sdk/core': 0.1.0-beta.25
+      '@ui-sdk/core': 0.1.0-beta.26
       solid-js: 2.0.6
 
   '@vitest/browser-playwright@5.1.2(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(playwright@1.66.1)(typescript@7.1.2)(vitest@5.1.2)(yaml@2.9.1)':

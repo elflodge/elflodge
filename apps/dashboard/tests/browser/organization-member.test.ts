@@ -31,3 +31,15 @@ test("leaving shows what happened, and nothing that acts on the Organization, un
   session.release();
   await expect.element(page.getByRole("heading", { name: "Organization access" })).toHaveFocus();
 });
+
+test("a member sees the default model, and nothing that sets it", async ({ hub, open }) => {
+  const member = signedIn("member");
+  hub.session.answers(member);
+  hub.auth.organization.listMembers.answers(
+    roster(aMember("Olive Owner", "owner"), memberOf(member)),
+  );
+  const page = await open("organization");
+  const section = page.getByRole("region", { name: "Default model" });
+  await expect.element(section).toMatchTextContent(/openrouter\/free openrouter\s*thinking medium/);
+  await expect.element(section.getByRole("button")).toHaveLength(0);
+});

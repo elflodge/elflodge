@@ -28,6 +28,7 @@ import {
 import { authClient, hasAuthCode, isAuthAccessError } from "../../../auth-client.ts";
 import { ConfirmDialog } from "../../../components/ConfirmDialog.tsx";
 import { CopyButton } from "../../../components/CopyButton.tsx";
+import { DefaultModel } from "../../../components/DefaultModel.tsx";
 import { FailedReadNotice, ReadErrorPage } from "../../../components/FailedReadNotice.tsx";
 import { Instant } from "../../../components/Instant.tsx";
 import { Notice } from "../../../components/Notice.tsx";
@@ -38,6 +39,7 @@ import {
   RenameOrganization,
 } from "../../../components/OrganizationForms.tsx";
 import { plural, timeZoneNote } from "../../../format.ts";
+import { useModels } from "../../../models.ts";
 import {
   asRole,
   invitationLink,
@@ -66,6 +68,8 @@ export const Route = createFileRoute("/_signed-in/_member/organization")({
         ),
       // Wait for counts, but let the page show a failed keys read alongside the roster.
       managesKeys && queryClient.query(orpc.apiKeys.list.queryOptions(PAGE_LOAD)).catch(noop),
+      // As the keys: the page shows without its section, under a notice of the failed read.
+      queryClient.query(orpc.models.list.queryOptions(PAGE_LOAD)).catch(noop),
     ]);
   },
   errorComponent: (props) => <ReadErrorPage {...props} heading="Organization" />,
@@ -157,6 +161,7 @@ function OrganizationPage(props: { organizationId: string }) {
     ...invitationsOptions(role()),
     enabled: manages() && role() !== undefined,
   }));
+  const models = useModels();
   const keys = useQuery(() =>
     orpc.apiKeys.list.queryOptions({ enabled: manages(), retryOnMount: false }),
   );
@@ -573,6 +578,7 @@ function OrganizationPage(props: { organizationId: string }) {
         <For
           each={[
             { what: "The members", query: members },
+            { what: "The default model", query: models.query },
             ...(manages()
               ? [
                   { what: "The invitations", query: invitations },
@@ -592,6 +598,9 @@ function OrganizationPage(props: { organizationId: string }) {
             </Show>
           )}
         </For>
+        <Show when={models.held()}>
+          {(held) => <DefaultModel models={held()} canSet={context().setsDefaultModel} />}
+        </Show>
         <section class="mt-4 space-y-2">
           <h2>Members</h2>
           <p>

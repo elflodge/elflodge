@@ -35,6 +35,11 @@ export default defineConfig({
     },
     overrides: [
       {
+        // Solid UI's components, kept as its tool generates them, assertions included.
+        files: ["apps/dashboard/src/components/ui/**"],
+        rules: { "typescript/no-unsafe-type-assertion": "off" },
+      },
+      {
         // A pending timer keeps a Durable Object from hibernating, so it is billed for as long as the
         // Runner stays connected; see RunnerConnection.
         files: ["apps/hub/src/runner-connection.ts"],

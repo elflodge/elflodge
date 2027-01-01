@@ -252,6 +252,7 @@ function RunnerList(props: {
                     Connected
                   </p>
                 </Show>
+                <OfferedProviders models={runner().availableModels} />
                 <Collapsible>
                   <CollapsibleTrigger class={buttonVariants({ variant: "link", class: "px-0" })}>
                     Runner details
@@ -326,35 +327,51 @@ function Capabilities(props: { capabilities: RunnerCapabilities | null }) {
   );
 }
 
-/** Whether jobs may search the web, and through whom, as the Runner reported it. */
+/** The providers whose models a Runner offers: the models themselves are in a form's list. */
+function OfferedProviders(props: { models: Runner["availableModels"] }) {
+  const providers = () => Object.keys(props.models);
+  return (
+    <Show when={providers().length > 0} fallback={<p class="text-unknown">No models</p>}>
+      <p>
+        Models from{" "}
+        <For each={providers()}>
+          {(provider, index) => (
+            <>
+              {index() > 0 ? ", " : ""}
+              <code>{provider}</code>
+            </>
+          )}
+        </For>
+      </p>
+    </Show>
+  );
+}
+
+/** Which jobs may search the web, as the Runner reported it. */
 function webSearchWords(webSearch: RunnerCapabilities["webSearch"]) {
   if (webSearch === undefined) return "Not reported";
   if (!webSearch.enabled) return "Off";
+  // Pi's name for a ChatGPT subscription, the one sign-in whose jobs search without a provider the
+  // operator named.
+  if (webSearch.onlyForModelsOf === "openai-codex") return "Only for jobs on a ChatGPT sign-in";
+  if (webSearch.onlyForModelsOf !== undefined)
+    return (
+      <>
+        Only for jobs on a model of <code>{webSearch.onlyForModelsOf}</code>
+      </>
+    );
+  if (webSearch.allowedProviders === undefined) return "For every job";
   return (
     <>
-      {webSearch.allowedProviders === undefined ? (
-        "On, any provider"
-      ) : (
-        <>
-          On, only{" "}
-          {webSearch.allowedProviders.map((provider, i) => (
-            <>
-              {i > 0 ? ", " : ""}
-              <code>{provider}</code>
-            </>
-          ))}
-        </>
-      )}
-      {webSearch.openai === undefined
-        ? ""
-        : webSearch.openai.mayUseApiKey
-          ? "; OpenAI searches may be paid by an API key"
-          : "; OpenAI searches never paid by an API key"}
-      {webSearch.onlyForModelsOf !== undefined && (
-        <>
-          ; only for jobs on a model of <code>{webSearch.onlyForModelsOf}</code>
-        </>
-      )}
+      For every job, through{" "}
+      <For each={webSearch.allowedProviders}>
+        {(provider, index) => (
+          <>
+            {index() > 0 ? " or " : ""}
+            <code>{provider}</code>
+          </>
+        )}
+      </For>
     </>
   );
 }

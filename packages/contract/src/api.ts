@@ -942,6 +942,13 @@ export const modelsSchema = z
          * Runners offer, and its jobs wait for them.
          */
         connected: z.boolean(),
+        /**
+         * Whether jobs on it can search the web: every registered Runner that offers it, connected
+         * or not, reported that jobs on a model of this provider may search, so it holds whichever
+         * of them takes a job. A Runner that reported nothing about web search counts as one whose
+         * jobs cannot.
+         */
+        webSearch: z.boolean(),
       }),
     ),
     /** What a new Batch that names no model runs on; null until it is set, and then it must name one. */
@@ -1167,7 +1174,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           method: "GET",
           path: "/models",
           description:
-            "Lists the models the registered Runners offer, and the default model a new Batch takes when it names none. A Runner offers every model of the providers it is signed in to, and of those its settings name.",
+            "Lists the models the registered Runners offer, each with whether a connected Runner offers it and whether its jobs can search the web, and the default model a new Batch takes when it names none. A Runner offers every model of the providers it is signed in to, and of those its settings name.",
         }),
         ...byKeyOrMember({ job: ["read"] }),
       )

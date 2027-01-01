@@ -186,13 +186,36 @@ function selectModels(db: Kysely<Database>): Promise<Models> {
             (lateral) => modelsIn(lateral.ref("r.availableModels")).as("offered"),
             (join) => join.onTrue(),
           )
-          .select((model) => [
-            "offered.provider",
-            "offered.modelId",
-            model.fn
-              .agg<boolean>("bool_or", [connectedOf(model.ref("r.lastSeenAt"), now)])
-              .as("connected"),
-          ])
+          .select((model) => {
+            // Read as text. The cast is safe: the hub stores only capabilities it has parsed.
+            const webSearch = model.ref("r.capabilities", "->>").key("webSearch");
+            const onlyFor = webSearch.key("onlyForModelsOf");
+            return [
+              "offered.provider",
+              "offered.modelId",
+              model.fn
+                .agg<boolean>("bool_or", [connectedOf(model.ref("r.lastSeenAt"), now)])
+                .as("connected"),
+              // Whether jobs the Runner runs on the model may search: search is on, for every job
+              // or for those on this provider's models. Every Runner that offers it, so that it
+              // holds whichever of them takes a job, and false for one that reported nothing, which
+              // `bool_and` would pass over.
+              model.fn
+                .agg<boolean>("bool_and", [
+                  model.fn.coalesce(
+                    model.and([
+                      model.cast<boolean>(webSearch.key("enabled"), "boolean"),
+                      model.or([
+                        model(onlyFor, "is", null),
+                        model(onlyFor, "=", model.ref("offered.provider")),
+                      ]),
+                    ]),
+                    model.lit(false),
+                  ),
+                ])
+                .as("webSearch"),
+            ];
+          })
           .groupBy(["offered.provider", "offered.modelId"])
           .orderBy("offered.provider")
           .orderBy("offered.modelId"),

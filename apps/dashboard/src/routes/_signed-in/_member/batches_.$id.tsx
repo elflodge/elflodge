@@ -22,6 +22,7 @@ import { FallbackPage } from "../../../components/FallbackPage.tsx";
 import { Instant } from "../../../components/Instant.tsx";
 import { JobSubmitter } from "../../../components/JobReferences.tsx";
 import { JobStatus, STATUS_WORDS } from "../../../components/JobStatus.tsx";
+import { ModelFacts } from "../../../components/ModelFacts.tsx";
 import { RecordCrumbs } from "../../../components/RecordCrumbs.tsx";
 import { LoadingRecord, RecordHeading, RecordLabels } from "../../../components/RecordDetails.tsx";
 import { ToolCallsLedger } from "../../../components/ToolCallsLedger.tsx";
@@ -254,6 +255,7 @@ function BatchFacts(props: { batch: Batch }) {
           <JobSubmitter submitter={props.batch.submitter} />
         </dd>
         <RecordLabels labels={props.batch.labels} />
+        <ModelFacts batchId={props.batch.id} waiting={props.batch.jobCounts.queued > 0} />
         <dt>Failure breaker</dt>
         <dd>{breakerSettings(props.batch.breaker)}</dd>
       </dl>

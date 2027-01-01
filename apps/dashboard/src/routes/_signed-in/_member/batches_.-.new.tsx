@@ -67,6 +67,7 @@ import {
 import { formatBytes } from "../../../format-bytes.ts";
 import { USD_BUDGET, formatCount, plural } from "../../../format.ts";
 import { preloadJobLimits, useJobLimits } from "../../../job-limits.ts";
+import { preloadModels } from "../../../models.ts";
 import { memberPageHead } from "../../../page-title.ts";
 import { orpc } from "../../../query.ts";
 
@@ -75,7 +76,10 @@ import { orpc } from "../../../query.ts";
 // leading "-" only, so this one is routed.
 export const Route = createFileRoute("/_signed-in/_member/batches_/-/new")({
   head: ({ match }) => memberPageHead(match.context, "Submit a Batch"),
-  loader: ({ context }) => preloadJobLimits(context),
+  loader: ({ context }) => {
+    preloadJobLimits(context);
+    preloadModels(context);
+  },
   component: SubmitBatch,
 });
 
