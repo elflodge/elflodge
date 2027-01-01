@@ -112,6 +112,28 @@
   }
 }
 
+/* What every field has beside Solid UI's classes, here so that the files in components/ui stay as
+   generated. It reaches the native fields and those that Solid UI's own parts hold, which a class
+   where each is used would miss. In the utilities layer and in this file, after the import: in an
+   earlier layer, as the other stylesheets are, Solid UI's classes would win. */
+@layer utilities {
+  /* A full touch target, as buttons and links have. */
+  :is(input, select):not([type="checkbox"], [type="radio"], [aria-hidden="true"]),
+  [data-slot="select-trigger"] {
+    @apply touch:min-h-11;
+  }
+  /* A refused field's red ring hides the focus ring: stefan-karger/solid-ui#324. */
+  [aria-invalid="true"]:focus-visible {
+    @apply border-ring ring-ring/50;
+  }
+  /* The focus ring is a shadow, which forced colours do not draw: stefan-karger/solid-ui#325. */
+  @media (forced-colors: active) {
+    :focus-visible {
+      outline-style: solid;
+    }
+  }
+}
+
 /* UI SDK waits for transitions that start as the dialog closes. Even the Close
    button's colour change can keep a one-time key on the page after focus returns. */
 @layer dashboard {

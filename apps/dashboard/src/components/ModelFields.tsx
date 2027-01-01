@@ -21,14 +21,6 @@ import { Field } from "./Field.tsx";
 import { ModelName, ModelStanding, NoModels } from "./Model.tsx";
 
 /**
- * For a Select's trigger, what the other fields of the form have and Solid UI's does not: full
- * width, the touch height, the focus ring on a refused field, which its red ring would hide, an
- * outline in forced colours, where a ring is not drawn, and the muted ground while read-only.
- */
-const TRIGGER =
-  "w-full touch:min-h-11 focus-visible:outline-hidden aria-invalid:focus-visible:border-ring aria-invalid:focus-visible:ring-ring/50 data-readonly:bg-muted dark:data-readonly:bg-muted";
-
-/**
  * For a Select's item: the touch height, and in forced colours an outline on the highlighted one
  * alone, where Solid UI's gives every item the same.
  */
@@ -53,8 +45,8 @@ const SEARCH =
 
 /**
  * For the popup with the search box. Solid UI fills the box with the field edge's colour, which the
- * dashboard darkens in the light theme: the placeholder would fall below 4.5:1 there, and the box
- * look read-only. Solid UI also leaves the list the height that a 32px box does, so the 12px more of
+ * dashboard darkens in the light theme: the placeholder would fall below 4.5:1 there.
+ * Solid UI also leaves the list the height that a 32px box does, so the 12px more of
  * the touch height are added to the popup and taken from the room it may fill.
  */
 const SEARCHED =
@@ -196,10 +188,7 @@ export function ModelFields(props: {
               <SelectTrigger
                 // A model's ID can be longer than a phone is wide, and its end tells two apart, so the
                 // value takes a second line where the trigger would cut it off.
-                class={cn(
-                  TRIGGER,
-                  "min-h-8 py-1 whitespace-normal data-[size=default]:h-auto *:data-[slot=select-value]:line-clamp-none",
-                )}
+                class="w-full min-h-8 py-1 whitespace-normal data-[size=default]:h-auto *:data-[slot=select-value]:line-clamp-none"
               >
                 <SelectValue>
                   {() => (
@@ -302,7 +291,7 @@ export function ModelFields(props: {
           readOnly={props.pending}
           presentation="auto"
         >
-          <SelectTrigger class={TRIGGER}>
+          <SelectTrigger class="w-full">
             {/* A level is its own name; the default's words change when the models arrive. */}
             <SelectValue>{(state) => state.value || defaultLevel()}</SelectValue>
           </SelectTrigger>
