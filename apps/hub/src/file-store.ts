@@ -5,7 +5,7 @@ import { Context, Effect, Layer, Redacted } from "effect";
 import type { S3Settings } from "./settings.ts";
 
 // Where files' bytes are, apart from the database that names them: a folder on the hub's disk in
-// Docker (`node/folder-store.ts`), or an S3-compatible bucket on either platform (ADR 0059).
+// Docker (`node/folder-store.ts`), or an S3-compatible bucket on either platform (ADR 0031).
 
 /**
  * Keeps each file whole, under a key never used twice. Both stores name a file alike, so an operator

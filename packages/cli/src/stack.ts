@@ -1164,7 +1164,7 @@ export function stackCommands(version: string) {
     delete: os
       .meta({
         description:
-          "Stops the stack and deletes its database and Runner volumes, including jobs and provider sign-ins, and its saved credentials file.",
+          "Stops the stack and deletes its database, file and Runner volumes, including jobs and provider sign-ins, and its saved credentials file.",
       })
       // Without an input, trpc-cli offers a `--json` it cannot describe.
       .input(z.object({}))

@@ -2,7 +2,7 @@ import { type Kysely, sql } from "kysely";
 
 export async function up(db: Kysely<unknown>): Promise<void> {
   const schema = db.schema.withSchema("elflodge");
-  // Files' bytes leave the database for a folder or a bucket (ADR 0059), and those stored here are
+  // Files' bytes leave the database for a folder or a bucket (ADR 0031), and those stored here are
   // not copied. A job that has not ended would run without the files it was given, so the upgrade
   // stops while there is one.
   const { rows } = await sql<{ count: number }>`
@@ -13,7 +13,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
   const unfinished = rows[0]?.count ?? 0;
   if (unfinished > 0) {
     throw new Error(
-      `This release does not keep files uploaded before it, and ${unfinished} unfinished jobs have Input files. Start the previous release again and let them end, or cancel them, before upgrading`,
+      `This release does not keep files uploaded before it, and jobs that have not ended have Input files (${unfinished}). Start the previous release again and let them end, or cancel them, before upgrading`,
     );
   }
   // An ended job that had files is pruned, as one is 30 days after it ends: it keeps its output, its
