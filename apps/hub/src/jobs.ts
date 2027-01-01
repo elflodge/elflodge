@@ -1318,8 +1318,9 @@ async function recordUsageOfEnd(trx: Transaction<Database>, jobId: JobId) {
  * nothing else uses, no other job and no upload of them under seven days old; its latest Usage
  * record is marked deleted, as its tombstone; and the deletion of its files from its host is
  * recorded for its Runner, unless no Runner holds any of the job, as when none was sent it, none
- * started it, or its Runner has removed the files already. A repeat while that deletion waits returns the job again, as Kubernetes returns a pod
- * already being deleted; once the deletion is done, the job is not found.
+ * started it, or its Runner has removed the files already. A repeat while that deletion waits
+ * returns the job again, as Kubernetes returns a pod already being deleted; once the deletion is
+ * done, the job is not found.
  */
 export function deleteJob(jobId: JobId) {
   return Effect.gen(function* () {
