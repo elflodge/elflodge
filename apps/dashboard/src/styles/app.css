@@ -128,9 +128,7 @@
   .group\/button {
     @apply touch:min-h-11 touch:min-w-11;
   }
-  /* A refused field's red ring hides the focus ring: stefan-karger/solid-ui#324. A destructive
-     button's own ring is a red too faint to find the focus by. */
-  [aria-invalid="true"]:focus-visible,
+  /* A destructive button's own ring is a red too faint to find the focus by. */
   .group\/button.text-destructive:focus-visible {
     @apply border-ring ring-ring/50;
   }
@@ -149,18 +147,10 @@
       --scroll-fade-mask: none;
     }
   }
-  /* The focus ring is a shadow, which forced colours do not draw: stefan-karger/solid-ui#325. Only
-     for controls and a code block, whose frame would clip it: a dialog that takes the focus shows
-     none. And a chosen radio's dot, which they paint the colour of the circle it is on. */
+  /* Solid UI's outline in forced colours, here on a code block's frame, which would clip it. */
   @media (forced-colors: active) {
-    :is(input, textarea, select, button, .group\/button):focus-visible {
-      outline-style: solid;
-    }
     [data-slot="code-block"]:has(> :focus-visible) {
-      outline: 2px solid;
-    }
-    [data-slot="radio-indicator"] > span {
-      background: CanvasText;
+      outline: 2px solid Highlight;
     }
   }
 }
