@@ -2,7 +2,6 @@ import { TriangleAlert } from "@lucide/solid";
 import { isSchemaIssue } from "@orpc/contract";
 import { useMutation, useQueryClient } from "@tanstack/solid-query";
 import { Link, createFileRoute, useRouter } from "@tanstack/solid-router";
-import { FieldControl } from "@ui-sdk/solid/field";
 import {
   BATCH_ID_PATTERN,
   BREAKER_DEFAULTS,
@@ -22,7 +21,7 @@ import {
 
 import { PageHeader } from "~/components/PageHeader.tsx";
 import { Button } from "~/components/ui/button";
-import { Input, inputClass } from "~/components/ui/input";
+import { Input } from "~/components/ui/input";
 import { Progress } from "~/components/ui/progress";
 
 import { hubFailureMessage } from "../../../api-client.ts";
@@ -573,8 +572,7 @@ function SubmitBatch() {
             hint="The Batch’s first jobs run before the rest are released, and any of them failing pauses the Batch. 0 for none."
             error={refused(breakerFields.canary)}
           >
-            <FieldControl
-              class={inputClass}
+            <Input
               name={breakerFields.canary}
               type="number"
               min="0"
@@ -591,8 +589,7 @@ function SubmitBatch() {
             hint="After the Canary, the Batch pauses once more than this share of its ended jobs have failed. 100 keeps the Canary alone."
             error={refused(breakerFields.maxFailurePercent)}
           >
-            <FieldControl
-              class={inputClass}
+            <Input
               name={breakerFields.maxFailurePercent}
               type="number"
               min="0"

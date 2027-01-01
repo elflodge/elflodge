@@ -15,11 +15,13 @@ const Progress = (props: ProgressProps) => {
     <ProgressPrimitive.Progress class={cn("w-full", props.class)} {...others}>
       {props.children}
       <ProgressPrimitive.ProgressTrack
-        class={cn("h-1 rounded-full bg-muted h-1 rounded-full bg-muted relative overflow-hidden")}
+        class={cn(
+          "h-1 rounded-full bg-muted relative overflow-hidden forced-colors:outline"
+        )}
       >
         <ProgressPrimitive.ProgressIndicator
           class={cn(
-            "bg-primary h-full w-(--progress-value) transition-all"
+            "bg-primary h-full w-(--progress-value) transition-all forced-colors:bg-[Highlight]"
           )}
         />
       </ProgressPrimitive.ProgressTrack>

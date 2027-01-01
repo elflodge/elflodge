@@ -1,10 +1,9 @@
 import { createFileRoute } from "@tanstack/solid-router";
-import { FieldControl } from "@ui-sdk/solid/field";
 import { Show, createSignal } from "solid-js";
 
 import { PageHeader } from "~/components/PageHeader.tsx";
 import { Button } from "~/components/ui/button";
-import { inputClass } from "~/components/ui/input";
+import { Input } from "~/components/ui/input";
 
 import { hubFailureMessage } from "../../api-client.ts";
 import { authClient, hasAuthCode } from "../../auth-client.ts";
@@ -71,8 +70,7 @@ function ChangePassword() {
           label="Current password"
           error={currentRefused() ? WRONG_CURRENT_PASSWORD : undefined}
         >
-          <FieldControl
-            class={inputClass}
+          <Input
             name="current-password"
             type="password"
             autocomplete="current-password"
@@ -84,8 +82,7 @@ function ChangePassword() {
           />
         </Field>
         <Field label="New password">
-          <FieldControl
-            class={inputClass}
+          <Input
             name="new-password"
             type="password"
             autocomplete="new-password"
@@ -94,13 +91,7 @@ function ChangePassword() {
           />
         </Field>
         <Field label="Confirm new password">
-          <FieldControl
-            class={inputClass}
-            name="confirm-password"
-            type="password"
-            autocomplete="new-password"
-            required
-          />
+          <Input name="confirm-password" type="password" autocomplete="new-password" required />
         </Field>
         <label class="check">
           {/* Checked by default: a changed password may mean the old one leaked, and the other

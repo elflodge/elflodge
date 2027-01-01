@@ -1,12 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query";
 import { useRouter } from "@tanstack/solid-router";
 import { DialogTrigger, createDialogController } from "@ui-sdk/solid/dialog";
-import { FieldControl } from "@ui-sdk/solid/field";
 import { type SpendLimit as Limit, problemOf } from "contract";
 import { Show, createEffect, createMemo, deep, flush, latest } from "solid-js";
 
 import { Button } from "~/components/ui/button";
-import { inputClass } from "~/components/ui/input";
+import { Input } from "~/components/ui/input";
 
 import { hubFailureDetail } from "../api-client.ts";
 import { buttonClass } from "../button.ts";
@@ -164,13 +163,12 @@ function ShownLimit(props: { limit: Limit }) {
             hint="Running jobs finish. A queued job waits while its model budget does not fit in what is left. Costs are estimates from list prices, also for jobs on a subscription. Leave it empty for no limit."
             error={fields.refused("monthlyUsd")}
           >
-            <FieldControl
-              class={inputClass}
+            <Input
               name="monthlyUsd"
               type="number"
               min="0"
               step="any"
-              defaultValue={props.limit.monthlyUsd ?? ""}
+              defaultValue={props.limit.monthlyUsd?.toString()}
               readonly={fields.pending()}
             />
           </Field>

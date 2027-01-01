@@ -1,7 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { focusManager, useQuery, useQueryClient } from "@tanstack/solid-query";
 import { Link, createFileRoute, useLocation, useNavigate, useRouter } from "@tanstack/solid-router";
-import { FieldControl } from "@ui-sdk/solid/field";
 import { INVITATION_HEADER, PASSWORD_LENGTH, problemOf } from "contract";
 import {
   Match,
@@ -16,7 +15,7 @@ import {
 } from "solid-js";
 
 import { Button } from "~/components/ui/button";
-import { Input, inputClass } from "~/components/ui/input";
+import { Input } from "~/components/ui/input";
 
 import {
   api,
@@ -375,8 +374,7 @@ function AcceptInvitation(props: {
                 <Input name="name" autocomplete="name" required {...GIVEN_NAME} />
               </Field>
               <Field label="Password" error={passwordError()}>
-                <FieldControl
-                  class={inputClass}
+                <Input
                   name="password"
                   type="password"
                   autocomplete="new-password"

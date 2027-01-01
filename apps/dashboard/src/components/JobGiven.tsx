@@ -468,8 +468,8 @@ function ShownPdf(props: {
         FRAME,
         "relative aspect-[1/1.414] max-h-(--file-view-height) w-full",
         // On the frame, which would clip a ring around what scrolls in it. Forced colours drop the
-        // ring, and there `outline-hidden` draws an outline.
-        "has-[>:focus-visible]:border-ring has-[>:focus-visible]:ring-3 has-[>:focus-visible]:ring-ring/50 has-[>:focus-visible]:outline-hidden",
+        // ring, and there it has the outline that Solid UI gives what has the focus.
+        "has-[>:focus-visible]:border-ring has-[>:focus-visible]:ring-3 has-[>:focus-visible]:ring-ring/50 forced-colors:has-[>:focus-visible]:outline-2 forced-colors:has-[>:focus-visible]:outline-[Highlight]",
       )}
     >
       <div

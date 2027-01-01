@@ -20,11 +20,8 @@ import { isSameModel, modelText, offeredAs, useModels } from "../models.ts";
 import { Field } from "./Field.tsx";
 import { ModelName, ModelStanding, NoModels } from "./Model.tsx";
 
-/**
- * For a Select's item: the touch height, and in forced colours an outline on the highlighted one
- * alone, where Solid UI's gives every item the same.
- */
-const ITEM = "touch:min-h-11 not-data-highlighted:outline-none";
+/** For a Select's item: the touch height. */
+const ITEM = "touch:min-h-11";
 
 /**
  * For an item of the Model list: its text wraps, where Solid UI's keeps to one line, so a long
@@ -37,11 +34,11 @@ const WRAPPING_ITEM = cn(
 
 /**
  * For the search box: no ring while it has the focus, as in Solid UI's Combobox, since the
- * highlighted item shows where the keyboard is. Solid UI's Select draws two, one inside the other.
- * And the touch height, for which `SEARCHED` makes the popup taller.
+ * highlighted item shows where the keyboard is. And the touch height, for which `SEARCHED` makes the
+ * popup taller.
  */
 const SEARCH =
-  "touch:min-h-11 touch:[&_input]:h-10.5 has-[[data-ui=input-group-control]:focus-visible]:border-input/30 has-[[data-ui=input-group-control]:focus-visible]:ring-0 [&_input]:focus-visible:ring-0";
+  "touch:min-h-11 touch:[&_input]:h-10.5 has-[[data-ui=input-group-control]:focus-visible]:border-input/30 has-[[data-ui=input-group-control]:focus-visible]:ring-0";
 
 /**
  * For the popup with the search box. Solid UI fills the box with the field edge's colour, which the

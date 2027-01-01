@@ -112,10 +112,10 @@
   }
 }
 
-/* What every field and button has beside Solid UI's classes, here so that the files in components/ui stay as
-   generated. It reaches the native fields and those that Solid UI's own parts hold, which a class
-   where each is used would miss. In the utilities layer and in this file, after the import: in an
-   earlier layer, as the other stylesheets are, Solid UI's classes would win. */
+/* What every field and button has beside Solid UI's classes, here so that the files in components/ui
+   stay as generated. It reaches the fields that Solid UI's own parts hold, which a class where each
+   is used would miss. In the utilities layer and in this file, after the import: in an earlier
+   layer, as the other stylesheets are, Solid UI's classes would win. */
 @layer utilities {
   /* A full touch target, as links have. */
   :is(input, select):not(
@@ -128,9 +128,7 @@
   .group\/button {
     @apply touch:min-h-11 touch:min-w-11;
   }
-  /* A refused field's red ring hides the focus ring: stefan-karger/solid-ui#324. A destructive
-     button's own ring is a red too faint to find the focus by. */
-  [aria-invalid="true"]:focus-visible,
+  /* A destructive button's own ring is a red too faint to find the focus by. */
   .group\/button.text-destructive:focus-visible {
     @apply border-ring ring-ring/50;
   }
@@ -149,23 +147,15 @@
       --scroll-fade-mask: none;
     }
   }
-  /* The focus ring is a shadow, which forced colours do not draw: stefan-karger/solid-ui#325. Only
-     for controls and a code block, whose frame would clip it: a dialog that takes the focus shows
-     none. And a chosen radio's dot, which they paint the colour of the circle it is on. */
-  @media (forced-colors: active) {
-    :is(input, textarea, select, button, .group\/button):focus-visible {
-      outline-style: solid;
-    }
-    [data-slot="code-block"]:has(> :focus-visible) {
-      outline: 2px solid;
-    }
-    [data-slot="radio-indicator"] > span {
-      background: CanvasText;
-    }
-  }
 }
 
 @layer dashboard {
+  /* Solid UI's outline in forced colours, here on a code block's frame, which would clip it. */
+  @media (forced-colors: active) {
+    [data-slot="code-block"]:has(> :focus-visible) {
+      outline: 2px solid Highlight;
+    }
+  }
   /* Solid UI's centred dialogs grow past a small screen, which cannot then scroll to their buttons.
      They are grids too, whose children keep the width of their longest line: a key or a command
      would push a form out of the dialog. */
