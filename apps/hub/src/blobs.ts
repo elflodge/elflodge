@@ -124,8 +124,9 @@ export function inUse(eb: ExpressionBuilder<Database, "blob">) {
 
 /**
  * Deletes the blobs at `addresses`, locked by the caller, that nothing uses any longer, and answers
- * how many it deleted. Their uploads stay for the sweep, which deletes the files. A statement of its own after whatever stopped
- * using them: it must see that done, and a statement sees only what statements before it did.
+ * how many it deleted. Their uploads stay for the sweep, which deletes the files. A statement of its
+ * own after whatever stopped using them: it must see that done, and a statement sees only what
+ * statements before it did.
  */
 export async function deleteUnusedBlobs(
   trx: Kysely<Database>,
@@ -346,8 +347,10 @@ export function readUpload(uploadId: UploadId) {
 }
 
 /**
- * Deletes what no longer needs keeping: Organizations' expired holds of Blobs, the artifacts of jobs the hub ended itself, as when it cancels a paused one, where a
- * Runner's report of an end deletes them at once, and blobs nothing uses, a few at a time, skipping any a submission or deletion holds.
+ * Deletes the rows that no longer need keeping: Organizations' expired holds of Blobs, the artifacts
+ * of jobs the hub ended itself, as when it cancels a paused one, where a Runner's report of an end
+ * deletes them at once, and blobs nothing uses, a few at a time, skipping any a submission or
+ * deletion holds.
  */
 const sweepBlobRows = Db.use((database) =>
   database.query(async (db) => {
