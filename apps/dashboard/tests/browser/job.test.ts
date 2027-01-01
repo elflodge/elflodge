@@ -142,7 +142,7 @@ test("Cancel on a running job asks first, and a stray Enter keeps it running", a
   const cancel = page.getByRole("button", { name: "Cancel the job" });
   await cancel.click();
   const dialog = page.getByRole("alertdialog", { name: "Cancel this job?" });
-  await expect.element(dialog).toMatchTextContent("Not final: it can be resumed.");
+  await expect.element(dialog).toMatchTextContent("Not final: it can be resumed for 7 days.");
   await expect.element(dialog.getByRole("button", { name: "Keep it" })).toHaveFocus();
   await userEvent.keyboard("{Enter}");
   await expect.element(dialog).toHaveLength(0);
@@ -172,7 +172,9 @@ test("an open Cancel's polite explanation follows the job as it starts, changes 
   await vi.advanceTimersByTimeAsync(5_000);
   await expect
     .element(explanation)
-    .toHaveTextContent("Cancel asks test-runner to stop it. Not final: it can be resumed.");
+    .toHaveTextContent(
+      "Cancel asks test-runner to stop it. Not final: it can be resumed for 7 days.",
+    );
   await expect.element(dialog.getByRole("button", { name: "Keep it" })).toHaveFocus();
 
   // Counts the batches of mutations inside the polite live node from here on.
@@ -345,6 +347,7 @@ test("a member can correct a refused budget and resume the job, which the jobs l
     .element(page.getByRole("meter", { name: "Model budget used" }))
     .toHaveAttribute("aria-valuetext", expect.stringMatching(/ of 0\.000001 USD, estimated$/));
   await expect.element(page.getByText("Resume asks for a larger model budget.")).toBeVisible();
+  await expect.element(page.getByText(/^It can be resumed until 30 Nov/)).toBeVisible();
   const resume = page.getByRole("button", { name: "Resume" });
   const dialog = page.getByRole("dialog");
   // As on a browser that leaves focus in place on a mouse press. dispatchEvent("click") would

@@ -2,17 +2,20 @@ import { access } from "node:fs/promises";
 import path from "node:path";
 
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
+import { sql } from "kysely";
 import {
   afterAll,
   assert,
   beforeAll,
   describe,
   expect,
+  inject,
   onTestFinished,
   test,
   vi,
 } from "vite-plus/test";
 
+import { DB_SCHEMA, openDatabase } from "../src/db/database.ts";
 import { entryKinds, lifecycleOf } from "./entries.ts";
 import {
   type ApiClient,
@@ -340,6 +343,38 @@ describe("with a Runner", () => {
     await system.stopRunner();
     await system.startRunner();
 
+    await vi.waitFor(() => expect(access(jobDir)).rejects.toMatchObject({ code: "ENOENT" }), {
+      timeout: 20_000,
+    });
+  }, 40_000);
+
+  test("a failed job can be resumed for seven days from when the hub recorded its end, and its files then go", async () => {
+    system.model.setResponses([reply("Counting is tedious.")]);
+    const client = await system.clientWithNewJobsKey();
+    const { id } = await submitJob(client, SUBMISSION);
+    await untilStatus(client, id, "failed");
+    const { resumableUntil } = await client.jobs.get({ id });
+    assert(resumableUntil, "The job says no time until which it can be resumed");
+    const days = (resumableUntil.getTime() - Date.now()) / (24 * 60 * 60 * 1000);
+    expect(days).toBeGreaterThan(6.9);
+    expect(days).toBeLessThanOrEqual(7.1);
+
+    await using db = openDatabase(inject("databaseUrl"));
+    await sql`
+      update ${sql.table(`${DB_SCHEMA}.usageRecord`)}
+      set "recordedAt" = "recordedAt" - interval '7 days' where "jobId" = ${id}
+    `.execute(db);
+
+    expect(await client.jobs.get({ id })).not.toHaveProperty("resumableUntil");
+    await expect(client.jobs.resume({ id })).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: expect.stringContaining("more than 7 days ago"),
+    });
+    const jobDir = path.dirname(system.workspace(id));
+    await access(jobDir);
+    await runSweep();
+    await system.stopRunner();
+    await system.startRunner();
     await vi.waitFor(() => expect(access(jobDir)).rejects.toMatchObject({ code: "ENOENT" }), {
       timeout: 20_000,
     });

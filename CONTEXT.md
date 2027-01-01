@@ -26,11 +26,11 @@ _Avoid_: creator, owner (the member who created a key is the key's creator)
 One self-contained piece of agent work: its Batch's agent working on the job's own input and Input files. It succeeds at most once, unattended, possibly over several runs; a caller may pause, resume or cancel it. Its agent works in conversations, pi's records within the job. A running job is a running agent, so a count of running jobs may say agents; jobs in other statuses stay jobs.
 
 **Job status**:
-Where a job is in its life: queued, running, paused, succeeded, failed or cancelled. Succeeded, failed and cancelled are final; a paused, failed or cancelled job that started can be resumed, unless its Batch was cancelled, and carries on only while its journal holds what the hub has of it. A running job whose Runner restarts stays running: it is recovered from its journal and carries on where it left off; it is not resumed. Where a status has more than one cause, the job's failure says which. Status is the one word for where a piece of work is in its life, so a job and each of its tool calls have one.
+Where a job is in its life: queued, running, paused, succeeded, failed or cancelled. Succeeded, failed and cancelled are final; a paused job, and for seven days a failed or cancelled job that started, can be resumed, unless its Batch was cancelled, and carries on only while its journal holds what the hub has of it. A running job whose Runner restarts stays running: it is recovered from its journal and carries on where it left off; it is not resumed. Where a status has more than one cause, the job's failure says which. Status is the one word for where a piece of work is in its life, so a job and each of its tool calls have one.
 _Avoid_: phase
 
 **Control**:
-What a caller asks of a job besides submitting and reading it: to pause, resume, cancel or delete it. A pause holds a job whose work is still owed, so a caller's wait stays open; a cancel withdraws it, though a cancelled job that started can still be resumed unless its Batch was cancelled. One its Runner must carry out waits for it, shown beside the job's status until the Runner confirms it or the job ends first.
+What a caller asks of a job besides submitting and reading it: to pause, resume, cancel or delete it. A pause holds a job whose work is still owed, so a caller's wait stays open; a cancel withdraws it, though a cancelled job that started can still be resumed for seven days unless its Batch was cancelled. One its Runner must carry out waits for it, shown beside the job's status until the Runner confirms it or the job ends first.
 
 **Journal**:
 A job's durable record on its Runner, one file per job: the agent's entries and conversation records, which are copied to the hub as the job's events, and pi's own task records, documents and submissions. The job is recovered from it after a restart, and it goes with the job's Workspace. A journal that is missing, or lacks the last event the hub holds, is lost: the job is not carried on from it, but fails.
@@ -160,7 +160,7 @@ A Runner's sign-in to a model provider, used in place of the provider's key; a R
 _Avoid_: log in, OAuth token
 
 **Workspace**:
-A job's files and the place its commands run, provided by its execution environment and owned by the job's runner; it survives restarts, and is removed once the job can never be resumed, as when it succeeds or its Batch is cancelled, or when it is deleted. Not the OS sandbox its commands run in (ADR 0027).
+A job's files and the place its commands run, provided by its execution environment and owned by the job's runner; it survives restarts, and is removed once the job can never be resumed, as when it succeeds, its Batch is cancelled or seven days have passed since it ended, or when it is deleted. Not the OS sandbox its commands run in (ADR 0027).
 _Avoid_: job directory
 
 **Execution environment**:

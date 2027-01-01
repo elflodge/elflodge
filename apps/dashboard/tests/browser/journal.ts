@@ -106,6 +106,7 @@ export function spentBudget(customId: string): Journal {
     failure,
     ...STARTED,
     endedAt: ago(30_000),
+    resumableUntil: new Date("2026-11-30T11:59:30Z"),
     modelBudgetUsd: 0.000001,
     usage: { totalTokens: 1200, cost: { totalUsd: 0.000004 } },
   });
