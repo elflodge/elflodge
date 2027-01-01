@@ -4,12 +4,10 @@ import { zstdDecompressSync } from "node:zlib";
 
 import { getOpenAPIMeta } from "@orpc/openapi";
 import { apiContract } from "contract";
-import { Effect } from "effect";
 import { sql } from "kysely";
 import { afterAll, assert, beforeAll, expect, inject, test } from "vite-plus/test";
 
-import { sweepUnusedBlobs } from "../src/blobs.ts";
-import { Db, DB_SCHEMA, openDatabase } from "../src/db/database.ts";
+import { DB_SCHEMA, openDatabase } from "../src/db/database.ts";
 import { requestProblemsFromIssues } from "../src/problem-details.ts";
 import {
   problemResponse,
@@ -18,8 +16,10 @@ import {
   type OneJob,
   protocolClient,
   startSystem,
+  runSweep,
   submitJob,
   uploadContent,
+  untilStatus,
 } from "./harness.ts";
 import { reply, SCRIPTED_MODEL, SCRIPTED_MODELS } from "./scripted-model.ts";
 
@@ -44,16 +44,6 @@ function fileAt(filePath: string, content: string | Uint8Array) {
 
 /** Text of more than two chunks, with characters of several bytes across the chunks' boundaries. */
 const LARGE = "Grüße, 世界! ".repeat(150_000);
-
-/** Runs the hub's hourly sweep now, on the test run's database. */
-async function sweep() {
-  await using db = openDatabase(inject("databaseUrl"));
-  await Effect.runPromise(
-    Effect.gen(function* () {
-      return yield* Effect.provideService(sweepUnusedBlobs, Db, yield* Db.make(db));
-    }),
-  );
-}
 
 /** Ends every upload hold now, as seven days passing would. */
 async function expireUploads() {
@@ -400,7 +390,7 @@ test("deleting a job keeps its files' content while an upload holds it, and the 
   await client.jobs.cancel({ id: second.id });
   await client.jobs.delete({ id: second.id });
   expect(await storedOf([shared, own])).toEqual([own]);
-  await sweep();
+  await runSweep();
   expect(await storedOf([shared, own])).toEqual([]);
 });
 
@@ -413,7 +403,7 @@ test("the sweep deletes uploads that were never published once they expire", asy
     values (gen_random_uuid(), null, 1048576, now() - interval '1 second'),
       (gen_random_uuid(), null, 1048576, now() + interval '1 hour')
   `.execute(db);
-  await sweep();
+  await runSweep();
   const { rows } = await sql<{ count: number }>`
     select count(*)::int as count from ${upload} where sha256 is null
   `.execute(db);
@@ -437,9 +427,8 @@ test("the Runner puts a job's Input files in its Workspace as they were submitte
         fileAt("claims/42/façade.pdf", binary),
       ],
     });
-    await expect
-      .poll(async () => (await client.jobs.get({ id })).status, { timeout: 15_000 })
-      .toBe("failed");
+    await untilStatus(client, id, "failed");
+    expect(await client.jobs.get({ id })).toMatchObject({ failure: { reason: "noOutput" } });
 
     const inputs = path.join(system.workspace(id), "inputs");
     expect(await readFile(path.join(inputs, "report.txt"), "utf8")).toBe(LARGE);

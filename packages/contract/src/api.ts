@@ -1486,7 +1486,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           outputStructure: "detailed",
           responseBodyHint: "octet-stream",
           description:
-            "Downloads one of a succeeded job's artifacts, the files its agent left for the caller, by its path in the job's `artifacts`, always as an attachment. Not found while the job has not succeeded: a failed or cancelled job's files stay on its Runner, and resuming the job can deliver them.",
+            "Downloads one of a succeeded job's artifacts, the files its agent left for the caller, by its path in the job's `artifacts`, always as an attachment. Not found while the job has not succeeded: a failed or cancelled job's files stay on its Runner while it can be resumed, and resuming it can deliver them.",
         }),
         ...byKeyOrMember({ job: ["read"] }),
       )

@@ -12,7 +12,7 @@ import {
   readConfig,
   type HubSettings,
 } from "./settings.ts";
-import { sweepUnusedBlobsAndInvitations } from "./sweep.ts";
+import { sweep } from "./sweep.ts";
 
 export { RunnerConnection } from "./runner-connection.ts";
 
@@ -67,15 +67,12 @@ const app = createApp<Env>({
 
 export default {
   fetch: app.fetch,
-  // The hourly Cron Trigger sweeps unused Blobs and expired invitations. Cloudflare
+  // The hourly Cron Trigger sweeps what nothing uses any longer. Cloudflare
   // records a failure with this invocation and the next trigger tries again.
   scheduled: (_controller, env, context) => {
     context.waitUntil(
       Effect.runPromise(
-        sweepUnusedBlobsAndInvitations.pipe(
-          Effect.tapCause(Effect.logError),
-          Effect.provide(workersLayer(env)),
-        ),
+        sweep.pipe(Effect.tapCause(Effect.logError), Effect.provide(workersLayer(env))),
       ),
     );
   },

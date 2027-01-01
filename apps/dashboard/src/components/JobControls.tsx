@@ -383,8 +383,8 @@ export function JobControls(props: {
               Its input, Input files, Events, Output and Artifacts go from the hub now
               <Show when={!!props.job.runner}>
                 {props.job.runner?.name
-                  ? `, and from ${props.job.runner.name} once that Runner has deleted its files`
-                  : ", and from its Runner once it has deleted its files"}
+                  ? `, and any files left on ${props.job.runner.name} once that Runner has deleted them`
+                  : ", and any files left on its Runner once it has deleted them"}
               </Show>
               . Its Usage record stays.
             </p>

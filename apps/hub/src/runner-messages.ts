@@ -66,14 +66,16 @@ import { budgetLeft, exceedsLimitLeft, limitLeft } from "./spend-limit.ts";
 // Runner's message by calling `handleRunnerMessage` with the Runner's identity and a database. A sync or a
 // report is answered by one statement that records what the Runner said and reads its desired
 // state: every queued or running job placed on it, with the content of those it does not hold,
-// queued jobs newly placed on its free slots, and the deletions of deleted jobs' files it owes.
+// queued jobs newly placed on its free slots, and the deletions of jobs' files it owes.
 
 /** The statuses that close a run: the job's end, or its pause. */
 const CLOSING_STATUSES: JobStatus[] = [...FINAL_STATUSES, "paused"];
 
 /**
  * How many jobs' files an answer asks the Runner to delete at most. A Runner that was away, or a
- * hub just upgraded, may owe many thousands, and every answer lists them until they are confirmed.
+ * hub just upgraded, may owe many thousands, which every answer would list until they are confirmed.
+ * A Runner reports each deletion done and is then sent the next, and it finishes a few jobs a
+ * second, so a hundred at a time catches up while an answer grows by 4 kB at most.
  */
 const DELETIONS_PER_ANSWER = 100;
 
@@ -613,19 +615,6 @@ function applyReportsStatement(
             const unlessNeverStarted = <T>(stored: Expression<T>) =>
               eb.case().when("r.neverStarted", "=", true).then(eb.lit(null)).else(stored).end();
             const ends = eb.or([eb("r.status", "in", FINAL_STATUSES), cancelledOnPause]);
-            // The transaction locks the job before this statement, and a Batch's cancel locks it
-            // too, so the cancel is seen here, or comes after this and sees the job's end.
-            const batchCancelled = eb.exists(
-              eb
-                .selectFrom("batch")
-                .select("batch.uid")
-                .whereRef("batch.uid", "=", "j.batchUid")
-                .where("batch.cancelledAt", "is not", null),
-            );
-            const closes = eb.or([
-              eb("r.status", "=", "succeeded"),
-              eb.and([ends, batchCancelled]),
-            ]);
             return {
               status: eb
                 .case()
@@ -649,11 +638,12 @@ function applyReportsStatement(
               // one, and a resume may place it anywhere.
               runnerId: unlessNeverStarted(eb.ref("j.runnerId")),
               placedAt: unlessNeverStarted(eb.ref("j.placedAt")),
-              // A job that can never be resumed needs its files on the Runner no more. The Runner
-              // is asked to remove them only now that its success, artifacts included, is stored.
+              // A succeeded job is never resumed, so its Runner is asked to remove its files as soon
+              // as the success, artifacts included, is stored: an hour of them can fill its disk. The
+              // sweep asks for those of the other jobs that cannot be resumed (`sweepRunnerFiles`).
               runnerFilesStatus: eb
                 .case()
-                .when(eb.and([closes, eb("r.neverStarted", "is distinct from", true)]))
+                .when("r.status", "=", "succeeded")
                 .then(eb.cast<RunnerFilesStatus>(eb.val("removing"), runnerFilesStatus))
                 .else(eb.ref("j.runnerFilesStatus"))
                 .end(),

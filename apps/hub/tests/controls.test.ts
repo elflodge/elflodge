@@ -14,7 +14,14 @@ import {
 } from "vite-plus/test";
 
 import { entryKinds, lifecycleOf } from "./entries.ts";
-import { type ApiClient, type OneJob, startSystem, submitJob, untilStatus } from "./harness.ts";
+import {
+  type ApiClient,
+  type OneJob,
+  runSweep,
+  startSystem,
+  submitJob,
+  untilStatus,
+} from "./harness.ts";
 import { callTool, reply, untilAborted } from "./scripted-model.ts";
 
 const system = startSystem();
@@ -294,8 +301,12 @@ describe("with a Runner", () => {
     await untilStatus(client, id, "cancelled");
   });
 
-  test("a job that succeeds leaves no files on its host, and its output stays until it is deleted", async () => {
-    system.model.setResponses([callTool("submit_output", { value: 1_000_000 })]);
+  test("a job that succeeds leaves no files on its host, and its output stays at the hub", async () => {
+    system.model.setResponses([
+      // A folder nothing can be removed from, as Go leaves its module cache.
+      callTool("bash", { command: "mkdir cache && touch cache/module && chmod a-w cache" }),
+      callTool("submit_output", { value: 1_000_000 }),
+    ]);
     const client = await system.clientWithNewJobsKey();
     const { id } = await submitJob(client, SUBMISSION);
     await untilStatus(client, id, "succeeded");
@@ -308,17 +319,23 @@ describe("with a Runner", () => {
     expect(await client.jobs.get({ id })).toMatchObject({ output: 1_000_000 });
   }, 30_000);
 
-  test("a failed job keeps its files on its host, to be resumed, until its Batch is cancelled", async () => {
-    system.model.setResponses([reply("Counting is tedious.")]);
+  test("a failed job's files outlast a sweep, so it can be resumed, and go once its Batch is cancelled", async () => {
+    system.model.setResponses([reply("Counting is tedious."), reply("Still tedious.")]);
     const client = await system.clientWithNewJobsKey();
     const { id } = await submitJob(client, SUBMISSION);
     await untilStatus(client, id, "failed");
+    await runSweep();
+    await client.jobs.resume({ id });
+    await untilStatus(client, id, "failed");
+    const job = await client.jobs.get({ id });
+    // Not `journalLost`: it carried on from its files.
+    expect(job).toMatchObject({ failure: { reason: "noOutput" } });
     const jobDir = path.dirname(system.workspace(id));
     await access(jobDir);
 
-    const { batchId } = await client.jobs.get({ id });
-    assert(batchId, "The job names no Batch");
-    await client.batches.cancel({ id: batchId });
+    assert(job.batchId, "The job names no Batch");
+    await client.batches.cancel({ id: job.batchId });
+    await runSweep();
     // A Runner that connects syncs at once.
     await system.stopRunner();
     await system.startRunner();

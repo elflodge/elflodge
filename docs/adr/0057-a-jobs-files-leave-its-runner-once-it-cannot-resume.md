@@ -1,6 +1,6 @@
 # A job's files leave its Runner once it can never be resumed
 
-A job's journal and Workspace exist to carry the job on. Once nothing can, its Runner removes them: when the job succeeds, and, for a job that failed or was cancelled, when its Batch is cancelled. Jobs that failed in a Batch still open keep theirs until they are deleted. There is no setting.
+A job's journal and Workspace exist to carry the job on. Once nothing can, its Runner removes them: for a job that succeeded, as soon as the hub has stored the success; for a job that failed or was cancelled, within the hour after its Batch is cancelled, or after it ended if it never started. A failed or cancelled job that can still be resumed keeps its files. There is no setting.
 
 ## Why
 
@@ -10,7 +10,7 @@ A job's journal and Workspace exist to carry the job on. Once nothing can, its R
 
 ## How it is kept
 
-`job.runnerFilesStatus` is `removing` from the moment the job can never be resumed and `removed` once its Runner confirms. A Batch's cancel and a report that ends a job both lock the job first, so whichever comes second sees the other, and no job is missed.
+`job.runnerFilesStatus` is `removing` once the hub asks for the files to go and `removed` once the Runner confirms. The report of a success sets it, because successes fill the disk fastest. The hourly sweep sets it for every other finished job that cannot be resumed, by one rule, whatever ended the job or closed its Batch. It also finds the jobs that ended before the upgrade, and those the previous release ends on Workers while an upgrade spreads.
 
 It says nothing about the job's content at the hub, which goes at another time and in one transaction, with nobody to wait for.
 
@@ -18,10 +18,12 @@ It says nothing about the job's content at the hub, which goes at another time a
 
 - **A row in `jobDeletion`**, as a deletion records. Deleting the same job later would need a second one, and its confirmation marks the job's Usage record as the deletion's.
 - **No column for what is owed**, working it out from the job and its Batch. Each answer to a Runner would read all its resumable jobs: 32 ms with 18,000 of them, for an empty list.
+- **Setting the status in every place that closes a job**: a report, a Batch's cancel and the migration. Each needs the rule again, a job ended by the previous release during an upgrade is missed for good, and a cancel that also writes its finished jobs can deadlock with a late report of one.
+- **The sweep alone, for successes too.** At 2.6 jobs a second an hour of them leaves 25 GB.
 - **Keeping the files of jobs that ended before the upgrade.** They fill the disk as the others do, and would need a rule of their own.
 
 ## Consequences
 
 - A hub restored from an older backup cannot be sent again the end of a job whose files are gone. Where the backup holds some of the job's events, the job fails with `journalLost` (ADR 0040); where it holds none, the job runs again from its start.
-- An answer lists at most 100 jobs, the oldest first. A file the Runner can never delete keeps its place in that list, and the Runner logs each attempt.
+- An answer lists at most 100 jobs, the oldest first. A job whose files the Runner cannot delete keeps its place in that list, and the Runner logs each attempt; a hundred such jobs would stop the removals, and point to a fault of the host.
 - Files of failed jobs in open Batches still add up. A limit on how long a failed job can be resumed would bound them, and would set the same column.

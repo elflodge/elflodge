@@ -50,7 +50,6 @@ import {
   apiSubmitterOf,
   contentHashOf,
   blockedByFrom,
-  FINAL_STATUSES,
   hasUnfinishedCanary,
   isOutsideUnfinishedCanary,
   jobCountsBy,
@@ -1122,16 +1121,6 @@ export function cancelBatch(id: string) {
           .returning("runnerId")
           // Placed jobs have a Runner (job_placedAt_check).
           .$narrowType<{ runnerId: NotNull }>()
-          .execute();
-        // Its jobs that have ended are resumed no more, so their Runners remove their files, with
-        // their next sync. A job still waiting for its Runner follows as it ends.
-        await trx
-          .updateTable("job")
-          .set({ runnerFilesStatus: "removing" })
-          .where("batchUid", "=", uid)
-          .where("status", "in", FINAL_STATUSES)
-          .where("runnerId", "is not", null)
-          .where("runnerFilesStatus", "is", null)
           .execute();
         const hints = Array.dedupe(waiting.map(({ runnerId }) => runnerId));
         return {

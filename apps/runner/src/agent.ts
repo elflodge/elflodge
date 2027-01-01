@@ -51,6 +51,7 @@ import {
   Record,
   Scope,
 } from "effect";
+import { ChildProcess } from "effect/process";
 import ensureError from "ensure-error";
 import { compileSchema } from "json-schema-library";
 import * as z from "zod/mini";
@@ -73,7 +74,7 @@ import {
   RUNNER_VERSION,
   submitClosing,
 } from "./journal.ts";
-import type { JobEnvironments } from "./sandbox.ts";
+import { type JobEnvironments, NodeServices, runCommand } from "./sandbox.ts";
 import { type WebSearchCapability, withheldTools } from "./web-search.ts";
 
 // Runs a job's agent with pi-durable: one Harness and SQLite journal per job, so purging a job
@@ -156,15 +157,25 @@ export function jobPaths(jobsDir: string, jobId: string) {
 /**
  * Deletes everything of the job `jobId` on this Runner: its journal, its Workspace, its temp
  * directory and any download. Nothing there and nothing to delete are the same.
+ *
+ * A command may leave folders nobody can write to, as Go does its module cache, and neither Node nor
+ * `rm` removes what is in them. So when the removal fails, `chmod` first makes them the Runner's to
+ * write; it follows no links out of the directory.
  */
 export function deleteJobFiles(
   settings: AgentSettings,
   jobId: string,
 ): Effect.Effect<void, PlatformError.PlatformError> {
-  return settings.fileSystem.remove(jobPaths(settings.jobsDir, jobId).dir, {
-    recursive: true,
-    force: true,
-  });
+  const { dir } = jobPaths(settings.jobsDir, jobId);
+  const remove = settings.fileSystem.remove(dir, { recursive: true, force: true });
+  return remove.pipe(
+    Effect.catch(() =>
+      runCommand(ChildProcess.make("chmod", ["-R", "u+rwX", dir])).pipe(
+        Effect.provide(NodeServices),
+        Effect.andThen(remove),
+      ),
+    ),
+  );
 }
 
 /**

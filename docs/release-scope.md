@@ -7,7 +7,7 @@ The hub runs on Cloudflare Workers with Postgres through Hyperdrive, or on Node/
 ## Not in this release
 
 - The model is chosen per Batch; a job cannot choose its own.
-- Only a succeeded job returns its artifacts, at most 1,000 and 100 MiB in all. A failed or cancelled job's stay in its Workspace on the Runner's host, and resuming the job can deliver them.
+- Only a succeeded job returns its artifacts, at most 1,000 and 100 MiB in all. A failed or cancelled job's stay in its Workspace on the Runner's host while it can be resumed, and resuming it can deliver them.
 - Results are read in the dashboard, or by polling the CLI or the HTTP API. There is no callback.
 - Jobs do not move between hosts. A job runs where it was placed, with its journal and Workspace there.
 - Events remain in Postgres. Deployments must account for database growth.
