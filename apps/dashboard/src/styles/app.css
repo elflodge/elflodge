@@ -147,15 +147,15 @@
       --scroll-fade-mask: none;
     }
   }
+}
+
+@layer dashboard {
   /* Solid UI's outline in forced colours, here on a code block's frame, which would clip it. */
   @media (forced-colors: active) {
     [data-slot="code-block"]:has(> :focus-visible) {
       outline: 2px solid Highlight;
     }
   }
-}
-
-@layer dashboard {
   /* Solid UI's centred dialogs grow past a small screen, which cannot then scroll to their buttons.
      They are grids too, whose children keep the width of their longest line: a key or a command
      would push a form out of the dialog. */
