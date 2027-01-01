@@ -31,7 +31,7 @@ function cancelConsequence(job: Job) {
   // Only a job sent to a Runner can have its status unknown.
   const sent = job.status === "running" || sentBeforeStart || !!job.statusUnknown;
   const finality = sentBeforeStart
-    ? "Final if it has not started by then; otherwise it can be resumed."
+    ? "Final if it has not started by then; otherwise it can be resumed for 7 days."
     : job.startedAt
       ? "Not final: it can be resumed for 7 days."
       : "Final: it has not started, so it cannot be resumed.";

@@ -6,7 +6,7 @@ A job's journal and Workspace exist to carry the job on. Once nothing can, its R
 
 - **The disk fills within hours.** A mixed workload left 2.7 MB per finished job on its Runner. At 2.6 jobs a second that is 38 GB in an hour and a half to two hours, and then every job on the host fails.
 - **Nothing reads them.** A succeeded job is never resumed, a cancelled Batch resumes none of its jobs, and no API reaches a Workspace. The output, artifacts and events are at the hub before the job counts as succeeded (ADR 0055), so the files are only copies and scratch work.
-- **Seven days to resume**, because the files of failed jobs fill the disk too, only more slowly. Resuming is for lifting a cause, such as a spent budget or a provider's outage, and carrying on. A week covers a weekend and the days to notice, and is how long an unused upload is held. Fourteen days, as AWS Step Functions gives to redrive a run, would halve the failures a disk holds: seven days allow about 2,000 a day on 38 GB.
+- **Seven days to resume**, because the files of failed jobs fill the disk too, only more slowly. Resuming is for lifting a cause, such as a spent budget or a provider's outage, and carrying on. A week covers a weekend and the days to notice, and is how long an unused upload is held. Fourteen days, as AWS Step Functions gives to redrive a run, would halve how many failures a day a disk can take: seven days allow about 2,000 on 38 GB.
 - **Counted from when the hub recorded the end**, in the job's latest Usage record. The job's `endedAt` is its Runner's clock and may arrive days late, when the time would be over before anybody could see the failure.
 - **The hub asks, the Runner does not decide.** A Runner cannot tell a success the hub has stored from a run the hub dropped for another reason, and a Runner that stops in between would forget. The hub already lists the deleted jobs whose files a Runner owes the deletion of, until it confirms them (ADR 0026); these jobs join that list.
 
@@ -28,6 +28,6 @@ It says nothing about the job's content at the hub, which goes at another time a
 
 - A hub restored from an older backup cannot be sent again the end of a job whose files are gone. Where the backup holds some of the job's events, the job fails with `journalLost` (ADR 0040); where it holds none, the job runs again from its start.
 - An answer lists at most 100 jobs, the oldest first. A job whose files the Runner cannot delete keeps its place in that list, and the Runner logs each attempt; a hundred such jobs would stop the removals, and point to a fault of the host.
-- Until when a job can be resumed is one expression (`resumableUntilOf`): the API shows it as `resumableUntil`, a resume is refused without it, and the sweep removes the files of the jobs that have none.
+- Until when a job can be resumed is one expression (`resumableUntilOf`): the API shows it as `resumableUntil`, a resume is refused without it, and the sweep removes the files of the jobs that have none, an hour late, so that it cannot take a job resumed at the last moment for one left alone.
 - More failures than the disk holds in a week still fill it. Removing the oldest first when space runs low would need Runners to report their free space.
 - A setting for the seven days can come when somebody needs another number.

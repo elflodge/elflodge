@@ -164,11 +164,9 @@ function JobPage() {
       return "Its Batch is being cancelled, so it cannot be resumed.";
     if (job().status !== "paused" && !job().runner)
       return "Its Runner was removed, so it cannot be resumed.";
-    // The Batch may yet give the reason.
+    // The Batch is read apart from the job, so a cancel of it may not show above yet.
     if (job().status !== "paused" && !job().resumableUntil)
-      return lastBatch()
-        ? "It ended more than 7 days ago, so it can no longer be resumed."
-        : "It can no longer be resumed.";
+      return "It can no longer be resumed: a job can be for 7 days after it ended, unless its Batch is cancelled.";
     return undefined;
   };
   const resumeOffered = () => stopped() && !cannotResume();

@@ -2,7 +2,7 @@ import { access } from "node:fs/promises";
 import path from "node:path";
 
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
-import { sql } from "kysely";
+import { Duration } from "effect";
 import {
   afterAll,
   assert,
@@ -15,7 +15,8 @@ import {
   vi,
 } from "vite-plus/test";
 
-import { DB_SCHEMA, openDatabase } from "../src/db/database.ts";
+import { DB_SCHEMA, openDatabase, plusDuration } from "../src/db/database.ts";
+import { JobId } from "../src/db/types.ts";
 import { entryKinds, lifecycleOf } from "./entries.ts";
 import {
   type ApiClient,
@@ -360,10 +361,12 @@ describe("with a Runner", () => {
     expect(days).toBeLessThanOrEqual(7.1);
 
     await using db = openDatabase(inject("databaseUrl"));
-    await sql`
-      update ${sql.table(`${DB_SCHEMA}.usageRecord`)}
-      set "recordedAt" = "recordedAt" - interval '7 days' where "jobId" = ${id}
-    `.execute(db);
+    await db
+      .withSchema(DB_SCHEMA)
+      .updateTable("usageRecord")
+      .set((eb) => ({ recordedAt: plusDuration(eb.ref("recordedAt"), Duration.days(-8)) }))
+      .where("jobId", "=", JobId(id))
+      .execute();
 
     expect(await client.jobs.get({ id })).not.toHaveProperty("resumableUntil");
     await expect(client.jobs.resume({ id })).rejects.toMatchObject({
