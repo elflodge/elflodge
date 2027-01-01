@@ -195,6 +195,8 @@ export function DraftJobs(props: {
           <FieldGroup label="Jobs" hint={props.hint} error={props.error}>
             <div class="controls">
               <FileUploadTrigger
+                // While a Batch is sent the trigger refuses a press, but does not tell a screen reader.
+                aria-disabled={props.pending ? "true" : undefined}
                 ref={(element) => {
                   // Some screen readers announce only into a live region that was there before.
                   prepareAnnouncements(element.ownerDocument);

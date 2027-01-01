@@ -30,7 +30,7 @@ export function Destinations(props: { class: string }) {
             {...options}
             class={buttonClass({
               variant: "ghost",
-              class: "w-full justify-start aria-[current=page]:underline",
+              class: "w-full justify-start underline-offset-4 aria-[current=page]:underline",
             })}
           >
             {label}
