@@ -50,7 +50,7 @@ import * as z from "zod/mini";
 import { archiveEach } from "./archive.ts";
 import { artifactsOf } from "./artifacts.ts";
 import type { Caller } from "./auth/auth.ts";
-import { deleteUnusedBlobs, readBlobText } from "./blobs.ts";
+import { archiveUploadOf, deleteUnusedBlobs, readUploadText } from "./blobs.ts";
 import { Db, DB_SCHEMA, greatest, plusDuration } from "./db/database.ts";
 import {
   type ApikeyId,
@@ -2114,11 +2114,11 @@ export function readJobEvents(
       const journal = db
         .selectFrom("job")
         .where("id", "=", jobId)
-        .select([
+        .select((eb) => [
           "id",
           "status",
           "prunedAt",
-          "archiveSha256",
+          archiveUploadOf(eb.ref("job.archiveSha256")).as("archiveId"),
           chunks
             .select("lastId")
             .orderBy("lastId", descending ? "asc" : "desc")
@@ -2153,7 +2153,7 @@ export function readJobEvents(
             "journal.endChunkId",
             "journal.status as pageStatus",
             "journal.prunedAt as eventsPrunedAt",
-            "journal.archiveSha256",
+            "journal.archiveId",
           ])
           .select((eb) => [
             jsonArrayFrom(eb.selectFrom("pageChunks").selectAll()).as("chunks"),
@@ -2180,7 +2180,7 @@ export function readJobEvents(
       endChunkId,
       pageStatus,
       eventsPrunedAt,
-      archiveSha256,
+      archiveId,
       ...job
     } = row;
     if (eventsPrunedAt !== null) return yield* Effect.fail(new JobPruned());
@@ -2201,8 +2201,8 @@ export function readJobEvents(
     let bytes = 0;
     for (const chunk of chunks) {
       const text =
-        archiveSha256 !== null && chunk.startByte !== null && chunk.endByte !== null
-          ? yield* readBlobText(archiveSha256, { start: chunk.startByte, end: chunk.endByte })
+        archiveId !== null && chunk.startByte !== null && chunk.endByte !== null
+          ? yield* readUploadText(archiveId, { start: chunk.startByte, end: chunk.endByte })
           : (chunk.events ?? "");
       const lines = String.linesIterator(text);
       for (const line of descending ? Array.reverse(lines) : lines) {
@@ -2228,7 +2228,7 @@ export function readJobEvents(
  * How many closed jobs a sweep archives at most. Each takes one of the 10,000 requests Cloudflare
  * allows a run of the Cron Trigger, which also deletes files.
  */
-const ARCHIVE_BATCH = 5000;
+const ARCHIVE_BATCH = 4000;
 
 /**
  * Archives jobs once they are closed: ended, and no longer resumable (`resumableUntilOf`), so that

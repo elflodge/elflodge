@@ -11,9 +11,9 @@ A hub that keeps files in a bucket (ADR 0031) also moves each job's input text a
 
 ## How it works
 
-The archive is one file of JSON Lines: a line `{"input": …}`, where the job had an input text, then a line for each event. It is a Blob that only its job uses, in `job.archiveSha256`, so writing it, deleting it with its job and clearing up after a crash need nothing of their own. In the transaction that records it, `job.input` becomes null and the job's event rows are replaced by rows that say which bytes of the archive hold which events, at least 1 MiB each but for the last. A read then works as before, but fetches its rows' text from the bucket by byte range. A page can hold fewer events than asked for where a row ends, as it already could after a very large report; `hasMore` says so.
+The archive is one file of JSON Lines: a line `{"input": …}`, where the job had an input text, then a line for each event. It is a Blob that only its job uses, in `job.archiveSha256`, so writing it, deleting it with its job and clearing up after a crash need nothing of their own. In the transaction that records it, `job.input` becomes null and the job's event rows are replaced by a few that say which bytes of the archive hold which events, up to 1 MiB each, or one report where that is larger. A read then works as before, but fetches its rows' text from the bucket by byte range. A page can hold fewer events than asked for where a row ends, as it already could after a very large report; `hasMore` says so.
 
-The sweep archives up to 5,000 jobs, one after another, for up to ten minutes, and leaves the rest to the next: Cloudflare stops a Cron Trigger after 15 minutes and 10,000 requests. A job that fails stays in Postgres, readable, and is tried again.
+The sweep archives up to 4,000 jobs, one after another, for up to ten minutes, and leaves the rest to the next: Cloudflare stops a Cron Trigger after 15 minutes and 10,000 requests. A job that fails stays in Postgres, readable, and is tried again.
 
 An archived job is never pruned, even by a hub that has since moved to a folder: it was kept for good.
 

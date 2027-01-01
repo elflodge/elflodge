@@ -6,6 +6,7 @@ import { jsonArrayFrom } from "kysely/helpers/postgres";
 
 import { readArchivedInput } from "./archive.ts";
 import {
+  archiveUploadOf,
   digestOf,
   digestText,
   readUpload,
@@ -202,7 +203,7 @@ export function readJobInputs(jobId: JobId) {
         .select((eb) => [
           "job.input",
           "job.prunedAt",
-          "job.archiveSha256",
+          archiveUploadOf(eb.ref("job.archiveSha256")).as("archiveId"),
           "job.archivedInputBytes",
           jsonArrayFrom(
             eb
@@ -221,11 +222,11 @@ export function readJobInputs(jobId: JobId) {
     );
     if (!inputs) return yield* Effect.fail(new NotFound());
     if (inputs.prunedAt !== null) return yield* Effect.fail(new JobPruned());
-    const { archiveSha256, archivedInputBytes } = inputs;
+    const { archiveId, archivedInputBytes } = inputs;
     return {
       input:
-        archiveSha256 !== null && archivedInputBytes !== null
-          ? yield* readArchivedInput(archiveSha256, archivedInputBytes)
+        archiveId !== null && archivedInputBytes !== null
+          ? yield* readArchivedInput(archiveId, archivedInputBytes)
           : (inputs.input ?? undefined),
       files: Array.sortWith(inputs.files, ({ path }) => path, Order.String).map((file) => ({
         ...file,

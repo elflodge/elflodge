@@ -1,9 +1,10 @@
+import { FINAL_JOB_STATUSES } from "contract";
 import { Array, Clock, Data, Duration, Effect, Stream } from "effect";
 import { z } from "zod";
 
-import { readBlobText, storeBlob } from "./blobs.ts";
+import { readUploadText, storeBlob } from "./blobs.ts";
 import { Db } from "./db/database.ts";
-import { type BlobSha256, EventId, type JobId } from "./db/types.ts";
+import { EventId, type JobId, type UploadId } from "./db/types.ts";
 
 // The archive of a closed job, one that has ended and can no longer be resumed: its input text and
 // events, in one file in the bucket (ADR 0059). The file is JSON Lines: a line with the input, where
@@ -13,45 +14,57 @@ import { type BlobSha256, EventId, type JobId } from "./db/types.ts";
 const inputLineSchema = z.object({ input: z.string() });
 
 /**
- * The least that one read of an archive's events fetches, unless fewer are left: each row of
- * `jobEventChunk` then stands for that many bytes, as for a whole page of events, so a long job
- * leaves few rows.
+ * The most bytes of events that a row of `jobEventChunk` stands for in an archive, and that are read
+ * and written at once, unless a single report had more. As much as a whole page of events, so a long
+ * job leaves few rows.
  */
 export const ARCHIVED_CHUNK_BYTES = 1024 * 1024;
 
-/** The job was deleted, or archived by another sweep, while its archive was being stored. */
+/** The job was deleted, resumed, or archived by another sweep while its archive was being stored. */
 class AlreadySettled extends Data.TaggedError("AlreadySettled") {}
 
 /** Moves the closed job `jobId`'s input text and events from the database to its archive. */
 export function archiveJob(jobId: JobId) {
   return Effect.gen(function* () {
     const database = yield* Db;
-    const [job, rows] = yield* Effect.all([
-      database.query((db) =>
-        db.selectFrom("job").select("input").where("id", "=", jobId).executeTakeFirst(),
-      ),
-      database.query((db) =>
-        db
-          .selectFrom("jobEventChunk")
-          .select((eb) => [
-            "lastId",
-            eb.fn<number>("octet_length", ["events"]).$notNull().as("sizeBytes"),
-          ])
-          .where("jobId", "=", jobId)
-          .orderBy("lastId")
-          .execute(),
-      ),
-    ]);
+    // Read for its size, and again to be written: it can be as large as all else the sweep may hold.
+    const inputLine = database
+      .query((db) =>
+        db.selectFrom("job").select(["input", "runId"]).where("id", "=", jobId).executeTakeFirst(),
+      )
+      .pipe(
+        Effect.map(
+          (job) =>
+            job && {
+              runId: job.runId,
+              line:
+                job.input === null
+                  ? new Uint8Array()
+                  : new TextEncoder().encode(
+                      `${JSON.stringify({ input: job.input } satisfies z.infer<typeof inputLineSchema>)}\n`,
+                    ),
+            },
+        ),
+      );
+    const job = yield* inputLine.pipe(
+      Effect.map((read) => read && { runId: read.runId, inputBytes: read.line.byteLength }),
+    );
     if (!job) return;
-    const inputLine =
-      job.input === null
-        ? undefined
-        : new TextEncoder().encode(
-            `${JSON.stringify({ input: job.input } satisfies z.infer<typeof inputLineSchema>)}\n`,
-          );
-    const chunks = chunksOf(rows, inputLine?.byteLength ?? 0);
-    const sizeBytes = chunks.at(-1)?.endByte ?? inputLine?.byteLength;
-    if (sizeBytes === undefined) return;
+    const { runId, inputBytes } = job;
+    const rows = yield* database.query((db) =>
+      db
+        .selectFrom("jobEventChunk")
+        .select((eb) => [
+          "lastId",
+          eb.fn<number>("octet_length", ["events"]).$notNull().as("sizeBytes"),
+        ])
+        .where("jobId", "=", jobId)
+        .orderBy("lastId")
+        .execute(),
+    );
+    const chunks = chunksOf(rows, inputBytes);
+    const sizeBytes = chunks.at(-1)?.endByte ?? inputBytes;
+    if (sizeBytes === 0) return;
     // A closed job's events never change, so they can be read a chunk at a time, without a lock.
     const events = Stream.fromIterable(chunks).pipe(
       Stream.mapEffect(({ afterId, lastId }) =>
@@ -68,9 +81,11 @@ export function archiveJob(jobId: JobId) {
       ),
       Stream.map((read) => new TextEncoder().encode(read.map((row) => row.events).join(""))),
     );
-    const body = Stream.toReadableStream(
-      inputLine ? Stream.concat(Stream.succeed(inputLine), events) : events,
+    const input = Stream.fromEffect(inputLine).pipe(
+      Stream.map((read) => read?.line ?? new Uint8Array()),
+      Stream.filter((line) => line.byteLength > 0),
     );
+    const body = Stream.toReadableStream(Stream.concat(input, events));
     yield* storeBlob(sizeBytes, body, {
       refusal: (thrown) => (thrown instanceof AlreadySettled ? thrown : undefined),
       publish: async (trx, sha256, publishBlob) => {
@@ -80,6 +95,9 @@ export function archiveJob(jobId: JobId) {
           .select("id")
           .where("id", "=", jobId)
           .where("archiveSha256", "is", null)
+          // A resume, which starts a new run, may have been under way when the sweep chose the job.
+          .where("status", "in", FINAL_JOB_STATUSES)
+          .where("runId", "is not distinct from", runId)
           .forUpdate()
           .executeTakeFirst();
         if (!unsettled) throw new AlreadySettled();
@@ -89,7 +107,7 @@ export function archiveJob(jobId: JobId) {
           .set({
             input: null,
             archiveSha256: sha256,
-            archivedInputBytes: inputLine?.byteLength ?? null,
+            archivedInputBytes: inputBytes || null,
           })
           .where("id", "=", jobId)
           .execute();
@@ -113,14 +131,14 @@ export function archiveJob(jobId: JobId) {
 }
 
 /**
- * The rows `rows` of a job's events, in order, as chunks of its archive of at least
- * `ARCHIVED_CHUNK_BYTES` but for the last, the first beginning at the byte `offset`.
+ * The rows `rows` of a job's events, in order, as chunks of its archive of at most
+ * `ARCHIVED_CHUNK_BYTES` unless one row has more, the first beginning at the byte `offset`.
  */
 function chunksOf(rows: readonly { lastId: EventId; sizeBytes: number }[], offset: number) {
   const chunks: { afterId: EventId; lastId: EventId; startByte: number; endByte: number }[] = [];
   for (const { lastId, sizeBytes } of rows) {
     const open = chunks.at(-1);
-    if (open && open.endByte - open.startByte < ARCHIVED_CHUNK_BYTES) {
+    if (open && open.endByte - open.startByte + sizeBytes <= ARCHIVED_CHUNK_BYTES) {
       open.lastId = lastId;
       open.endByte += sizeBytes;
     } else {
@@ -136,9 +154,9 @@ function chunksOf(rows: readonly { lastId: EventId; sizeBytes: number }[], offse
   return chunks;
 }
 
-/** The input text at the start of the archive `sha256`, whose line takes `lineBytes` bytes. */
-export function readArchivedInput(sha256: BlobSha256, lineBytes: number) {
-  return readBlobText(sha256, { start: 0, end: lineBytes }).pipe(
+/** The input text at the start of the archive `uploadId`, whose line takes `lineBytes` bytes. */
+export function readArchivedInput(uploadId: UploadId, lineBytes: number) {
+  return readUploadText(uploadId, { start: 0, end: lineBytes }).pipe(
     Effect.map((line) => z.parse(inputLineSchema, JSON.parse(line)).input),
   );
 }

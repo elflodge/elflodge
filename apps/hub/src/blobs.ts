@@ -355,17 +355,23 @@ async function publishUpload(
     .executeTakeFirstOrThrow();
 }
 
-/** The text in `range` of the stored blob `sha256`. */
-export function readBlobText(sha256: BlobSha256, range: ByteRange) {
-  return Effect.gen(function* () {
-    const database = yield* Db;
-    const files = yield* FileStore;
-    const { id } = yield* database.query((db) =>
-      db.selectFrom("upload").select("id").where("sha256", "=", sha256).executeTakeFirstOrThrow(),
-    );
-    const body = yield* files.get(fileKey(id), range);
-    return yield* Effect.promise(() => new Response(body).text());
-  });
+/**
+ * The ID of the upload that holds the archive `sha256`, to select beside what else is read of its
+ * job: the file outlasts a deletion of the job until the next sweep, so a read under way still ends.
+ */
+export function archiveUploadOf(sha256: Expression<BlobSha256 | null>) {
+  return expressionBuilder<Database>()
+    .selectFrom("upload")
+    .select("upload.id")
+    .whereRef("upload.sha256", "=", sha256)
+    .$asScalar();
+}
+
+/** The text in `range` of the published upload `uploadId`. */
+export function readUploadText(uploadId: UploadId, range: ByteRange) {
+  return FileStore.use((files) => files.get(fileKey(uploadId), range)).pipe(
+    Effect.flatMap((body) => Effect.promise(() => new Response(body).text())),
+  );
 }
 
 /** The bytes of the published upload `uploadId`, read as they are asked for. */
