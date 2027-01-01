@@ -32,7 +32,7 @@ import type { PromptCacheWarmup } from "./prompt-cache.ts";
 // answer to every sync and report is the desired state, which this brings the jobs to: runs
 // it does not hold start, held runs the hub pauses or cancels are stopped and their pause or
 // cancel recorded, held runs the hub no longer lists are stopped and forgotten, and
-// the files of jobs the hub has deleted are deleted (ADR 0026).
+// the files of jobs the hub has deleted, or that can never be resumed, are deleted (ADR 0057).
 
 /**
  * One run the Runner holds: its job's journal and the hub's position in it, a failure its
@@ -78,7 +78,7 @@ interface HeldJob {
   dropped: Latch.Latch;
 }
 
-/** A deleted job's files the hub asks the Runner to delete, and whether they are gone. */
+/** A job's files the hub asks the Runner to delete, and whether they are gone. */
 interface Deletion {
   done: boolean;
 }
@@ -279,7 +279,7 @@ export class JobRunner {
   /**
    * Brings the jobs to `desired`, the hub's answer to a sync or a report: takes the hub's
    * positions, stops held runs no longer listed, pauses or cancels those the hub pauses or
-   * cancels, deletes the files of jobs the hub has deleted, and starts those not held while slots
+   * cancels, deletes the files the hub asks for, and starts those not held while slots
    * are free. A pause or cancel of a run the Runner does not hold, as after it restarted, is
    * recorded without running the job, and takes no slot.
    */
@@ -295,8 +295,7 @@ export class JobRunner {
         job.stopping.openUnsafe();
       }
     }
-    // A run no longer listed stops, closing its journal; a deleted job's does so before its
-    // files go.
+    // A run no longer listed stops, closing its journal, before its job's files go.
     const listed = new Set(desired.runs.map((run) => run.runId));
     for (const [key, job] of this.#held) {
       if (listed.has(key)) continue;
@@ -332,7 +331,7 @@ export class JobRunner {
   }
 
   /**
-   * Deletes the deleted job's files once its last run has closed them, and reports the deletion done.
+   * Deletes the job's files once its last run has closed them, and reports the deletion done.
    * A deletion that fails is logged and forgotten, so the hub's next answer, which lists the deletion
    * again, tries again.
    */
@@ -351,7 +350,7 @@ export class JobRunner {
       if (deletions.get(jobId) === deletion) onChange();
     }).pipe(
       Effect.catchCause((cause) =>
-        Effect.logError("A deleted job's files could not be deleted", cause).pipe(
+        Effect.logError("A finished job's files could not be deleted", cause).pipe(
           Effect.andThen(
             Effect.sync(() => {
               if (deletions.get(jobId) === deletion) deletions.delete(jobId);

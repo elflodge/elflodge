@@ -14,7 +14,14 @@ import {
 } from "vite-plus/test";
 
 import { entryKinds, lifecycleOf } from "./entries.ts";
-import { type ApiClient, type OneJob, startSystem, submitJob, untilStatus } from "./harness.ts";
+import {
+  type ApiClient,
+  type OneJob,
+  runSweep,
+  startSystem,
+  submitJob,
+  untilStatus,
+} from "./harness.ts";
 import { callTool, reply, untilAborted } from "./scripted-model.ts";
 
 const system = startSystem();
@@ -294,22 +301,65 @@ describe("with a Runner", () => {
     await untilStatus(client, id, "cancelled");
   });
 
-  test("deleting a finished job removes its content at once and its files from its host once its Runner confirms", async () => {
-    system.model.setResponses([callTool("submit_output", { value: 1_000_000 })]);
+  test("a job that succeeds leaves no files on its host, and its output stays at the hub", async () => {
+    system.model.setResponses([
+      // A folder nothing can be removed from, as Go leaves its module cache.
+      callTool("bash", { command: "mkdir cache && touch cache/module && chmod a-w cache" }),
+      callTool("submit_output", { value: 1_000_000 }),
+    ]);
     const client = await system.clientWithNewJobsKey();
     const { id } = await submitJob(client, SUBMISSION);
     await untilStatus(client, id, "succeeded");
+
+    const jobDir = path.dirname(system.workspace(id));
+    await vi.waitFor(() => expect(access(jobDir)).rejects.toMatchObject({ code: "ENOENT" }), {
+      timeout: 10_000,
+    });
+
+    expect(await client.jobs.get({ id })).toMatchObject({ output: 1_000_000 });
+  }, 30_000);
+
+  test("a failed job's files outlast a sweep, so it can be resumed, and go once its Batch is cancelled", async () => {
+    system.model.setResponses([reply("Counting is tedious."), reply("Still tedious.")]);
+    const client = await system.clientWithNewJobsKey();
+    const { id } = await submitJob(client, SUBMISSION);
+    await untilStatus(client, id, "failed");
+    await runSweep();
+    await client.jobs.resume({ id });
+    await untilStatus(client, id, "failed");
+    const job = await client.jobs.get({ id });
+    // Not `journalLost`: it carried on from its files.
+    expect(job).toMatchObject({ failure: { reason: "noOutput" } });
+    const jobDir = path.dirname(system.workspace(id));
+    await access(jobDir);
+
+    assert(job.batchId, "The job names no Batch");
+    await client.batches.cancel({ id: job.batchId });
+    await runSweep();
+    // A Runner that connects syncs at once.
+    await system.stopRunner();
+    await system.startRunner();
+
+    await vi.waitFor(() => expect(access(jobDir)).rejects.toMatchObject({ code: "ENOENT" }), {
+      timeout: 20_000,
+    });
+  }, 40_000);
+
+  test("deleting a finished job removes its content at once and its files from its host once its Runner confirms", async () => {
+    system.model.setResponses([reply("Counting is tedious.")]);
+    const client = await system.clientWithNewJobsKey();
+    const { id } = await submitJob(client, SUBMISSION);
+    await untilStatus(client, id, "failed");
     const jobDir = path.dirname(system.workspace(id));
     await access(jobDir);
 
     const deleted = await client.jobs.delete({ id });
 
     expect(deleted).toMatchObject({
-      status: "succeeded",
+      status: "failed",
       deletedAt: expect.any(Date),
       pendingControl: { type: "delete", requestedAt: expect.any(Date) },
     });
-    expect(deleted).not.toHaveProperty("output");
     await expect(client.jobs.events({ id })).rejects.toMatchObject({ code: "NOT_FOUND" });
     await vi.waitFor(
       () => expect(client.jobs.get({ id })).rejects.toMatchObject({ code: "NOT_FOUND" }),
@@ -320,10 +370,10 @@ describe("with a Runner", () => {
   }, 30_000);
 
   test("a job deleted while its Runner is away reads as deleted, and a repeated delete returns it, until the Runner is back", async () => {
-    system.model.setResponses([callTool("submit_output", { value: 1_000_000 })]);
+    system.model.setResponses([reply("Counting is tedious.")]);
     const client = await system.clientWithNewJobsKey();
     const { id } = await submitJob(client, SUBMISSION);
-    await untilStatus(client, id, "succeeded");
+    await untilStatus(client, id, "failed");
     await system.stopRunner();
 
     const deleted = await client.jobs.delete({ id });
@@ -341,9 +391,19 @@ describe("with a Runner", () => {
 
   // Last in the file: it removes the Runner the others share.
   test("jobs can be listed by Runner and status, and removing the Runner ends the jobs it held and releases its finished jobs", async () => {
+    system.model.setResponses([callTool("submit_output", { value: 1_000_000 })]);
+    const client = await system.clientWithNewJobsKey();
+    const { id: succeeded } = await submitJob(client, SUBMISSION);
+    await untilStatus(client, succeeded, "succeeded");
+    await vi.waitFor(
+      () =>
+        expect(access(path.dirname(system.workspace(succeeded)))).rejects.toMatchObject({
+          code: "ENOENT",
+        }),
+      { timeout: 10_000 },
+    );
     const tedious = reply("Counting is tedious.");
     system.model.setResponses([tedious, tedious, tedious]);
-    const client = await system.clientWithNewJobsKey();
     const { id: finished } = await submitJob(client, SUBMISSION);
     const { id: resumed } = await submitJob(client, SUBMISSION);
     const { id: deleting } = await submitJob(client, SUBMISSION);
@@ -375,6 +435,7 @@ describe("with a Runner", () => {
     expect(removed.jobsWithFilesLeft).toEqual(
       expect.arrayContaining([finished, running, cancelling, resumed, deleting]),
     );
+    expect(removed.jobsWithFilesLeft).not.toContain(succeeded);
     for (const id of [running, resumed]) {
       expect(await client.jobs.get({ id })).toMatchObject({
         status: "failed",

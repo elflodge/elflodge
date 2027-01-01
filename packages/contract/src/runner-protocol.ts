@@ -121,7 +121,8 @@ export type Run = z.infer<typeof runSchema>;
 
 /**
  * The hub's answer to a sync or a report: the full desired state of the Runner's jobs, and the
- * deleted jobs whose files it is to delete from its host, every run's.
+ * jobs whose files it is to delete from its host, every run's: deleted jobs, and jobs that can never
+ * be resumed. Not always all of them: the rest follow as it reports these deleted.
  */
 export const desiredStateSchema = z.object({
   runs: z.array(runSchema),

@@ -1317,9 +1317,10 @@ async function recordUsageOfEnd(trx: Transaction<Database>, jobId: JobId) {
  * row goes, and with it its Input files, events and progress, and the blobs of its Input files that
  * nothing else uses, no other job and no upload of them under seven days old; its latest Usage
  * record is marked deleted, as its tombstone; and the deletion of its files from its host is
- * recorded for its Runner, unless no Runner holds any of the job, as when none was sent it or none
- * started it. A repeat while that deletion waits returns the job again, as Kubernetes returns a pod
- * already being deleted; once the deletion is done, the job is not found.
+ * recorded for its Runner, unless no Runner holds any of the job, as when none was sent it, none
+ * started it, or its Runner has removed the files already. A repeat while that deletion waits
+ * returns the job again, as Kubernetes returns a pod already being deleted; once the deletion is
+ * done, the job is not found.
  */
 export function deleteJob(jobId: JobId) {
   return Effect.gen(function* () {
@@ -1332,6 +1333,7 @@ export function deleteJob(jobId: JobId) {
           .select((eb) => [
             "job.status",
             "job.runnerId",
+            "job.runnerFilesStatus",
             // A removed Runner's host is beyond the hub's reach, so its files are abandoned at once.
             // The Runner's row is locked while the deletion is recorded, so a removal of the
             // Runner sees it and abandons it in turn.
@@ -1359,6 +1361,9 @@ export function deleteJob(jobId: JobId) {
                 : "The job is not finished; cancel it first",
           };
         }
+        // The Runner that may still hold files of the job, and whether it is to delete them.
+        const holderId = job.runnerFilesStatus === "removed" ? null : job.runnerId;
+        const deletionOwed = holderId !== null && job.runnerExists;
         // Locked before the job's files go, through which they are found.
         const blobs = await lockJobBlobs(trx, jobId);
         // One statement marks the Usage record deleted, records the deletion the Runner owes with a
@@ -1368,13 +1373,13 @@ export function deleteJob(jobId: JobId) {
             qb
               .updateTable("usageRecord")
               .set(
-                job.runnerId === null
+                holderId === null
                   ? {
                       deletedAt: now,
                       hostDeletionOutcome: "notRequired",
                       hostDeletionOutcomeAt: now,
                     }
-                  : job.runnerExists
+                  : deletionOwed
                     ? { deletedAt: now }
                     : {
                         deletedAt: now,
@@ -1415,7 +1420,7 @@ export function deleteJob(jobId: JobId) {
               .expression((eb) =>
                 eb
                   .selectFrom("usage")
-                  .innerJoin("runner", (join) => join.on("runner.id", "=", job.runnerId))
+                  .innerJoin("runner", (join) => join.on("runner.id", "=", holderId))
                   .select([
                     ...DELETED_JOB_COLUMNS.map((column) => `usage.${column}` as const),
                     "usage.organizationId",
@@ -1433,8 +1438,8 @@ export function deleteJob(jobId: JobId) {
           .executeTakeFirstOrThrow();
         await deleteUnusedBlobs(trx, blobs);
         return {
-          deleted: toDeletedJob(snapshot, now, job.runnerExists ? now : null),
-          hint: job.runnerExists ? (job.runnerId ?? undefined) : undefined,
+          deleted: toDeletedJob(snapshot, now, deletionOwed ? now : null),
+          hint: deletionOwed ? holderId : undefined,
         };
       }),
     );
@@ -1444,6 +1449,59 @@ export function deleteJob(jobId: JobId) {
     return { job: deleted.deleted, hint: deleted.hint };
   });
 }
+
+/**
+ * How many jobs one statement of `sweepRunnerFiles` marks: few enough to stay far below Hyperdrive's
+ * 60 seconds for a query, and many enough that the first sweep after an upgrade reads the jobs only
+ * a few times.
+ */
+const RUNNER_FILES_SWEEP_BATCH = 10_000;
+
+/**
+ * Asks Runners to remove the files of finished jobs that can never be resumed, as `controlJob`
+ * decides it: those that succeeded, those whose Batch is cancelled, and those that ended before they
+ * started, as when an Input file did not arrive. A removed Runner can be asked nothing. A job being
+ * changed meanwhile is left to the next sweep.
+ */
+export const sweepRunnerFiles = Db.use((database) =>
+  database.query(async (db) => {
+    for (;;) {
+      const { numUpdatedRows } = await db
+        .with("closed", (qb) =>
+          qb
+            .selectFrom("job")
+            .innerJoin("batch", "batch.uid", "job.batchUid")
+            .select("job.id")
+            .where("job.status", "in", FINAL_STATUSES)
+            .where("job.runnerFilesStatus", "is", null)
+            .where((eb) =>
+              eb.or([
+                eb("job.status", "=", "succeeded"),
+                eb("batch.cancelledAt", "is not", null),
+                eb("job.startedAt", "is", null),
+              ]),
+            )
+            .where((eb) =>
+              eb.exists(
+                eb
+                  .selectFrom("runner")
+                  .select("runner.id")
+                  .whereRef("runner.id", "=", "job.runnerId"),
+              ),
+            )
+            .limit(RUNNER_FILES_SWEEP_BATCH)
+            .forUpdate("job")
+            .skipLocked(),
+        )
+        .updateTable("job")
+        .from("closed")
+        .set({ runnerFilesStatus: "removing" })
+        .whereRef("job.id", "=", "closed.id")
+        .executeTakeFirst();
+      if (numUpdatedRows < RUNNER_FILES_SWEEP_BATCH) return;
+    }
+  }),
+);
 
 /** What a deleted job reads from: the snapshot the deletion its Runner owes keeps. */
 const DELETED_JOB_COLUMNS = [
@@ -1574,12 +1632,13 @@ export function deleteRunnerWithItsWork(runnerId: RunnerId) {
           .set({ hostDeletionOutcome: "abandoned", hostDeletionOutcomeAt: now })
           .whereRef("u.id", "=", "a.usageRecordId")
           .execute();
-        // Its jobs not yet deleted, and its deleted jobs whose files were abandoned, here or by a
-        // delete that found the Runner gone.
+        // Its jobs not yet deleted whose files it has not confirmed removing, and its deleted jobs
+        // whose files were abandoned, here or by a delete that found the Runner gone.
         const withFilesLeft = await trx
           .selectFrom("job")
           .select("id as jobId")
           .where("runnerId", "=", runnerId)
+          .where("runnerFilesStatus", "is distinct from", "removed")
           .unionAll((eb) =>
             eb
               .selectFrom("usageRecord")

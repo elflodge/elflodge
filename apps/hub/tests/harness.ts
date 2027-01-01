@@ -28,6 +28,7 @@ import {
   runnerHttpContract,
   runnerRequests,
 } from "contract";
+import { Effect } from "effect";
 import getPort from "get-port";
 import { sql } from "kysely";
 import { startRunner, type Runner as RunnerProcess, type StartRunnerOptions } from "runner";
@@ -37,10 +38,11 @@ import WebSocket from "ws";
 import * as z from "zod/mini";
 
 import { offlineAuthOptions } from "../src/auth/options.ts";
-import { DB_SCHEMA, openDatabase } from "../src/db/database.ts";
+import { Db, DB_SCHEMA, openDatabase } from "../src/db/database.ts";
 import { JobId, RunnerId } from "../src/db/types.ts";
 import { GONE_AFTER_MS } from "../src/runners.ts";
 import { setUpOrganization } from "../src/setup.ts";
+import { sweep } from "../src/sweep.ts";
 import { SCRIPTED_MODEL, SCRIPTED_MODELS, scriptedModel } from "./scripted-model.ts";
 
 /** Match the fields a caller reads from the body of an oRPC error response. */
@@ -231,6 +233,16 @@ export async function submitJob(client: ApiClient, job: OneJob) {
 /** Waits until the job `id` has `status`. */
 export async function untilStatus(client: ApiClient, id: string, status: string, timeout = 10_000) {
   await expect.poll(async () => (await client.jobs.get({ id })).status, { timeout }).toBe(status);
+}
+
+/** Runs the hub's hourly sweep now, on the test run's database. */
+export async function runSweep() {
+  await using db = openDatabase(inject("databaseUrl"));
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      return yield* Effect.provideService(sweep, Db, yield* Db.make(db));
+    }),
+  );
 }
 
 /** Deletes all rows from the hub's tables, keeping the schema and the record of applied migrations. */

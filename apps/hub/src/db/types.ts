@@ -24,6 +24,7 @@ export type { Batch as BatchRow, NewBatch } from "./generated/elflodge/Batch.ts"
 export type { default as BatchPausedBy } from "./generated/elflodge/BatchPausedBy.ts";
 export type { JobProgress as JobProgressRow } from "./generated/elflodge/JobProgress.ts";
 export type { default as JobStatus } from "./generated/elflodge/JobStatus.ts";
+export type { default as RunnerFilesStatus } from "./generated/elflodge/RunnerFilesStatus.ts";
 export type { default as JobControl } from "./generated/elflodge/JobControl.ts";
 export type { default as JobFailureReason } from "./generated/elflodge/JobFailureReason.ts";
 export type { default as SubmitterKind } from "./generated/elflodge/SubmitterKind.ts";
