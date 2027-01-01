@@ -525,8 +525,8 @@ function resumableUntilOf(
     .end();
 }
 
-/** Whether the hub prunes finished jobs: one with room for them archives them instead. */
-const hubPrunes = FileStore.useSync(({ unbounded }) => !unbounded);
+/** Whether the hub prunes finished jobs, rather than archiving them. */
+export const hubPrunes = FileStore.useSync(({ prunes }) => prunes);
 
 /** The statuses of a job that has not ended. */
 export const UNFINISHED = ["queued", "running", "paused"] as const satisfies readonly JobStatus[];

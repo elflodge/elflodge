@@ -1,6 +1,7 @@
-import { afterAll, assert, beforeAll, describe, expect, inject, test } from "vite-plus/test";
+import { Duration } from "effect";
+import { afterAll, assert, beforeAll, describe, expect, inject, test, vi } from "vite-plus/test";
 
-import { DB_SCHEMA, openDatabase } from "../src/db/database.ts";
+import { DB_SCHEMA, openDatabase, plusDuration } from "../src/db/database.ts";
 import { JobId } from "../src/db/types.ts";
 import {
   type ApiClient,
@@ -50,6 +51,27 @@ async function everyReading(client: ApiClient, id: string) {
   return readings;
 }
 
+/** Dates the end the hub recorded of the job `id` back by `days`. */
+async function endedDaysAgo(id: string, days: number) {
+  await using db = openDatabase(inject("databaseUrl"));
+  await db
+    .withSchema(DB_SCHEMA)
+    .updateTable("usageRecord")
+    .set((eb) => ({ recordedAt: plusDuration(eb.ref("recordedAt"), Duration.days(-days)) }))
+    .where("jobId", "=", JobId(id))
+    .execute();
+}
+
+async function hasEvents() {
+  await using db = openDatabase(inject("databaseUrl"));
+  const row = await db
+    .withSchema(DB_SCHEMA)
+    .selectFrom("jobEventChunk")
+    .select("jobId")
+    .executeTakeFirst();
+  return row !== undefined;
+}
+
 async function stored(id: string) {
   await using db = openDatabase(inject("databaseUrl"));
   const tables = db.withSchema(DB_SCHEMA);
@@ -82,23 +104,21 @@ describe.skipIf(inject("hub") !== "workers")("a hub with a bucket", () => {
   });
 
   test("moves a closed job's input and events there, which read as before, until it is deleted", async () => {
-    // Over 1 MiB of events, in characters of three bytes, in several reports, so that the archive has
-    // more than one part.
-    const long = "图".repeat(40_000);
     system.model.setResponses([
       callTool("bash", { command: "mkdir -p artifacts && printf Drawn. > artifacts/chart.txt" }),
-      ...Array.from({ length: 10 }, () => callTool("bash", { command: `sleep 0.5; : ${long}` })),
-      callTool("submit_output", { value: "Done." }),
+      // Over 1 MiB, in characters of several bytes, and in a later report than the events before it, so
+      // that the archive has more than one part.
+      async () => {
+        await vi.waitUntil(hasEvents, 10_000);
+        return callTool("submit_output", { value: "图".repeat(360_000) });
+      },
     ]);
     const client = await system.clientWithNewJobsKey();
     const given = "The figures to draw.";
     await uploadContent(client, given);
     const { id: batchId } = await client.batches.create({
-      agent: {
-        outputContract: { schema: { type: "string" } },
-        // The long calls are priced, and sent again with each later one.
-        modelBudgetUsd: 10,
-      },
+      // The long output is priced.
+      agent: { outputContract: { schema: { type: "string" } }, modelBudgetUsd: 10 },
     });
     const input = 'Dessine "l’été"\nen été.';
     const files = [{ path: "figures.txt", ...blobRef(given) }];
@@ -114,6 +134,8 @@ describe.skipIf(inject("hub") !== "workers")("a hub with a bucket", () => {
     expect(inputs).toMatchObject({ input });
     expect(job).not.toHaveProperty("pruneAfter");
 
+    // Older than a hub with a folder keeps jobs whole.
+    await endedDaysAgo(id, 31);
     await runSweep();
     const { digest, ...rest } = await stored(id);
     assert(digest);

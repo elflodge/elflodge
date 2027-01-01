@@ -91,8 +91,6 @@ export default interface JobTable {
   prunedAt: ColumnType<Date | null, Date | string | null, Date | string | null>;
 
   archiveSha256: ColumnType<BlobSha256 | null, BlobSha256 | null, BlobSha256 | null>;
-
-  archivedInputBytes: ColumnType<number | null, number | null, number | null>;
 }
 
 export type Job = Selectable<JobTable>;

@@ -16,7 +16,7 @@ import { FileStore } from "../file-store.ts";
 export function folderStoreLayer(root: string): Layer.Layer<FileStore, Error> {
   const fileAt = (key: string) => path.join(root, key);
   const store = {
-    unbounded: false,
+    prunes: true,
     put: (key, _sizeBytes, body) =>
       Effect.tryPromise(async (signal) => {
         const file = fileAt(key);

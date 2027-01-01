@@ -1,9 +1,8 @@
-import { Effect } from "effect";
+import { Boolean, Effect } from "effect";
 
 import { sweepUnusedBlobs } from "./blobs.ts";
-import { FileStore } from "./file-store.ts";
 import { sweepInvitations } from "./invitations.ts";
-import { archiveJobs, pruneJobs, sweepRunnerFiles } from "./jobs.ts";
+import { archiveJobs, hubPrunes, pruneJobs, sweepRunnerFiles } from "./jobs.ts";
 
 /**
  * Removes what nothing uses any longer: the bulky data of old finished jobs, then unused Blob
@@ -14,12 +13,13 @@ import { archiveJobs, pruneJobs, sweepRunnerFiles } from "./jobs.ts";
  */
 export const sweep = Effect.validate(
   [
-    FileStore.use(({ unbounded }) => (unbounded ? Effect.void : pruneJobs)),
+    Effect.when(pruneJobs, hubPrunes),
     sweepUnusedBlobs,
     sweepInvitations,
     sweepRunnerFiles,
-    // Last, as it can take all the time a sweep has.
-    FileStore.use(({ unbounded }) => (unbounded ? archiveJobs : Effect.void)),
+    // Last, as it can take all the time a sweep has. Cloudflare stops a Cron Trigger after 15 minutes:
+    // the job then being archived stays as it was for the next sweep.
+    Effect.when(archiveJobs, Effect.map(hubPrunes, Boolean.not)),
   ],
   Effect.sandbox,
   { discard: true },

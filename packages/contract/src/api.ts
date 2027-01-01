@@ -1471,7 +1471,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           method: "GET",
           path: "/jobs/{id}/inputs",
           description:
-            "Reads what a job gave its Batch's agent to work on, which never changes: its input text and the list of its Input files. Submitting one of the files again takes its `path`, `digest` and `sizeBytes`. `GET /batches/{id}/agent` reads what the agent was told. Not found once the job is deleted, and gone once it is pruned.",
+            "Reads what a job gave its Batch's agent to work on, which never changes: its input text and the list of its Input files. Submitting one of the files again takes its `path`, `digest` and `sizeBytes`. `GET /batches/{id}/agent` reads what the agent was told. Not found once the job is deleted, and gone once it is pruned, which its `pruneAfter` dates.",
         }),
         ...byKeyOrMember({ job: ["read"] }),
       )
@@ -1486,7 +1486,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           outputStructure: "detailed",
           responseBodyHint: "octet-stream",
           description:
-            "Downloads one of a job's Input files, as it was uploaded, by its path in the job's `inputs`. A browser shows a file whose entry there has an `inlineMediaType`, text always as plain text, and saves any other. Not found once the job is deleted, and gone once it is pruned.",
+            "Downloads one of a job's Input files, as it was uploaded, by its path in the job's `inputs`. A browser shows a file whose entry there has an `inlineMediaType`, text always as plain text, and saves any other. Not found once the job is deleted, and gone once it is pruned, which its `pruneAfter` dates.",
         }),
         ...byKeyOrMember({ job: ["read"] }),
       )
@@ -1584,7 +1584,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           method: "DELETE",
           path: "/jobs/{id}",
           description:
-            "Deletes a finished job and answers with the job as it now reads. Its content goes from the hub at once, its Input files' Blobs included unless an upload under seven days old still holds them, and from its host once its Runner has deleted its journal and Workspace; until then the job reads without its content, with `deletedAt` and a waiting `delete`, and then as not found. Its Usage record stays, and so does its Batch, with the agent's instructions and Output contract. An unfinished job is refused: cancel it first.",
+            "Deletes a finished job and answers with the job as it now reads. Its content goes from the hub at once, except that files, and the input and events a hub with a bucket has archived, go within the hour, and a file only once no upload under seven days old holds it. It goes from its host once its Runner has deleted its journal and Workspace; until then the job reads without its content, with `deletedAt` and a waiting `delete`, and then as not found. Its Usage record stays, and so does its Batch, with the agent's instructions and Output contract. An unfinished job is refused: cancel it first.",
         }),
         ...byKeyOrMember({ job: ["delete"] }),
       )

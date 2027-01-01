@@ -22,10 +22,10 @@ export class FileStore extends Context.Service<
   FileStore,
   {
     /**
-     * Whether files have room of their own, as in a bucket, rather than the hub's disk: finished jobs
-     * are then archived there for good (ADR 0059), and otherwise pruned after a while (ADR 0058).
+     * Whether the hub prunes finished jobs, as files on its own disk would fill it (ADR 0058). Where
+     * files have room of their own, it archives the jobs there for good instead (ADR 0059).
      */
-    readonly unbounded: boolean;
+    readonly prunes: boolean;
     /**
      * Keeps the `sizeBytes` bytes that `body` carries under `key`, reading them no faster than the
      * store takes them. Once it succeeds, they outlast a crash of the hub. One that fails can leave
@@ -58,7 +58,7 @@ export function bucketStoreLayer(
     Effect.gen(function* () {
       const s3 = yield* S3;
       return {
-        unbounded: true,
+        prunes: false,
         put: (Key, sizeBytes, body) =>
           s3
             .putObject({

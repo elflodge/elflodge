@@ -2,18 +2,12 @@ import { type Kysely, sql } from "kysely";
 
 export async function up(db: Kysely<unknown>): Promise<void> {
   const schema = db.schema.withSchema("elflodge");
-  // A closed job's input text and events leave the database for one file in the bucket (ADR 0059):
-  // the blob `archiveSha256`, whose first `archivedInputBytes` bytes are the line with the input.
+  // The blob that holds a closed job's input text and events, which then leave the database
+  // (ADR 0059). Null while they are here: until the job is closed, and where files are in a folder.
   await schema
     .alterTable("job")
-    .addColumn("archiveSha256", "bytea", (column) => column.references("elflodge.blob.sha256"))
-    .addColumn("archivedInputBytes", "integer")
-    .execute();
-  await schema
-    .alterTable("job")
-    .addCheckConstraint(
-      "job_archive_check",
-      sql`"archiveSha256" is not null or "archivedInputBytes" is null`,
+    .addColumn("archiveSha256", "bytea", (column) =>
+      column.references("elflodge.blob.sha256").onDelete("restrict"),
     )
     .execute();
   // Finds the job that uses a blob, for the sweep and for the foreign key.

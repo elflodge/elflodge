@@ -369,14 +369,14 @@ export function archiveUploadOf(sha256: Expression<BlobSha256 | null>) {
 
 /** The text in `range` of the published upload `uploadId`. */
 export function readUploadText(uploadId: UploadId, range: ByteRange) {
-  return FileStore.use((files) => files.get(fileKey(uploadId), range)).pipe(
+  return readUpload(uploadId, range).pipe(
     Effect.flatMap((body) => Effect.promise(() => new Response(body).text())),
   );
 }
 
-/** The bytes of the published upload `uploadId`, read as they are asked for. */
-export function readUpload(uploadId: UploadId) {
-  return FileStore.use((files) => files.get(fileKey(uploadId)));
+/** The bytes of the published upload `uploadId`, or those of `range`, read as they are asked for. */
+export function readUpload(uploadId: UploadId, range?: ByteRange) {
+  return FileStore.use((files) => files.get(fileKey(uploadId), range));
 }
 
 /**

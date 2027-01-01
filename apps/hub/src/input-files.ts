@@ -204,7 +204,22 @@ export function readJobInputs(jobId: JobId) {
           "job.input",
           "job.prunedAt",
           archiveUploadOf(eb.ref("job.archiveSha256")).as("archiveId"),
-          "job.archivedInputBytes",
+          // The input's line, which the archive begins with, ends where its events begin.
+          eb
+            .selectFrom("blob")
+            .select((archive) =>
+              archive.fn
+                .coalesce(
+                  archive
+                    .selectFrom("jobEventChunk")
+                    .select((chunk) => chunk.fn.min("startByte").as("startByte"))
+                    .whereRef("jobEventChunk.jobId", "=", "job.id"),
+                  "blob.originalSizeBytes",
+                )
+                .as("inputBytes"),
+            )
+            .whereRef("blob.sha256", "=", "job.archiveSha256")
+            .as("archivedInputBytes"),
           jsonArrayFrom(
             eb
               .selectFrom("inputFile")
