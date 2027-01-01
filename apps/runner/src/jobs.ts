@@ -295,8 +295,7 @@ export class JobRunner {
         job.stopping.openUnsafe();
       }
     }
-    // A run no longer listed stops, closing its journal, before its
-    // job's files go.
+    // A run no longer listed stops, closing its journal, before its job's files go.
     const listed = new Set(desired.runs.map((run) => run.runId));
     for (const [key, job] of this.#held) {
       if (listed.has(key)) continue;

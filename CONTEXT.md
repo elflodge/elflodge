@@ -160,7 +160,7 @@ A Runner's sign-in to a model provider, used in place of the provider's key; a R
 _Avoid_: log in, OAuth token
 
 **Workspace**:
-A job's files and the place its commands run, provided by its execution environment and owned by the job's runner; it survives restarts, and is removed once the job can never be resumed: when it succeeds, when its Batch is cancelled, or when it is deleted. Not the OS sandbox its commands run in (ADR 0027).
+A job's files and the place its commands run, provided by its execution environment and owned by the job's runner; it survives restarts, and is removed once the job can never be resumed, as when it succeeds or its Batch is cancelled, or when it is deleted. Not the OS sandbox its commands run in (ADR 0027).
 _Avoid_: job directory
 
 **Execution environment**:
