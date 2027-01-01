@@ -17,11 +17,11 @@ A model is a provider and a model ID, with a thinking level beside them, exactly
 
 ## Which level runs
 
-A model has some of Pi's levels, not all. Given one it lacks, Pi runs another without saying so: most of its provider code takes the next level up, or else the next one down, and its code for Anthropic's models follows a rule of its own. Across Pi's models the substitute is mostly a higher level: on about a third of them, a job asked to run with thinking `off` would think, and cost more. So no job reaches Pi at a level its model lacks, and the level a Batch shows is the one its jobs run at.
+A model has some of Pi's levels, not all. Given one it lacks, Pi runs another without saying so: most of its provider code takes the next level up, or else the next one down, and its code for Anthropic's models follows a rule of its own. On about a third of Pi's models, a job asked to run with thinking `off` would think, and cost more. So the hub sends no job at a level its model lacks, and the level a Batch shows is the one its jobs run at, unless an extension its Runner's operator installed changes it.
 
 - **Runners report the levels**, as they make the calls: the hub may run another version of Pi. Where Runners differ on a model, each level that one of them has is offered, and a job goes only to a Runner that has its level.
 - **A level the caller names is a requirement.** The hub refuses one the model lacks and lists those it has, before anything is spent.
-- **A level nobody names is the hub's to pick**, as a caller should not need to know which models think: `medium`, as Pi's coding agent starts on, or the nearest level the model has, higher first. The Batch stores it, so it holds for all its jobs.
+- **A level nobody names is the hub's to pick**, as a caller should not need to know which models think: `medium`, as Pi's coding agent starts on, or on a model without it the next level up that it has, or else the next down. The Batch stores it, so it holds for all its jobs.
 - **The default model may be set without a level**, as `stack start --model` does: each Batch then gets the level the hub picks. One set with a level is held to it like a caller's.
 
 ## What is refused and what waits

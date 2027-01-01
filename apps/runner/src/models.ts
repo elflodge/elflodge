@@ -5,7 +5,7 @@ import {
 } from "@earendil-works/pi-ai";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import type { AvailableModels } from "contract";
-import { Effect, type Scope } from "effect";
+import { Effect, Record, type Scope } from "effect";
 import ensureError from "ensure-error";
 
 // The Runner's Pi models: a Pi coding-agent `ModelRuntime` for each job, one for what the Runner
@@ -124,8 +124,11 @@ export function offeredModels(
       Effect.tryPromise({
         try: async (signal) => {
           const available = await models.getAvailable(provider, { signal });
-          const levels = available.map((model) => [model.id, getSupportedThinkingLevels(model)]);
-          return [provider, Object.fromEntries(levels)] as const;
+          const levels = Record.fromIterableWith(available, (model) => [
+            model.id,
+            getSupportedThinkingLevels(model),
+          ]);
+          return [provider, levels] as const;
         },
         catch: ensureError,
       }),

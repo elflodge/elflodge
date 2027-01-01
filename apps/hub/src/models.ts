@@ -38,7 +38,10 @@ export function recordAvailableModels(runnerId: RunnerId, availableModels: Avail
   ).pipe(Effect.asVoid);
 }
 
-/** Every model `offered` holds, a row for each of its levels, as `provider`, `modelId` and `thinkingLevel`. */
+/**
+ * Every model `offered` holds, a row for each of its levels, as `provider`, `modelId` and
+ * `thinkingLevel`.
+ */
 export function modelsIn(offered: Expression<AvailableModels>) {
   const eb = expressionBuilder<Database>();
   return eb
@@ -179,7 +182,7 @@ const AGENT_MODEL_PATH = ["agent", "model"];
  * are for a new Batch alone: a creation repeated under its ID finds its Batch whatever is offered by
  * then. Throws `InvalidInput` when the agent names no model and there is no default.
  */
-export async function settleModel(
+export async function modelForNewBatch(
   db: Kysely<Database>,
   agent: Agent,
 ): Promise<{ settings: ModelSettings; problems: InputProblem[] }> {
@@ -208,6 +211,8 @@ export async function settleModel(
   const settings = {
     provider,
     modelId,
+    // The last only where no Runner offers the model: a repeated creation still has to reach its
+    // Batch, and a new one is refused.
     thinkingLevel: named ?? offered.defaultThinkingLevel ?? DEFAULT_THINKING_LEVEL,
   };
   const inWords = `model ${JSON.stringify(modelId)} of the provider ${JSON.stringify(provider)}`;

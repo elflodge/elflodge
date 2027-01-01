@@ -68,7 +68,7 @@ elflodge models list
 elflodge batches submit jobs.jsonl --output-schema schema.json --provider openrouter --model openrouter/free --thinking low
 ```
 
-All jobs of a Batch run on one model, which the Batch names as Pi does, by provider and model ID. In JSON, that is the agent's `"model": {"provider": "openrouter", "modelId": "openrouter/free"}` and `"thinkingLevel": "low"`, for `jobs submit` too. A Batch that names no model takes the default model of that moment and keeps it. A model given without a thinking level gets `medium`, or the nearest level it has, higher first; a level given alone applies to the default model.
+All jobs of a Batch run on one model, which the Batch names as Pi does, by provider and model ID. In JSON, that is the agent's `"model": {"provider": "openrouter", "modelId": "openrouter/free"}` and `"thinkingLevel": "low"`, for `jobs submit` too. A Batch that names no model takes the default model of that moment and keeps it. A level given alone applies to the default model. With none given, the Batch takes the level set with the default model, if it takes that model and a level was set with it, and otherwise `medium`, or on a model without it the next level up, or else down.
 
 `models list` prints `{ models, defaultModel }`: the models your Runners offer, each with whether a Runner offering it is `connected`, whether its jobs can search the web (`webSearch`), the `thinkingLevels` it has and the one it gets when you name none (`defaultThinkingLevel`), and the default, or null. The hub refuses a Batch on a model no Runner offers, or at a level the model lacks. When only disconnected Runners offer it, its jobs stay `queued` with `blockedBy: "modelUnavailable"` until one connects. The API key needs `job:read`.
 

@@ -151,7 +151,7 @@ function openEnum<E extends Record<string, string>, B extends string>(
 
 const openBlockedBySchema = openEnum(blockedBySchema, "UnknownBlockedBy").check(
   z.describe(
-    "What blocks a queued job. `batchPausedByCaller` means a caller paused its Batch. `batchPausedByBreaker` means the failure breaker paused its Batch. `batchCanary` means at least one job in its Batch's Canary has not finished. `spendLimit` means the Organization's monthly spend limit leaves less than the job may still cost under its model budget. `modelUnavailable` means no connected Runner that may take the job offers its Batch's model; a job that has started waits for its own Runner. New values may be added. Show an unfamiliar value as unknown to this client version.",
+    "What blocks a queued job. `batchPausedByCaller` means a caller paused its Batch. `batchPausedByBreaker` means the failure breaker paused its Batch. `batchCanary` means at least one job in its Batch's Canary has not finished. `spendLimit` means the Organization's monthly spend limit leaves less than the job may still cost under its model budget. `modelUnavailable` means no connected Runner that may take the job offers its Batch's model at its thinking level; a job that has started waits for its own Runner. New values may be added. Show an unfamiliar value as unknown to this client version.",
   ),
 );
 export type OpenBlockedBy = z.infer<typeof openBlockedBySchema>;
@@ -308,10 +308,10 @@ const jobBaseSchema = z.object({
    * `batchPausedByBreaker` means the failure breaker paused its Batch. `batchCanary` means at
    * least one job in its Batch's Canary has not finished. `spendLimit` means the Organization's
    * monthly spend limit leaves less than the job may still cost. `modelUnavailable` means no
-   * connected Runner that may take the job offers its Batch's model; a job that has started waits
-   * for its own Runner. This applies before the job is sent, including after a resume. The job
-   * stays `queued` and is sent once nothing blocks it and a Runner has room. New values may be
-   * added. Show an unfamiliar value as unknown to this client version.
+   * connected Runner that may take the job offers its Batch's model at its thinking level; a job
+   * that has started waits for its own Runner. This applies before the job is sent, including after
+   * a resume. The job stays `queued` and is sent once nothing blocks it and a Runner has room. New
+   * values may be added. Show an unfamiliar value as unknown to this client version.
    */
   blockedBy: z.optional(openBlockedBySchema),
   /**
@@ -402,7 +402,7 @@ export const agentSchema = z
     thinkingLevel: z.optional(
       thinkingLevelSchema.check(
         z.describe(
-          "How hard the model thinks before it answers, on Pi's scale: a level the model has, as `GET /models` lists them. Left out, it is the level set with the default model when `model` is left out too, and the model's `defaultThinkingLevel` otherwise.",
+          "How hard the model thinks before it answers, on Pi's scale: a level the model has, as `GET /models` lists them. Left out, it is the level set with the default model, if the Batch takes that model and a level was set with it, and otherwise the model's `defaultThinkingLevel`.",
         ),
       ),
     ),
@@ -952,7 +952,7 @@ export const modelsSchema = z
         thinkingLevels: z.array(thinkingLevelSchema),
         /**
          * The level a new Batch on it gets when none is named: `medium`, or, on a model without it,
-         * the next level up that it has, or else the next down.
+         * the next one up that it has, or else the next one down.
          */
         defaultThinkingLevel: thinkingLevelSchema,
       }),

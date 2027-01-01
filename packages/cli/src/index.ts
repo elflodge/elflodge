@@ -1388,7 +1388,7 @@ function submitBatchCommand() {
           ),
           thinking: agentSchema.shape.thinkingLevel.check(
             z.describe(
-              "How hard the model thinks before it answers: a level the model has. Left out, it is the level set with the default model without --model, and with it medium, or the nearest level the model has.",
+              "How hard the model thinks before it answers: a level the model has. Left out, it is the level set with the default model, if the Batch takes that model and a level was set with it, and otherwise medium, or on a model without it the next one up, or else down.",
             ),
           ),
           id: batchCreationSchema.shape.id.check(

@@ -40,13 +40,14 @@ export function ModelAvailability(props: {
       {(offered) => (
         <Show
           when={lacking(offered)}
+          keyed
           fallback={
             <Show when={!offered.connected}>
               <span class="text-unknown">Runner not connected</span>
             </Show>
           }
         >
-          <span class="text-destructive">No Runner offers it at {lacking(offered)}</span>
+          {(level) => <span class="text-destructive">No Runner offers it at {level}</span>}
         </Show>
       )}
     </Show>

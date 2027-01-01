@@ -128,13 +128,13 @@ export function ModelFields(props: {
     if (own !== undefined) return own;
     return props.setting?.current?.thinkingLevel ?? "";
   };
-  // A level the newly chosen model lacks goes back to the default one, as the hub would refuse it.
-  // Nothing else takes a level away, so what a send repeats is what the member saw.
+  // The level shown stays with the model chosen beside it, whatever default is set meanwhile, but
+  // one the model lacks, which the hub would refuse, goes back to the default one.
   const pickModel = (next: Model | null) => {
     setPicked(next);
     const levels = standingOf(next)?.thinkingLevels;
     const level = chosenLevel();
-    if (level && levels && !levels.includes(level)) setPickedLevel("");
+    setPickedLevel(level && levels && !levels.includes(level) ? "" : level);
   };
   const byProvider = createMemo(() => Map.groupBy(offered(), (each) => each.provider));
   // What the hub gives a Batch that names no level: the one set with the default model, if the

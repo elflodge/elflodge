@@ -54,10 +54,10 @@ export function DefaultModel(props: { models: Models; canSet: boolean }) {
                 <ModelName model={model} />
               </span>
               {/* Set without a level, a Batch gets the model's own, known while a Runner offers it. */}
-              <Show when={model.thinkingLevel ?? standing()?.defaultThinkingLevel}>
+              <Show when={model.thinkingLevel ?? standing()?.defaultThinkingLevel} keyed>
                 {(level) => (
                   <span>
-                    <span class="unit">thinking</span> {level()}
+                    <span class="unit">thinking</span> {level}
                   </span>
                 )}
               </Show>

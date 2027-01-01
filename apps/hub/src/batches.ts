@@ -64,7 +64,7 @@ import {
   UNFINISHED,
   USAGE_COPIED_COLUMNS,
 } from "./jobs.ts";
-import { settleModel } from "./models.ts";
+import { modelForNewBatch } from "./models.ts";
 
 // Batches: every job belongs to one, the jobs added together, which run the Batch's agent and are
 // released, paused and cancelled as one. A Batch's row keeps only what its jobs cannot tell: its
@@ -518,7 +518,7 @@ export function createBatch(
     });
     const { batch, jobs: added } = yield* submissionTransaction(async (trx) => {
       const now = new Date();
-      const model = await settleModel(trx, agent);
+      const model = await modelForNewBatch(trx, agent);
       // A concurrent creation with the same ID waits here for the first to commit, then inserts
       // nothing; the select after it sees the committed Batch.
       const inserted = await trx

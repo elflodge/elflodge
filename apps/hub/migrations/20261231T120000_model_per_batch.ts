@@ -20,7 +20,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .execute();
   // Until now a Runner's one model was its jobs' model, and the Runner reported it. Every existing
   // Batch gets the model of the Runner seen last, or, when that one reported none, the model
-  // `elflodge stack start` gives a new deployment.
+  // `elflodge stack start` gives a new deployment. A model may lack that Runner's level, which Pi
+  // then changed unseen: the Batch's unfinished jobs wait or fail, and it has to be created anew.
   await sql`
     update elflodge."batch" set
       "modelProvider" = coalesce("ran"."model" ->> 'provider', 'openrouter'),
