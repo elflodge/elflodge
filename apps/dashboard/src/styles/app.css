@@ -141,7 +141,6 @@
     }
     [data-slot="radio-indicator"] > span {
       background: CanvasText;
-      forced-color-adjust: none;
     }
   }
 }
