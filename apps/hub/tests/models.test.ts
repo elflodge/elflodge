@@ -1,4 +1,4 @@
-import type { AvailableModels } from "contract";
+import type { AvailableModels, ThinkingLevel } from "contract";
 import { afterAll, beforeAll, expect, test } from "vite-plus/test";
 
 import { backdateJobContact, problemResponse, protocolClient, startSystem } from "./harness.ts";
@@ -13,14 +13,17 @@ afterAll(() => system.stop());
 
 const FREE = { provider: "openrouter", modelId: "openrouter/free" };
 const SMALL = { provider: "openrouter", modelId: "vendor/small" };
-const OFFERED = { openrouter: ["openrouter/free", "vendor/small"] };
+const LEVELS: ThinkingLevel[] = ["off", "medium", "high"];
+const OFFERED: AvailableModels = {
+  openrouter: { "openrouter/free": ["off", "low", "medium", "high"], "vendor/small": LEVELS },
+};
+/** What a model at `LEVELS` is listed with. */
+const LEVELLED = { thinkingLevels: LEVELS, defaultThinkingLevel: "medium" };
 const CONTRACT = { outputContract: { schema: { type: "integer" } } };
 
-/** What a refused creation says is wrong with the model it would take. */
-const refused = (detail: string) => ({
-  cause: problemResponse({
-    errors: [{ pointer: "/agent/model", detail: expect.stringContaining(detail) }],
-  }),
+/** What a refused creation says is wrong with the model it would take, or with its level. */
+const refused = (detail: string, pointer = "/agent/model") => ({
+  cause: problemResponse({ errors: [{ pointer, detail: expect.stringContaining(detail) }] }),
 });
 
 test("a new Batch is refused, and none is made, while there is neither a model nor a default, or no registered Runner offers its model", async () => {
@@ -30,7 +33,7 @@ test("a new Batch is refused, and none is made, while there is neither a model n
   expect(await client.models.list()).toEqual({ models: [], defaultModel: null });
   await expect(create({})).rejects.toMatchObject(refused("no default model"));
   // The default is the Organization's choice, so it needs no Runner.
-  const defaultModel = { ...FREE, thinkingLevel: "medium" };
+  const defaultModel = { ...FREE, thinkingLevel: null };
   expect(await system.owner().models.setDefault(FREE)).toEqual({ models: [], defaultModel });
   await expect(create({})).rejects.toMatchObject(refused("the Organization's default model"));
   const { runnerId, close } = await system.offerModels(OFFERED);
@@ -45,13 +48,22 @@ test("a new Batch is refused, and none is made, while there is neither a model n
 test("the models the registered Runners offer are listed with the default, which only owners and admins set", async () => {
   const client = await system.clientWithNewJobsKey();
   const both = await system.offerModels(OFFERED);
-  const gone = await system.offerModels({ groq: ["fast"], openrouter: ["vendor/small"] });
+  const gone = await system.offerModels({
+    groq: { fast: LEVELS },
+    openrouter: { "vendor/small": LEVELS },
+  });
   gone.close();
   await backdateJobContact([], gone.runnerId);
   const models = [
-    { provider: "groq", modelId: "fast", connected: false, webSearch: false },
-    { ...FREE, connected: true, webSearch: false },
-    { ...SMALL, connected: true, webSearch: false },
+    { provider: "groq", modelId: "fast", connected: false, webSearch: false, ...LEVELLED },
+    {
+      ...FREE,
+      connected: true,
+      webSearch: false,
+      ...LEVELLED,
+      thinkingLevels: ["off", "low", "medium", "high"],
+    },
+    { ...SMALL, connected: true, webSearch: false, ...LEVELLED },
   ];
   const set = { models, defaultModel: { ...SMALL, thinkingLevel: "high" as const } };
   expect(await system.owner().models.setDefault(set.defaultModel)).toEqual(set);
@@ -62,11 +74,12 @@ test("the models the registered Runners offer are listed with the default, which
   await expect(member.client.models.setDefault(FREE)).rejects.toMatchObject({ code: "FORBIDDEN" });
 
   // A sign-out leaves a Runner offering less.
-  await both.offer({ openrouter: ["openrouter/free"] });
+  await both.offer({ openrouter: { "openrouter/free": LEVELS } });
   expect((await client.models.list()).models).toContainEqual({
     ...SMALL,
     connected: false,
     webSearch: false,
+    ...LEVELLED,
   });
   await system.owner().runners.delete({ id: gone.runnerId });
   await system.owner().runners.delete({ id: both.runnerId });
@@ -93,7 +106,7 @@ async function modelsThatSearch() {
 
 test("a model's jobs can search the web only when every Runner that offers it reported that they may", async () => {
   const CODEX = { provider: "openai-codex", modelId: "gpt-6-sol" };
-  const codex = { [CODEX.provider]: [CODEX.modelId] };
+  const codex = { [CODEX.provider]: { [CODEX.modelId]: LEVELS } };
 
   // As a Runner reports its settings when its operator chose nothing: only jobs on a ChatGPT
   // subscription search.
@@ -104,7 +117,7 @@ test("a model's jobs can search the web only when every Runner that offers it re
       openai: { mayUseApiKey: false },
       onlyForModelsOf: CODEX.provider,
     },
-    { ...codex, openrouter: [FREE.modelId] },
+    { ...codex, openrouter: { [FREE.modelId]: LEVELS } },
   );
   expect(await modelsThatSearch()).toEqual([CODEX]);
 
@@ -112,7 +125,7 @@ test("a model's jobs can search the web only when every Runner that offers it re
   // searches only where both let it.
   const everyJob = await offerWithSearch(
     { enabled: true, allowedProviders: ["exa"] },
-    { ...codex, openrouter: [FREE.modelId, SMALL.modelId] },
+    { ...codex, openrouter: { [FREE.modelId]: LEVELS, [SMALL.modelId]: LEVELS } },
   );
   expect(await modelsThatSearch()).toEqual([CODEX, SMALL]);
 
@@ -149,8 +162,55 @@ test("a Batch that names no model keeps the default it was created with, and one
   expect(await client.batches.agent({ id })).toMatchObject({ model: FREE, thinkingLevel: "high" });
 });
 
-test("a job waits, saying why, until a Runner that offers its model connects, and holds back none after it", async () => {
-  const gone = await system.offerModels({ groq: ["fast"] });
+const onGroq = (modelId: string) => ({ provider: "groq", modelId });
+const atLevel = (detail: string) => refused(detail, "/agent/thinkingLevel");
+
+test("a Batch is refused at a level its model lacks, and gets the nearest to medium when it names none", async () => {
+  const first = await system.offerModels({
+    groq: { upward: ["off", "low", "high", "max"], downward: ["off", "low"], never: ["off"] },
+  });
+  // Another Runner's Pi knows one more level of a model: every level some Runner has is offered.
+  const second = await system.offerModels({ groq: { downward: ["minimal"], never: ["off"] } });
+  const client = await system.clientWithNewJobsKey();
+  const create = (agent: object) => client.batches.create({ agent: { ...CONTRACT, ...agent } });
+  const given = { upward: "high", downward: "low", never: "off" };
+  for (const [modelId, thinkingLevel] of Object.entries(given)) {
+    const { id } = await create({ model: onGroq(modelId) });
+    expect(await client.batches.agent({ id })).toMatchObject({ thinkingLevel });
+  }
+  const { models } = await client.models.list();
+  expect(
+    Object.fromEntries(models.map((each) => [each.modelId, each.defaultThinkingLevel])),
+  ).toEqual(given);
+  expect(models).toContainEqual(
+    expect.objectContaining({
+      ...onGroq("downward"),
+      thinkingLevels: ["off", "minimal", "low"],
+    }),
+  );
+
+  await expect(
+    create({ model: onGroq("downward"), thinkingLevel: "medium" }),
+  ).rejects.toMatchObject(atLevel("has no thinking level medium, only off, minimal, low"));
+  // The default's own level is held to the same, and one set without a level always fits its model.
+  await system.owner().models.setDefault({ ...onGroq("never"), thinkingLevel: "high" });
+  await expect(create({})).rejects.toMatchObject(
+    atLevel("The Organization's default model is set to high"),
+  );
+  await system.owner().models.setDefault(onGroq("never"));
+  const { id } = await create({});
+  expect(await client.batches.agent({ id })).toMatchObject({
+    model: onGroq("never"),
+    thinkingLevel: "off",
+  });
+  for (const { runnerId, close } of [first, second]) {
+    close();
+    await system.owner().runners.delete({ id: runnerId });
+  }
+});
+
+test("a job waits, saying why, until a Runner that offers its model at its level connects, and holds back none after it", async () => {
+  const gone = await system.offerModels({ groq: { fast: ["low"] } });
   gone.close();
   await backdateJobContact([], gone.runnerId);
   const offering = await system.offerModels(OFFERED);
@@ -180,7 +240,12 @@ test("a job waits, saying why, until a Runner that offers its model connects, an
   expect(await sync({ availableModels: OFFERED })).toEqual([
     { jobId: ready, model: { ...FREE, thinkingLevel: "low" } },
   ]);
-  expect(await sync({ free: 2, availableModels: { groq: ["fast"] } })).toContainEqual({
+  // Nor one a job whose level it lacks: its Pi would run it at another.
+  const placedOn = async (availableModels: AvailableModels) =>
+    (await sync({ free: 2, availableModels })).map(({ jobId }) => jobId);
+  expect(await placedOn({ groq: { fast: ["off", "high"] } })).not.toContain(waiting);
+  expect(await client.jobs.get({ id: waiting })).toMatchObject({ blockedBy: "modelUnavailable" });
+  expect(await sync({ free: 2, availableModels: { groq: { fast: ["low"] } } })).toContainEqual({
     jobId: waiting,
     model: { provider: "groq", modelId: "fast", thinkingLevel: "low" },
   });

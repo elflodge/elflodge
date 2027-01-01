@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/solid-query";
+import type { BatchAgent } from "contract";
 import { Show, createMemo } from "solid-js";
 
 import { offeredAs, useModels } from "../models.ts";
@@ -7,8 +8,9 @@ import { ModelAvailability, ModelName } from "./Model.tsx";
 
 /**
  * The model a Batch's jobs run on and how hard it thinks, as two facts of a record's list. While
- * jobs of it are `waiting` to start, it also says when no connected Runner offers the model. Nothing
- * until the hub has answered; when it could not give them, the Model fact says so.
+ * jobs of it are `waiting` to start, it also says when no connected Runner offers the model, or no
+ * Runner at that level. Nothing until the hub has answered; when it could not give them, the Model
+ * fact says so.
  */
 export function ModelFacts(props: { batchId: string; waiting?: boolean }) {
   // A Batch keeps the model it was created with, so it is read once and not again.
@@ -34,7 +36,7 @@ export function ModelFacts(props: { batchId: string; waiting?: boolean }) {
           <dd>
             <ModelName model={read.model} />
             <Show when={props.waiting}>
-              <Availability model={read.model} />
+              <Availability agent={read} />
             </Show>
           </dd>
           <dt>Thinking</dt>
@@ -49,13 +51,16 @@ export function ModelFacts(props: { batchId: string; waiting?: boolean }) {
  * Read only where it is asked for, and again as often as the Runners while it is: a record whose
  * jobs do not wait needs no list of models, and one whose jobs do shows when a Runner is back.
  */
-function Availability(props: { model: { provider: string; modelId: string } }) {
+function Availability(props: { agent: BatchAgent }) {
   const models = useModels(() => true);
   return (
     <Show when={models.held()}>
       {(held) => (
         <span class="block">
-          <ModelAvailability standing={offeredAs(held().models, props.model)} />
+          <ModelAvailability
+            standing={offeredAs(held().models, props.agent.model)}
+            thinkingLevel={props.agent.thinkingLevel}
+          />
         </span>
       )}
     </Show>

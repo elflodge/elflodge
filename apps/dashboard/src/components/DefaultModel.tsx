@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/solid-query";
 import { DialogTrigger, createDialogController } from "@ui-sdk/solid/dialog";
-import { type Models, thinkingLevelSchema } from "contract";
-import { Show, flush } from "solid-js";
+import type { Models } from "contract";
+import { Show, createMemo, flush } from "solid-js";
 import * as z from "zod/mini";
 
 import { buttonVariants } from "~/components/ui/button";
@@ -11,7 +11,7 @@ import { modelText, offeredAs } from "../models.ts";
 import { orpc } from "../query.ts";
 import { FormDialog } from "./FormDialog.tsx";
 import { ModelName, ModelStanding, NoModels } from "./Model.tsx";
-import { ModelFields } from "./ModelFields.tsx";
+import { ModelFields, modelSettingsIn } from "./ModelFields.tsx";
 
 const names = { model: "model", thinkingLevel: "thinkingLevel" };
 
@@ -31,6 +31,10 @@ export function DefaultModel(props: { models: Models; canSet: boolean }) {
     }),
   );
   const choosable = () => props.models.models.length > 0;
+  const standing = createMemo(() => {
+    const model = props.models.defaultModel;
+    return model ? offeredAs(props.models.models, model) : undefined;
+  });
   const controller = createDialogController();
   let shown: HTMLElement | undefined;
   return (
@@ -49,9 +53,14 @@ export function DefaultModel(props: { models: Models; canSet: boolean }) {
               <span>
                 <ModelName model={model} />
               </span>
-              <span>
-                <span class="unit">thinking</span> {model.thinkingLevel}
-              </span>
+              {/* Set without a level, a Batch gets the model's own, known while a Runner offers it. */}
+              <Show when={model.thinkingLevel ?? standing()?.defaultThinkingLevel} keyed>
+                {(level) => (
+                  <span>
+                    <span class="unit">thinking</span> {level}
+                  </span>
+                )}
+              </Show>
             </>
           )}
         </Show>
@@ -66,7 +75,7 @@ export function DefaultModel(props: { models: Models; canSet: boolean }) {
           }
         >
           <Show when={props.models.defaultModel} keyed fallback="None set.">
-            {(model) => <ModelStanding standing={offeredAs(props.models.models, model)} />}
+            {(model) => <ModelStanding standing={standing()} thinkingLevel={model.thinkingLevel} />}
           </Show>
         </Show>
       </p>
@@ -81,10 +90,11 @@ export function DefaultModel(props: { models: Models; canSet: boolean }) {
         confirm="Save the default"
         send={async (form) => {
           const data = new FormData(form);
-          // Both controls hold a value: the browser asks for a model, and Thinking starts on one.
+          // The browser asks for a model. Thinking may be left to the hub, which then picks a level
+          // the model has for each new Batch.
           await setting.mutate({
             ...z.decode(modelText, fieldText(data, names.model)),
-            thinkingLevel: z.parse(thinkingLevelSchema, data.get(names.thinkingLevel)),
+            thinkingLevel: modelSettingsIn(data, names).thinkingLevel,
           });
           // The new default is on the page before the dialog closes and focus moves to it.
           flush();

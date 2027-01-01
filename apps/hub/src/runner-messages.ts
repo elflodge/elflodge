@@ -828,7 +828,7 @@ async function placeAndReadIn(
             (join) => join.onTrue(),
           )
           .where("runner.id", "=", runnerId)
-          .select(["model.provider", "model.modelId"]),
+          .select(["model.provider", "model.modelId", "model.thinkingLevel"]),
     )
     .with("next", (qb) =>
       qb
@@ -843,7 +843,7 @@ async function placeAndReadIn(
         // Postgres can check it while walking the queue in order. The Batch is read without
         // a lock: a placement already under way when a pause commits may still send the jobs
         // it took (ADR 0033). The rule for the model is for this Runner alone: a job on a model it
-        // does not offer waits, and holds back none after it.
+        // does not offer, or not at the job's level, waits, and holds back none after it.
         .where((batchEb) =>
           batchEb.exists(
             batchEb
@@ -855,12 +855,12 @@ async function placeAndReadIn(
               // read the Runner's models again for every job it passes.
               .where((eb) =>
                 eb(
-                  eb.refTuple("batch.modelProvider", "batch.modelId"),
+                  eb.refTuple("batch.modelProvider", "batch.modelId", "batch.thinkingLevel"),
                   "in",
                   eb
                     .selectFrom("offered")
-                    .select(["offered.provider", "offered.modelId"])
-                    .$asTuple("provider", "modelId"),
+                    .select(["offered.provider", "offered.modelId", "offered.thinkingLevel"])
+                    .$asTuple("provider", "modelId", "thinkingLevel"),
                 ),
               ),
           ),

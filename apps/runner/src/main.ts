@@ -499,7 +499,7 @@ const authCheck = (options: {
     }
     if (problem) yield* refuse(problem.message);
     // Such as a key in the environment whose provider the settings do not name.
-    if (!(yield* offeredNow)[provider]?.includes(modelId)) {
+    if (!(yield* offeredNow)[provider]?.[modelId]) {
       yield* refuse(
         `Pi can call the model "${modelId}" of provider "${provider}", but the Runner would not offer it. ${howToOffer(provider)}`,
       );

@@ -17,6 +17,7 @@ import {
   fauxText,
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
+import type { AvailableModels } from "contract";
 import { Effect } from "effect";
 
 // The scripted model Runners run on in tests. It imports nothing of the test runner, so a Runner in
@@ -31,8 +32,10 @@ const PRICES = { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 };
 /** The scripted model's names, as a Batch and a Runner give them. */
 export const SCRIPTED_MODEL = { provider: "scripted", modelId: "scripted" };
 
-/** The scripted model as a Runner offers it. */
-export const SCRIPTED_MODELS = { [SCRIPTED_MODEL.provider]: [SCRIPTED_MODEL.modelId] };
+/** The scripted model as a Runner offers it: it cannot think. */
+export const SCRIPTED_MODELS: AvailableModels = {
+  [SCRIPTED_MODEL.provider]: { [SCRIPTED_MODEL.modelId]: ["off"] },
+};
 
 /**
  * A scripted model for a Runner's jobs, through pi-ai's faux provider: a test gives `faux` the

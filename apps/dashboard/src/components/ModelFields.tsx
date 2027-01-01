@@ -1,10 +1,4 @@
-import {
-  DEFAULT_THINKING_LEVEL,
-  type Model,
-  type ModelSettings,
-  type ThinkingLevel,
-  thinkingLevelSchema,
-} from "contract";
+import { type Model, type Models, type ThinkingLevel, thinkingLevelSchema } from "contract";
 import { For, Show, createMemo, createSignal } from "solid-js";
 import * as z from "zod/mini";
 
@@ -95,7 +89,7 @@ export function ModelFields(props: {
   /** The refusal of the field `name`, if any. */
   refused: (name: string) => string | undefined;
   /** Present in the form that sets the default: the one set now, or null for none. */
-  setting?: { current: ModelSettings | null };
+  setting?: { current: Models["defaultModel"] };
 }) {
   const read = useModels();
   const offered = () => read.held()?.models ?? [];
@@ -117,22 +111,39 @@ export function ModelFields(props: {
     return own != null && own !== THE_DEFAULT;
   };
   // The model the choice comes to: the default's own for the default.
-  const model = () => (choice() === THE_DEFAULT ? organizationDefault() : choice());
-  // The level likewise: the member's, or until then the one the form starts on, the default's own
-  // in the form that sets it, so that an untouched form follows a default set meanwhile whole.
+  const modelOf = (chosen: Model | null) =>
+    chosen === THE_DEFAULT ? organizationDefault() : chosen;
+  const model = () => modelOf(choice());
+  const standingOf = (chosen: Model | null) => {
+    const comesTo = modelOf(chosen);
+    return comesTo ? offeredAs(offered(), comesTo) : undefined;
+  };
+  const standing = createMemo(() => standingOf(choice()));
+  // The level likewise: the member's, or until then the one the form starts on, the one set with the
+  // default in the form that sets it, so that an untouched form follows a default set meanwhile
+  // whole. Empty for none named.
   const [pickedLevel, setPickedLevel] = createSignal<ThinkingLevel | "">();
   const chosenLevel = () => {
     const own = pickedLevel();
     if (own !== undefined) return own;
-    return props.setting ? (props.setting.current?.thinkingLevel ?? DEFAULT_THINKING_LEVEL) : "";
+    return props.setting?.current?.thinkingLevel ?? "";
+  };
+  // The level shown stays with the model chosen beside it, whatever default is set meanwhile, but
+  // one the model lacks, which the hub would refuse, goes back to the default one.
+  const pickModel = (next: Model | null) => {
+    setPicked(next);
+    const levels = standingOf(next)?.thinkingLevels;
+    const level = chosenLevel();
+    setPickedLevel(level && levels && !levels.includes(level) ? "" : level);
   };
   const byProvider = createMemo(() => Map.groupBy(offered(), (each) => each.provider));
-  // What the hub gives a Batch that names no level: the default's own with the default model,
-  // and otherwise the same for every model. Not known until the models are read.
+  // What the hub gives a Batch that names no level: the one set with the default model, if the
+  // choice is that, or else the model's own, known while a Runner offers it.
+  const setWithDefault = () =>
+    choice() === THE_DEFAULT ? organizationDefault()?.thinkingLevel : undefined;
   const defaultLevel = () => {
-    if (!read.held()) return "Default";
-    const level = choice() === THE_DEFAULT ? organizationDefault()?.thinkingLevel : undefined;
-    return `Default (${level ?? DEFAULT_THINKING_LEVEL})`;
+    const level = setWithDefault() ?? standing()?.defaultThinkingLevel;
+    return level ? `Default (${level})` : "Default";
   };
   // Until the models are read, the list is loading them or has failed to.
   const listStatus = () => {
@@ -172,7 +183,7 @@ export function ModelFields(props: {
             <Select<Model>
               name={props.names.model}
               value={choice()}
-              onValueChange={setPicked}
+              onValueChange={pickModel}
               itemToValue={(item) => (item === THE_DEFAULT ? "" : z.encode(modelText, item))}
               isItemEqualToValue={isSameModel}
               // Setting the default sends a model, which the browser asks for; a Batch without one is
@@ -207,7 +218,10 @@ export function ModelFields(props: {
                                   <ModelName model={shown} />
                                 </span>
                                 <span class="flex items-center gap-2 text-xs">
-                                  <ModelStanding standing={offeredAs(offered(), shown)} />
+                                  <ModelStanding
+                                    standing={standing()}
+                                    thinkingLevel={chosenLevel() || setWithDefault()}
+                                  />
                                 </span>
                               </>
                             )}
@@ -243,7 +257,10 @@ export function ModelFields(props: {
                           <ModelName model={taken} />
                         </span>
                         <span class="ms-auto flex items-center gap-2 text-xs empty:hidden">
-                          <ModelStanding standing={offeredAs(offered(), taken)} />
+                          <ModelStanding
+                            standing={offeredAs(offered(), taken)}
+                            thinkingLevel={taken.thinkingLevel}
+                          />
                         </span>
                       </SelectItem>
                     </SelectGroup>
@@ -290,12 +307,10 @@ export function ModelFields(props: {
             <SelectValue>{(state) => state.value || defaultLevel()}</SelectValue>
           </SelectTrigger>
           <SelectContent align="start">
-            <Show when={!props.setting}>
-              <SelectItem value="" class={ITEM}>
-                {defaultLevel()}
-              </SelectItem>
-            </Show>
-            <For each={thinkingLevelSchema.options}>
+            <SelectItem value="" class={ITEM}>
+              {defaultLevel()}
+            </SelectItem>
+            <For each={standing()?.thinkingLevels}>
               {(level) => (
                 <SelectItem value={level} class={ITEM}>
                   {level}

@@ -1,13 +1,13 @@
 import {
   type Agent,
   type AvailableModels,
-  DEFAULT_THINKING_LEVEL,
   type Model,
   type Models,
   type ModelSettings,
+  type ThinkingLevel,
 } from "contract";
 import { Effect } from "effect";
-import { type Expression, expressionBuilder, type Kysely, type SqlBool } from "kysely";
+import { type Expression, expressionBuilder, type Kysely, sql, type SqlBool } from "kysely";
 import { jsonArrayFrom, jsonObjectFrom } from "kysely/helpers/postgres";
 
 import { requireRolePermission } from "./auth/auth.ts";
@@ -19,6 +19,15 @@ import { connectedOf } from "./runners.ts";
 // The models Batches run on: those the Runners offer, and the Organization's default, which a new
 // Batch that names none takes. A Runner's row holds what it last reported, so what the Organization
 // can run is worked out where it is read, and a Runner's removal takes its models with it.
+//
+// A model is offered at the thinking levels it has, and everything that asks whether it is offered
+// asks at a level: given one a model lacks, Pi would run another without saying so.
+
+/**
+ * The level for a model when nobody named one, if the model has it (`defaultLevelOf`): what Pi's
+ * coding agent starts on, whose own constant it does not export.
+ */
+const DEFAULT_THINKING_LEVEL = "medium" satisfies ThinkingLevel;
 
 /** Replaces the models the Runner offers with those it now reports. */
 export function recordAvailableModels(runnerId: RunnerId, availableModels: AvailableModels) {
@@ -29,34 +38,79 @@ export function recordAvailableModels(runnerId: RunnerId, availableModels: Avail
   ).pipe(Effect.asVoid);
 }
 
-/** Every model `offered` holds, a row for each, as `provider` and `modelId`. */
+/**
+ * Every model `offered` holds, a row for each of its levels, as `provider`, `modelId` and
+ * `thinkingLevel`.
+ */
 export function modelsIn(offered: Expression<AvailableModels>) {
   const eb = expressionBuilder<Database>();
   return eb
-    .selectFrom(eb.fn<{ key: string; value: string[] }>("jsonb_each", [offered]).as("byProvider"))
+    .selectFrom(
+      eb
+        .fn<{ key: string; value: AvailableModels[string] }>("jsonb_each", [offered])
+        .as("byProvider"),
+    )
     .innerJoinLateral(
       (lateral) =>
         lateral
-          .fn<{ value: string }>("jsonb_array_elements_text", [lateral.ref("byProvider.value")])
-          .as("ofProvider"),
+          .fn<{ key: string; value: ThinkingLevel[] }>("jsonb_each", [
+            lateral.ref("byProvider.value"),
+          ])
+          .as("byModel"),
       (join) => join.onTrue(),
     )
-    .select(["byProvider.key as provider", "ofProvider.value as modelId"]);
+    .innerJoinLateral(
+      (lateral) => levelsIn(lateral.ref("byModel.value")).as("level"),
+      (join) => join.onTrue(),
+    )
+    .select(["byProvider.key as provider", "byModel.key as modelId", "level.thinkingLevel"]);
 }
 
-/** Whether `offered` holds the model. */
-function offers(
+/** The levels of one model as a Runner reported them, a row for each; no row for null. */
+function levelsIn(levels: Expression<unknown>) {
+  const eb = expressionBuilder<Database>();
+  return eb
+    .selectFrom(eb.fn<{ value: string }>("jsonb_array_elements_text", [levels]).as("ofModel"))
+    .select((level) =>
+      level.cast<ThinkingLevel>("ofModel.value", sql`elflodge."thinkingLevel"`).as("thinkingLevel"),
+    );
+}
+
+/** The levels at which `offered` holds the model, null when it does not hold it. */
+function levelsOffered(
   offered: Expression<AvailableModels>,
   provider: Expression<string>,
   modelId: Expression<string>,
-): Expression<SqlBool> {
-  const eb = expressionBuilder<Database>();
-  return eb(eb.fn("jsonb_extract_path", [offered, provider]), "?", modelId);
+) {
+  return expressionBuilder<Database>().fn("jsonb_extract_path", [offered, provider, modelId]);
+}
+
+/** A model's levels, given one in each row, each once and from `off` up; null for no rows. */
+function everyLevelOf(level: Expression<ThinkingLevel>) {
+  return expressionBuilder<Database>()
+    .fn.agg<ThinkingLevel[] | null>("jsonb_agg", [level])
+    .distinct()
+    .orderBy(level);
 }
 
 /**
- * Whether no Runner connected at `now` that may take the queued job offers its Batch's model: any
- * Runner may take a new job, and only the one that holds its journal a job that has started.
+ * The level a new Batch gets on a model when none is named, given one of the model's levels in each
+ * row: the usual one if the model has it, else the next one up, else the next one down. Pi's own
+ * function for this takes its model object, which only a Runner has. The enum holds the levels in
+ * Pi's order.
+ */
+function defaultLevelOf(level: Expression<ThinkingLevel>) {
+  const eb = expressionBuilder<Database>();
+  return eb.fn.coalesce(
+    eb.fn.min(level).filterWhere(level, ">=", DEFAULT_THINKING_LEVEL),
+    eb.fn.max(level),
+  );
+}
+
+/**
+ * Whether no Runner connected at `now` that may take the queued job offers its Batch's model at its
+ * level: any Runner may take a new job, and only the one that holds its journal a job that has
+ * started.
  */
 export function modelUnavailable(
   job: { batchUid: Expression<JobRow["batchUid"]>; runnerId: Expression<JobRow["runnerId"]> },
@@ -74,10 +128,14 @@ export function modelUnavailable(
           where.or([where(job.runnerId, "is", null), where("r.id", "=", job.runnerId)]),
         )
         .where((where) =>
-          offers(
-            where.ref("r.availableModels"),
-            where.ref("b.modelProvider"),
-            where.ref("b.modelId"),
+          where(
+            levelsOffered(
+              where.ref("r.availableModels"),
+              where.ref("b.modelProvider"),
+              where.ref("b.modelId"),
+            ),
+            "?",
+            where.cast<string>("b.thinkingLevel", "text"),
           ),
         ),
     ),
@@ -94,7 +152,7 @@ export const listModels = Db.use((database) => database.query(selectModels));
 export function setDefaultModel(
   role: string,
   organizationId: OrganizationId,
-  { provider, modelId, thinkingLevel }: ModelSettings,
+  { provider, modelId, thinkingLevel }: Model & { thinkingLevel?: ThinkingLevel | undefined },
 ) {
   return Effect.gen(function* () {
     yield* requireRolePermission(role, { model: ["setDefault"] });
@@ -103,7 +161,8 @@ export function setDefaultModel(
         const columns = {
           defaultModelProvider: provider,
           defaultModelId: modelId,
-          defaultThinkingLevel: thinkingLevel,
+          // Null for none, as a level left out must also clear the one set with the model before.
+          defaultThinkingLevel: thinkingLevel ?? null,
         };
         await db
           .insertInto("organizationSettings")
@@ -119,43 +178,67 @@ export function setDefaultModel(
 const AGENT_MODEL_PATH = ["agent", "model"];
 
 /**
- * What a new Batch with `agent` runs on, as the default stands now. Throws `InvalidInput` when the
- * agent names no model and there is no default.
+ * What a new Batch with `agent` runs on, as the default and the Runners' offers stand now, and why it
+ * may not: no registered Runner, connected or not, offers the model at that level. The problems
+ * are for a new Batch alone: a creation repeated under its ID finds its Batch whatever is offered by
+ * then. Throws `InvalidInput` when the agent names no model and there is no default.
  */
-export async function modelSettingsOf(db: Kysely<Database>, agent: Agent): Promise<ModelSettings> {
-  const { model, thinkingLevel } = agent;
-  if (model) return { ...model, thinkingLevel: thinkingLevel ?? DEFAULT_THINKING_LEVEL };
-  const defaultModel = await selectDefaultModel(db).executeTakeFirst();
-  if (!defaultModel) {
+export async function modelForNewBatch(
+  db: Kysely<Database>,
+  agent: Agent,
+): Promise<{ settings: ModelSettings; problems: InputProblem[] }> {
+  const defaultModel = agent.model ? undefined : await selectDefaultModel(db).executeTakeFirst();
+  const model = agent.model ?? defaultModel;
+  if (!model) {
     const message = "No model is named, and the Organization has no default model";
     throw new InvalidInput({ problems: [{ message, path: AGENT_MODEL_PATH }] });
   }
-  return { ...defaultModel, ...(thinkingLevel && { thinkingLevel }) };
-}
-
-/**
- * Why a new Batch with `agent` may not run on `model`, what `modelSettingsOf` gave for it: no
- * registered Runner offers it, connected or not.
- */
-export async function modelProblems(
-  db: Kysely<Database>,
-  agent: Agent,
-  { provider, modelId }: Model,
-): Promise<InputProblem[]> {
-  const runner = await db
+  const { provider, modelId } = model;
+  const offered = await db
     .selectFrom("runner")
-    .select("id")
-    .where((eb) => offers(eb.ref("availableModels"), eb.val(provider), eb.val(modelId)))
-    .limit(1)
-    .executeTakeFirst();
-  if (runner) return [];
-  const message = `No registered Runner offers the model ${JSON.stringify(modelId)} of the provider ${JSON.stringify(provider)}`;
-  return [
-    {
-      message: agent.model ? message : `${message}. It is the Organization's default model`,
-      path: AGENT_MODEL_PATH,
-    },
-  ];
+    .innerJoinLateral(
+      (eb) =>
+        levelsIn(
+          levelsOffered(eb.ref("runner.availableModels"), eb.val(provider), eb.val(modelId)),
+        ).as("offered"),
+      (join) => join.onTrue(),
+    )
+    .select((eb) => [
+      everyLevelOf(eb.ref("offered.thinkingLevel")).as("thinkingLevels"),
+      defaultLevelOf(eb.ref("offered.thinkingLevel")).as("defaultThinkingLevel"),
+    ])
+    .executeTakeFirstOrThrow();
+  const named = agent.thinkingLevel ?? defaultModel?.thinkingLevel;
+  const settings = {
+    provider,
+    modelId,
+    // The last only where no Runner offers the model: a repeated creation still has to reach its
+    // Batch, and a new one is refused.
+    thinkingLevel: named ?? offered.defaultThinkingLevel ?? DEFAULT_THINKING_LEVEL,
+  };
+  const inWords = `model ${JSON.stringify(modelId)} of the provider ${JSON.stringify(provider)}`;
+  const { thinkingLevels } = offered;
+  if (!thinkingLevels) {
+    const message = `No registered Runner offers the ${inWords}`;
+    const fromDefault = `${message}. It is the Organization's default model`;
+    return {
+      settings,
+      problems: [{ message: agent.model ? message : fromDefault, path: AGENT_MODEL_PATH }],
+    };
+  }
+  const level = settings.thinkingLevel;
+  if (thinkingLevels.includes(level)) return { settings, problems: [] };
+  const message = `The ${inWords} has no thinking level ${level}, only ${thinkingLevels.join(", ")}`;
+  const fromDefault = `${message}. The Organization's default model is set to ${level}`;
+  return {
+    settings,
+    problems: [
+      {
+        message: agent.thinkingLevel ? message : fromDefault,
+        path: ["agent", "thinkingLevel"],
+      },
+    ],
+  };
 }
 
 /** The default model, no row while there is none. */
@@ -170,8 +253,8 @@ function selectDefaultModel(db: Pick<Kysely<Database>, "selectFrom">) {
         "defaultThinkingLevel as thinkingLevel",
       ])
       .where("defaultModelId", "is not", null)
-      // All set together, as the table's check holds.
-      .$narrowType<ModelSettings>()
+      // Set together, as the table's check holds.
+      .$narrowType<Model>()
   );
 }
 
@@ -214,6 +297,8 @@ function selectModels(db: Kysely<Database>): Promise<Models> {
                   ),
                 ])
                 .as("webSearch"),
+              everyLevelOf(model.ref("offered.thinkingLevel")).$notNull().as("thinkingLevels"),
+              defaultLevelOf(model.ref("offered.thinkingLevel")).as("defaultThinkingLevel"),
             ];
           })
           .groupBy(["offered.provider", "offered.modelId"])

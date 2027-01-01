@@ -159,7 +159,9 @@ describe.skipIf(inject("hub") !== "node")("the Docker images", () => {
       .toMatchObject([
         {
           name: runner.getId().slice(0, 12),
-          availableModels: { openrouter: expect.arrayContaining(["openrouter/free"]) },
+          availableModels: {
+            openrouter: { "openrouter/free": expect.arrayContaining(["medium"]) },
+          },
         },
       ]);
   });

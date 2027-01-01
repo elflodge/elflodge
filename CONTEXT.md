@@ -62,7 +62,7 @@ What every job of a Batch runs: its instructions, model, Output contract, limits
 _Avoid_: template
 
 **Default model**:
-The model and thinking level a Batch takes when it is created without naming a model, set for the Organization by an owner or admin. A Batch keeps what it took when the default changes.
+The model, and the thinking level if one was set with it, that a Batch takes when it is created without naming a model, set for the Organization by an owner or admin. A Batch keeps what it took when the default changes.
 _Avoid_: Runner's model (a Runner has none)
 
 **Instructions**:
@@ -78,7 +78,7 @@ The caller's own ID for a job, unique in its Batch. Giving it again with the sam
 _Avoid_: key, idempotency key (a key is an API key)
 
 **Blocked**:
-Kept from being sent to a Runner: a queued job whose Batch is paused, by a caller or by its failure breaker, or that waits for its Batch's Canary, for the Spend limit or for a Runner that offers its model. It stays queued, so the reason is shown beside its status.
+Kept from being sent to a Runner: a queued job whose Batch is paused, by a caller or by its failure breaker, or that waits for its Batch's Canary, for the Spend limit or for a Runner that offers its model at its thinking level. It stays queued, so the reason is shown beside its status.
 _Avoid_: held, paused
 
 **Status unknown**:
@@ -133,7 +133,7 @@ _Avoid_: live view
 A hub, its Postgres and a Runner the CLI runs together on one machine.
 
 **Hub**:
-The single central service, the control plane, that every caller and runner connects to; it accepts jobs, keeps the record of every job and runner, decides where each job runs (among connected Runners that offer its model and have available capacity), and relays each job's events.
+The single central service, the control plane, that every caller and runner connects to; it accepts jobs, keeps the record of every job and runner, decides where each job runs (among connected Runners that offer its model at its thinking level and have available capacity), and relays each job's events.
 _Avoid_: coordinator
 
 **Runner**:
@@ -145,7 +145,7 @@ What jobs on a Runner can do, as the Runner reports it when it connects: its ver
 _Avoid_: setup, runner config
 
 **Available models**:
-The models a Runner can run jobs on: all those of the providers it is signed in to and of those its operator names. They change as it runs, with a Provider sign-in. A job is sent only to a Runner that offers its model.
+The models a Runner can run jobs on, each at the thinking levels it has: all those of the providers it is signed in to and of those its operator names. They change as it runs, with a Provider sign-in. A job is sent only to a Runner that offers its model at its level.
 _Avoid_: supported models
 
 **Connected**:

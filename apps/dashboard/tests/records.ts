@@ -240,8 +240,22 @@ export const AN_AGENT: BatchAgent = {
  */
 export const MODELS: Models = {
   models: [
-    { provider: "openai-codex", modelId: "gpt-6-sol", connected: true, webSearch: true },
-    { provider: "openrouter", modelId: "openrouter/free", connected: true, webSearch: false },
+    {
+      provider: "openai-codex",
+      modelId: "gpt-6-sol",
+      connected: true,
+      webSearch: true,
+      thinkingLevels: ["high", "max"],
+      defaultThinkingLevel: "high",
+    },
+    {
+      provider: "openrouter",
+      modelId: "openrouter/free",
+      connected: true,
+      webSearch: false,
+      thinkingLevels: ["off", "low", "medium", "high"],
+      defaultThinkingLevel: "medium",
+    },
   ],
   defaultModel: { ...AN_AGENT.model, thinkingLevel: AN_AGENT.thinkingLevel },
 };

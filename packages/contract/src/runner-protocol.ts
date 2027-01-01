@@ -136,9 +136,9 @@ const loadSchema = z.object({
   /** How many more jobs the Runner can take. */
   free: z.int().check(z.nonnegative()),
   /**
-   * The models the Runner offers, in place of those it reported before; absent when it has nothing
-   * new to say. It says them on each new connection, when they change, as after a sign-in, and again
-   * at every sync interval.
+   * The models the Runner offers and their thinking levels, in place of those it reported before;
+   * absent when it has nothing new to say. It says them on each new connection, when they change, as
+   * after a sign-in, and again at every sync interval.
    */
   availableModels: z.optional(availableModelsSchema),
 });

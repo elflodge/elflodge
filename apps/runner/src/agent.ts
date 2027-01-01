@@ -34,7 +34,7 @@ import {
   type Intent,
   type JobContent,
   jsonTextSchema,
-  type Model,
+  type ModelSettings,
   type Run,
   type runnerHttpContract,
 } from "contract";
@@ -710,19 +710,20 @@ function failureOf(settled: SettledSubmissionRecord): Failure {
   };
 }
 
-/** Why a job on `model` cannot run here, if the Runner does not offer it now. */
+/** Why a job on `model` cannot run here, if the Runner does not offer it at its level now. */
 function modelNotOffered(
-  { provider, modelId }: Model,
+  { provider, modelId, thinkingLevel }: ModelSettings,
   availableModels: AvailableModels,
 ): Failure | undefined {
-  return availableModels[provider]?.includes(modelId)
-    ? undefined
-    : {
-        reason: "modelFailed",
-        message: failureMessage(
-          `The Runner does not offer the model ${JSON.stringify(modelId)} of the provider ${JSON.stringify(provider)}.`,
-        ),
-      };
+  const levels = availableModels[provider]?.[modelId];
+  if (levels?.includes(thinkingLevel)) return undefined;
+  const model = `the model ${JSON.stringify(modelId)} of the provider ${JSON.stringify(provider)}`;
+  return {
+    reason: "modelFailed",
+    message: failureMessage(
+      `The Runner does not offer ${model}${levels ? ` at the thinking level "${thinkingLevel}"` : ""}.`,
+    ),
+  };
 }
 
 /** A job's cost so far, in US dollars: every model's and every tool's, as the hub adds them up. */

@@ -184,7 +184,7 @@ test("the hub serves its OpenAPI document saying who may call, how errors read a
         webSearch: { enabled: false, ...added },
         ...added,
       },
-      availableModels: { openrouter: ["openrouter/free"] },
+      availableModels: { openrouter: { "openrouter/free": ["off", "medium"] } },
       ...added,
     }).errors,
   ).toEqual([]);

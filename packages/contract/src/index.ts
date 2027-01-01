@@ -9,7 +9,6 @@ export {
   type AvailableModels,
   batchIdSchema,
   blobRefSchema,
-  DEFAULT_THINKING_LEVEL,
   digestSchema,
   filePathSchema,
   fileSizeBytesSchema,

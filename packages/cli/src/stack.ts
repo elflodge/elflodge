@@ -924,10 +924,17 @@ function start(version: string, flags: StartFlags) {
     }
     const { models, defaultModel } = settled.success;
     if (!defaultModel) return;
-    const { provider, modelId } = defaultModel;
-    const isOffered = models.some((each) => each.connected && isSameModel(each, defaultModel));
+    const { provider, modelId, thinkingLevel } = defaultModel;
+    const offered = models.find((each) => each.connected && isSameModel(each, defaultModel));
+    const level = thinkingLevel ? ` at the thinking level ${thinkingLevel}` : "";
+    const lacksLevel = offered && thinkingLevel && !offered.thinkingLevels.includes(thinkingLevel);
+    const problem = lacksLevel
+      ? ", which the model does not have. Set another on the dashboard's Organization page"
+      : offered
+        ? ""
+        : ", which no connected Runner offers. A new login takes a few seconds to show";
     yield* say(
-      `Batches that name no model run on ${modelId} from ${provider}${isOffered ? "" : ", which no connected Runner offers. A new login takes a few seconds to show"}.\nelflodge models list shows what the Runner offers. elflodge stack login --provider NAME adds a provider, or forward its key and RUNNER_MODEL_PROVIDERS, which names it. elflodge stack start --provider NAME --model ID changes the default.`,
+      `Batches that name no model run on ${modelId} from ${provider}${level}${problem}.\nelflodge models list shows what the Runner offers. elflodge stack login --provider NAME adds a provider, or forward its key and RUNNER_MODEL_PROVIDERS, which names it. elflodge stack start --provider NAME --model ID changes the default.`,
     );
   }).pipe(Effect.scoped);
 }

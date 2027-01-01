@@ -149,7 +149,7 @@ describe.skipIf(inject("hub") !== "node" || process.platform !== "linux")("elflo
     };
     expect(await models()).toMatchObject({
       models: expect.arrayContaining([expect.objectContaining({ ...first, connected: true })]),
-      defaultModel: { ...first, thinkingLevel: "medium" },
+      defaultModel: { ...first, thinkingLevel: null },
     });
     const firstContainers = await dockerIds("ps", "--filter", "status=running");
     await expect(
