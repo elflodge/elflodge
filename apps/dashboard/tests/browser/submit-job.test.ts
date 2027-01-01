@@ -121,6 +121,10 @@ test("a member picks the model and the thinking level a job runs on", async ({ h
   const page = await open("jobs/new");
   await page.getByLabelText("Input", { exact: true }).fill("Invoice 17");
   const model = page.getByRole("combobox", { name: "Model" });
+  const thinking = page.getByRole("combobox", { name: "Thinking" });
+  await thinking.click();
+  await page.getByRole("option", { name: "low", exact: true }).click();
+  await expect.element(thinking).toMatchTextContent("low");
   await model.click();
   // By its provider's name, which two providers' models of one ID are told apart by.
   await page.getByRole("combobox", { name: "Search" }).fill("codex");
@@ -128,11 +132,14 @@ test("a member picks the model and the thinking level a job runs on", async ({ h
   await expect.element(found).toHaveLength(1);
   await found.click();
   await expect.element(model).toMatchTextContent(/^gpt-6-sol openai-codex\s*Web search$/);
-  await page.getByRole("combobox", { name: "Thinking" }).click();
-  await page.getByRole("option", { name: "high", exact: true }).click();
+  // The model lacks the level picked before it, so the choice is the model's own again.
+  await expect.element(thinking).toMatchTextContent("Default (high)");
+  await thinking.click();
+  await expect.element(page.getByRole("listbox").getByRole("option")).toHaveLength(3);
+  await page.getByRole("option", { name: "max", exact: true }).click();
   expect(await agentSent(hub, page)).toMatchObject({
     model: { provider: "openai-codex", modelId: "gpt-6-sol" },
-    thinkingLevel: "high",
+    thinkingLevel: "max",
   });
 });
 

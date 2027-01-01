@@ -9,7 +9,6 @@ import {
   batchIdSchema,
   blobRefSchema,
   customIdSchema,
-  DEFAULT_THINKING_LEVEL,
   digestSchema,
   fileBodySchema,
   filePathSchema,
@@ -26,7 +25,6 @@ import {
   MAX_LABELS,
   modelBudgetUsdSchema,
   modelSchema,
-  modelSettingsSchema,
   outputContractSchema,
   runTimeoutSecondsSchema,
   strictBlobRefSchema,
@@ -70,8 +68,9 @@ export const runnerSchema = z
      */
     capabilities: z.nullable(runnerCapabilitiesSchema),
     /**
-     * The models the Runner offers, as it last reported them: each provider's model IDs, by the
-     * provider's name. Empty until it reports any, and while it has no provider to offer.
+     * The models the Runner offers, as it last reported them: the thinking levels each one has, by
+     * the provider's name and then the model's ID. Empty until it reports any, and while it has no
+     * provider to offer.
      */
     availableModels: availableModelsSchema,
   })
@@ -403,7 +402,7 @@ export const agentSchema = z
     thinkingLevel: z.optional(
       thinkingLevelSchema.check(
         z.describe(
-          "How hard the model thinks before it answers, on Pi's scale. Left out, it is the default model's own level when `model` is left out too, and `medium` otherwise.",
+          "How hard the model thinks before it answers, on Pi's scale: a level the model has, as `GET /models` lists them. Left out, it is the level set with the default model when `model` is left out too, and the model's `defaultThinkingLevel` otherwise.",
         ),
       ),
     ),
@@ -949,10 +948,23 @@ export const modelsSchema = z
          * jobs cannot.
          */
         webSearch: z.boolean(),
+        /** The levels it has, from `off` up: each one that a registered Runner offers it at. */
+        thinkingLevels: z.array(thinkingLevelSchema),
+        /**
+         * The level a new Batch on it gets when none is named: `medium`, or, on a model without it,
+         * the next level up that it has, or else the next down.
+         */
+        defaultThinkingLevel: thinkingLevelSchema,
       }),
     ),
-    /** What a new Batch that names no model runs on; null until it is set, and then it must name one. */
-    defaultModel: z.nullable(modelSettingsSchema),
+    /**
+     * What a new Batch that names no model runs on; null until it is set, and then it must name one.
+     * Its `thinkingLevel` is null when it was set without one: the Batch then gets the model's
+     * `defaultThinkingLevel`.
+     */
+    defaultModel: z.nullable(
+      z.extend(modelSchema, { thinkingLevel: z.nullable(thinkingLevelSchema) }),
+    ),
   })
   .register(z.globalRegistry, {
     id: "Models",
@@ -1174,7 +1186,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           method: "GET",
           path: "/models",
           description:
-            "Lists the models the registered Runners offer, each with whether a connected Runner offers it and whether its jobs can search the web, and the default model a new Batch takes when it names none. A Runner offers every model of the providers it is signed in to, and of those its settings name.",
+            "Lists the models the registered Runners offer, each with its thinking levels, whether a connected Runner offers it and whether its jobs can search the web, and the default model a new Batch takes when it names none. A Runner offers every model of the providers it is signed in to, and of those its settings name.",
         }),
         ...byKeyOrMember({ job: ["read"] }),
       )
@@ -1186,20 +1198,19 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           method: "PUT",
           path: "/models/default",
           description:
-            "Sets the Organization's default model, and answers as `GET /models` does. Only owners and admins may set it. It may be a model no Runner offers yet: a Batch that takes it is refused until one does. Batches already created keep the model they took.",
+            "Sets the Organization's default model, and answers as `GET /models` does. Only owners and admins may set it. It may be a model, or a thinking level of it, that no Runner offers yet: a Batch that takes it is refused until one does. Batches already created keep the model they took.",
         }),
         ...byMember,
       )
       .input(
         z.strictObject({
           ...modelSchema.shape,
-          thinkingLevel: z._default(
+          thinkingLevel: z.optional(
             thinkingLevelSchema.check(
               z.describe(
-                "How hard the model thinks before it answers, on Pi's scale; `medium` by default.",
+                "How hard the model thinks before it answers, on Pi's scale. Left out, each new Batch gets the model's `defaultThinkingLevel` of that moment.",
               ),
             ),
-            DEFAULT_THINKING_LEVEL,
           ),
         }),
       )

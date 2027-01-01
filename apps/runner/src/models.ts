@@ -1,4 +1,8 @@
-import type { CredentialStore, Models } from "@earendil-works/pi-ai";
+import {
+  type CredentialStore,
+  getSupportedThinkingLevels,
+  type Models,
+} from "@earendil-works/pi-ai";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import type { AvailableModels } from "contract";
 import { Effect, type Scope } from "effect";
@@ -100,8 +104,9 @@ export function acquireJobModels(
  * The models the Runner offers now: every chat model of the providers `login` saved a credential
  * for, and of the providers its settings name (`named`), where Pi finds their authentication. A key
  * that is only in the environment offers nothing: it may be there for something else, and running
- * jobs on it spends money. Read afresh each time, and cheaply, as Pi renews no sign-in for it, so a
- * sign-in that no longer renews is still offered and fails its jobs.
+ * jobs on it spends money. Each comes with the thinking levels it has: given another, Pi would
+ * change it at the call without saying so. Read afresh each time, and cheaply, as Pi renews no
+ * sign-in for it, so a sign-in that no longer renews is still offered and fails its jobs.
  */
 export function offeredModels(
   models: Models,
@@ -119,11 +124,12 @@ export function offeredModels(
       Effect.tryPromise({
         try: async (signal) => {
           const available = await models.getAvailable(provider, { signal });
-          return [provider, available.map(({ id }) => id)] as const;
+          const levels = available.map((model) => [model.id, getSupportedThinkingLevels(model)]);
+          return [provider, Object.fromEntries(levels)] as const;
         },
         catch: ensureError,
       }),
     );
-    return Object.fromEntries(offered.filter(([, ids]) => ids.length > 0));
+    return Object.fromEntries(offered.filter(([, levels]) => Object.keys(levels).length > 0));
   });
 }

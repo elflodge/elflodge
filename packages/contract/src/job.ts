@@ -85,20 +85,17 @@ export type Model = z.infer<typeof modelSchema>;
 export const thinkingLevelSchema = z.enum(MODEL_THINKING_LEVELS);
 export type ThinkingLevel = z.infer<typeof thinkingLevelSchema>;
 
-/**
- * The level for a model named without one: what Pi's coding agent starts on, whose own constant it
- * does not export.
- */
-export const DEFAULT_THINKING_LEVEL = "medium" satisfies ThinkingLevel;
-
 /** What a job's model calls run on: a model, and how hard it thinks. */
 export const modelSettingsSchema = z.extend(modelSchema, { thinkingLevel: thinkingLevelSchema });
 export type ModelSettings = z.infer<typeof modelSettingsSchema>;
 
-/** The models a Runner offers: each provider's model IDs, by the provider's name. */
+/**
+ * The models a Runner offers, each at the thinking levels it has: by the provider's name, then by
+ * the model's ID.
+ */
 export const availableModelsSchema = z.record(
   modelSchema.shape.provider,
-  z.array(modelSchema.shape.modelId),
+  z.record(modelSchema.shape.modelId, z.array(thinkingLevelSchema)),
 );
 export type AvailableModels = z.infer<typeof availableModelsSchema>;
 

@@ -3,7 +3,8 @@ import { type Kysely, sql } from "kysely";
 export async function up(db: Kysely<unknown>): Promise<void> {
   const schema = db.schema.withSchema("elflodge");
   // Pi's levels for a model (`MODEL_THINKING_LEVELS`), which the API takes: a Pi release that adds
-  // one no longer type-checks against this enum, and needs a migration that adds it here.
+  // one no longer type-checks against this enum, and needs a migration that adds it here, in Pi's
+  // order, which the hub picks a model's default level by.
   await schema
     .createType("thinkingLevel")
     .asEnum(["off", "minimal", "low", "medium", "high", "xhigh", "max"])
@@ -38,7 +39,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .alterColumn("thinkingLevel", (col) => col.setNotNull())
     .execute();
   // The model a new Batch takes when its creation names none. All null until the Organization sets
-  // its default.
+  // its default. The level alone is null when it was set without one: each new Batch then gets the
+  // one the hub picks among those the model has.
   await schema
     .alterTable("organizationSettings")
     .addColumn("defaultModelProvider", "text")
@@ -49,11 +51,11 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .alterTable("organizationSettings")
     .addCheckConstraint(
       "organizationSettings_defaultModel_check",
-      sql`num_nulls("defaultModelProvider", "defaultModelId", "defaultThinkingLevel") in (0, 3)`,
+      sql`num_nulls("defaultModelProvider", "defaultModelId") in (0, 2) and ("defaultThinkingLevel" is null or "defaultModelId" is not null)`,
     )
     .execute();
-  // The models the Runner offers, as `{ provider: [modelId] }`, replaced whole by each report of
-  // them. None until it reports some.
+  // The models the Runner offers, each with its thinking levels, as
+  // `{ provider: { modelId: [level] } }`, replaced whole by each report of them. None until it reports some.
   await schema
     .alterTable("runner")
     .addColumn("availableModels", "jsonb", (col) => col.notNull().defaultTo(sql`'{}'::jsonb`))

@@ -1,6 +1,6 @@
 # A Batch names its model as Pi does, and a Runner offers the models it can call
 
-Every job of a Batch runs on one model at one thinking level, which the Batch's agent names or takes from the Organization's default as the Batch is created. A Runner has no model of its own: it reports the models it can call, and the hub sends it only jobs on one of those.
+Every job of a Batch runs on one model at one thinking level, which the Batch's agent names or takes from the Organization's default as the Batch is created. A Runner has no model of its own: it reports the models it can call, each at the thinking levels it has, and the hub sends it only jobs on one of those at one of its levels.
 
 ## Who chooses
 
@@ -15,11 +15,20 @@ Whoever submits the work knows which model it needs, and whoever runs the machin
 
 A model is a provider and a model ID, with a thinking level beside them, exactly as Pi names all three, and they reach Pi unchanged. The providers and models Pi supports then work without a mapping layer, and Pi's documentation applies as written. The thinking levels are Pi's own exported list, in the database an enum. Provider and model ID stay two fields everywhere: IDs contain slashes and colons themselves, such as OpenRouter's `openrouter/free`, so no separator joins them safely.
 
+## Which level runs
+
+A model has some of Pi's levels, not all. Given one it lacks, Pi runs another without saying so: most of its provider code takes the next level up, or else the next one down, and its code for Anthropic's models follows a rule of its own. Across Pi's models the substitute is mostly a higher level: on a third of them, a job asked to run with thinking `off` would think, and cost more. So no job reaches Pi at a level its model lacks, and the level a Batch shows is the one its jobs run at.
+
+- **Runners report the levels**, as they make the calls: the hub may run another version of Pi. Where Runners differ on a model, each level that one of them has is offered, and a job goes only to a Runner that has its level.
+- **A level the caller names is a requirement.** The hub refuses one the model lacks and lists those it has, before anything is spent.
+- **A level nobody names is the hub's to pick**, as a caller should not need to know which models think: `medium`, as Pi's coding agent starts on, or the nearest level the model has, higher first. The Batch stores it, so it holds for all its jobs.
+- **The default model may be set without a level**, as `stack start --model` does: each Batch then gets the level the hub picks. One set with a level is held to it like a caller's.
+
 ## What is refused and what waits
 
-The hub refuses a new Batch whose model no registered Runner offers, as it is most likely mistyped, and one without a model while there is no default. A model that only disconnected Runners offer is accepted: they are expected back. Its jobs wait as `modelUnavailable` and hold back none behind them, as with the spend limit. A job that has started waits for its own Runner, which alone has its journal.
+The hub refuses a new Batch whose model no registered Runner offers, or not at its level, as it is most likely mistyped, and one without a model while there is no default. One that only disconnected Runners offer is accepted: they are expected back. Its jobs wait as `modelUnavailable` and hold back none behind them, as with the spend limit. A job that has started waits for its own Runner, which alone has its journal.
 
-A Runner sent a model it no longer offers, as after a `logout`, fails the job as `modelFailed` rather than run it on another: a caller who named a model would otherwise get results of a different one without knowing.
+A Runner sent a model or level it no longer offers, as after a `logout`, fails the job as `modelFailed` rather than run it on another: a caller who named a model would otherwise get results of a different one without knowing.
 
 `RUNNER_MODEL_BASE_URL` serves the one provider the Runner's settings name, with that provider's API key. A Runner naming several does not start with it, as a URL speaks one provider's API, nor does one naming a provider that takes only a sign-in, whose models would stay at the provider's own URL.
 
@@ -36,6 +45,8 @@ A sign-in belongs to one person: the Runner runs that person's own jobs on it, o
 - **A model per Runner**, the earlier choice: a second model needed a second Runner, each with its own slots, and jobs could not say which of the two they needed.
 - **A single `"provider/model"` string**, or a thinking level of our own: a mapping kept in step with Pi, which buys nothing while Pi is the only harness. A common format can be designed when a second one exists.
 - **Accepting any model and letting its jobs wait**: a mistyped ID would show only as jobs that never start.
+- **Running the nearest level when the named one is missing**, and storing it: one submission would then run across many models, but one that asked for `off` could run and cost as `high`. If callers need it, it can be a choice they make, settled by the hub as the Batch is created.
+- **Offering only the levels all Runners share**: it would hide a level that a Runner has and jobs can run at.
 - **API keys only**, the choice before subscription sign-ins: it held while they needed a browser on the host and their terms covered only interactive use.
 
 ## When to reconsider

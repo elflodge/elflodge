@@ -64,7 +64,7 @@ import {
   UNFINISHED,
   USAGE_COPIED_COLUMNS,
 } from "./jobs.ts";
-import { modelProblems, modelSettingsOf } from "./models.ts";
+import { settleModel } from "./models.ts";
 
 // Batches: every job belongs to one, the jobs added together, which run the Batch's agent and are
 // released, paused and cancelled as one. A Batch's row keeps only what its jobs cannot tell: its
@@ -518,7 +518,7 @@ export function createBatch(
     });
     const { batch, jobs: added } = yield* submissionTransaction(async (trx) => {
       const now = new Date();
-      const model = await modelSettingsOf(trx, agent);
+      const model = await settleModel(trx, agent);
       // A concurrent creation with the same ID waits here for the first to commit, then inserts
       // nothing; the select after it sees the committed Batch.
       const inserted = await trx
@@ -529,9 +529,9 @@ export function createBatch(
           id,
           contentHash,
           instructions: agent.instructions,
-          modelProvider: model.provider,
-          modelId: model.modelId,
-          thinkingLevel: model.thinkingLevel,
+          modelProvider: model.settings.provider,
+          modelId: model.settings.modelId,
+          thinkingLevel: model.settings.thinkingLevel,
           outputContract: agent.outputContract,
           runTimeoutSeconds: agent.runTimeoutSeconds ?? settings.runTimeoutSeconds.default,
           modelBudgetUsd: agent.modelBudgetUsd ?? settings.modelBudgetUsd.default,
@@ -552,10 +552,7 @@ export function createBatch(
       // falls, the default model changes or a Runner leaves still uses the accepted agent, its
       // model and its stored limits, including for new jobs.
       if (inserted) {
-        const newBatchProblems = [
-          ...agentLimitProblems(),
-          ...(await modelProblems(trx, agent, model)),
-        ];
+        const newBatchProblems = [...agentLimitProblems(), ...model.problems];
         if (newBatchProblems.length) throw new InvalidInput({ problems: newBatchProblems });
         return addJobsAndReadBatch(trx, inserted.uid, jobs, submitter);
       }

@@ -62,7 +62,7 @@ What every job of a Batch runs: its instructions, model, Output contract, limits
 _Avoid_: template
 
 **Default model**:
-The model and thinking level a Batch takes when it is created without naming a model, set for the Organization by an owner or admin. A Batch keeps what it took when the default changes.
+The model, and the thinking level if one was set with it, that a Batch takes when it is created without naming a model, set for the Organization by an owner or admin. A Batch keeps what it took when the default changes.
 _Avoid_: Runner's model (a Runner has none)
 
 **Instructions**:

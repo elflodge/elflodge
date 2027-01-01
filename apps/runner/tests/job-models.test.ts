@@ -375,8 +375,10 @@ it.live(
         data: { reason: "modelFailed", message: expect.stringContaining("mistral-large-latest") },
       });
       expect(hub.offers[0]).toEqual({
-        groq: expect.arrayContaining([MODEL]),
-        openrouter: expect.arrayContaining(["openrouter/free"]),
+        groq: expect.objectContaining({ [MODEL]: expect.arrayContaining(["medium"]) }),
+        openrouter: expect.objectContaining({
+          "openrouter/free": expect.arrayContaining(["medium"]),
+        }),
       });
 
       yield* saveKeys(dataDir, [PROVIDER, "cerebras"]);
