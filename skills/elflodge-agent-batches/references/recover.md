@@ -33,6 +33,6 @@ Ask the user only for what the hub does not have. Then go back to the skill: to 
 
 ## Rerun with care
 
-A job that failed with `journalLost` had a missing or stale journal, and can resume only once its operator restores that journal on its Runner. Its agent may already have done part of the work, including anything it sent outside the workspace. Inspect completed work and possible external effects before proposing a rerun, and report the affected IDs and unresolved effects. A resubmission under a new ID is a fresh execution, not a continuation.
+A job that failed with `journalLost` had a missing or stale journal, and can resume only once its operator restores that journal on its Runner, and only until the job's `resumableUntil`. Its agent may already have done part of the work, including anything it sent outside the workspace. Inspect completed work and possible external effects before proposing a rerun, and report the affected IDs and unresolved effects. A resubmission under a new ID is a fresh execution, not a continuation.
 
 `stack stop` preserves local data. `stack delete` destroys volumes and credentials without confirmation and is never a recovery step.

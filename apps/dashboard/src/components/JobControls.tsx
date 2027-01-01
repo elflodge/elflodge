@@ -16,6 +16,7 @@ import { orpc, untilFlushed } from "../query.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { Field } from "./Field.tsx";
 import { FormDialog } from "./FormDialog.tsx";
+import { Instant } from "./Instant.tsx";
 import { BesideStatus, JobStatus } from "./JobStatus.tsx";
 import { Notice } from "./Notice.tsx";
 
@@ -30,9 +31,9 @@ function cancelConsequence(job: Job) {
   // Only a job sent to a Runner can have its status unknown.
   const sent = job.status === "running" || sentBeforeStart || !!job.statusUnknown;
   const finality = sentBeforeStart
-    ? "Final if it has not started by then; otherwise it can be resumed."
+    ? "Final if it has not started by then; otherwise it can be resumed for 7 days."
     : job.startedAt
-      ? "Not final: it can be resumed."
+      ? "Not final: it can be resumed for 7 days."
       : "Final: it has not started, so it cannot be resumed.";
   const stop = `${job.statusUnknown ? "waits for" : "asks"} ${runner} to stop it`;
   if (job.pendingControl?.type === "pause")
@@ -223,6 +224,11 @@ export function JobControls(props: {
         </Show>
         <Show when={props.cannotResume} keyed>
           {(reason) => <p class="control-note">{reason}</p>}
+        </Show>
+        <Show when={props.resumeOffered && props.job.resumableUntil}>
+          <p class="control-note">
+            It can be resumed until <Instant value={props.job.resumableUntil} />.
+          </p>
         </Show>
         {/* The pressed button or the open dialog announces the wait. */}
         <Show when={pending()}>

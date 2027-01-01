@@ -136,6 +136,7 @@ type SelectedJob = Pick<JobRow, (typeof JOB_COLUMNS)[number]> &
     statusUnknown: StatusUnknownOfJob | null;
     runner: RunnerOfJob | null;
     artifacts: Artifact[] | null;
+    resumableUntil: Date | null;
   };
 
 /**
@@ -162,6 +163,7 @@ function toApiJob(job: SelectedJob) {
     submitterId,
     submitterName,
     artifacts,
+    resumableUntil,
     ...rest
   } = job;
   const summary = {
@@ -182,6 +184,7 @@ function toApiJob(job: SelectedJob) {
       ? { pendingControl: { type: pendingControl, requestedAt: pendingControlRequestedAt } }
       : {}),
     ...(blockedBy === null ? {} : { blockedBy }),
+    ...(resumableUntil === null ? {} : { resumableUntil }),
   };
   return withOutcome(
     { ...rest, ...summary },
@@ -415,6 +418,62 @@ export function batchIdOf(batchUid: Expression<BatchUid>): AliasableExpression<s
     .$notNull();
 }
 
+/**
+ * How long a failed or cancelled job can be resumed. Meanwhile its Runner keeps its files, which
+ * nothing else bounds: a week covers a weekend and the days to notice, and is how long an unused
+ * upload is held too.
+ */
+const RESUMABLE_FOR = Duration.days(7);
+
+/**
+ * Until when an ended job can be resumed, at `now`, or null when it cannot: once it succeeded, when
+ * it never started, when its Batch is cancelled or its Runner removed, and once `RESUMABLE_FOR` has
+ * passed since its latest end or its Runner was asked to remove its files. Counted from when the hub
+ * recorded that end, as the job's own `endedAt` is its Runner's clock and can arrive days late.
+ */
+function resumableUntilOf(
+  job: {
+    [
+      Column in "id" | "status" | "startedAt" | "runnerId" | "runnerFilesStatus" | "batchUid"
+    ]: Expression<JobRow[Column]>;
+  },
+  now: Date,
+) {
+  const eb = expressionBuilder<Database>();
+  const until = plusDuration(
+    eb
+      .selectFrom("usageRecord as end")
+      .select("end.recordedAt")
+      .whereRef("end.jobId", "=", job.id)
+      .orderBy("end.id", "desc")
+      .limit(1)
+      .$asScalar(),
+    RESUMABLE_FOR,
+  );
+  return eb
+    .case()
+    .when(
+      eb.and([
+        eb(job.status, "in", ["failed", "cancelled"]),
+        eb(job.startedAt, "is not", null),
+        eb(job.runnerFilesStatus, "is", null),
+        eb.exists(
+          eb.selectFrom("runner").select("runner.id").whereRef("runner.id", "=", job.runnerId),
+        ),
+        eb.exists(
+          eb
+            .selectFrom("batch")
+            .select("batch.uid")
+            .whereRef("batch.uid", "=", job.batchUid)
+            .where("batch.cancelledAt", "is", null),
+        ),
+        eb(until, ">", eb.val(now)),
+      ]),
+    )
+    .then(until)
+    .end();
+}
+
 /** The statuses of a job that has not ended. */
 export const UNFINISHED = ["queued", "running", "paused"] as const satisfies readonly JobStatus[];
 
@@ -440,6 +499,7 @@ function selectJobs(db: Kysely<Database>, now = new Date()) {
       batchIdOf(eb.ref("j.batchUid")).as("batchId"),
       runnerOf(eb.ref("j.runnerId"), now).as("runner"),
       artifactsOf(eb.ref("j.id"), eb.ref("j.status")).as("artifacts"),
+      resumableUntilOf(resumableJobOf(eb), now).as("resumableUntil"),
       statusUnknownOf(
         {
           status: eb.ref("j.status"),
@@ -450,6 +510,18 @@ function selectJobs(db: Kysely<Database>, now = new Date()) {
         now,
       ).as("statusUnknown"),
     ]);
+}
+
+/** What `resumableUntilOf` reads of the job `j`. */
+function resumableJobOf(eb: ExpressionBuilder<Database & { j: JobRow }, "j">) {
+  return {
+    id: eb.ref("j.id"),
+    status: eb.ref("j.status"),
+    startedAt: eb.ref("j.startedAt"),
+    runnerId: eb.ref("j.runnerId"),
+    runnerFilesStatus: eb.ref("j.runnerFilesStatus"),
+    batchUid: eb.ref("j.batchUid"),
+  };
 }
 
 /** The job `id`, read whole. */
@@ -648,6 +720,8 @@ type ControlledJob = Pick<
     givenLimitsHold: boolean;
     /** Whether its Batch is cancelled, which is final. */
     batchCancelled: boolean;
+    /** Until when it can be resumed, if it ended (`resumableUntilOf`). */
+    resumableUntil: Date | null;
   };
 
 /**
@@ -772,6 +846,12 @@ function decide(control: Control, job: ControlledJob, now: Date, given: GivenLim
       if (job.startedAt === null || job.runnerId === null) {
         return refused("The job ended before it started, so it has no work to carry on");
       }
+      // The reasons `resumeOnItsRunner` gives come first, as they say more.
+      if (job.resumableUntil === null && job.runnerExists && !job.batchCancelled) {
+        return refused(
+          `The job ended more than ${Duration.toDays(RESUMABLE_FOR)} days ago, so its files are removed from its Runner; submit its work as a new job`,
+        );
+      }
       return resumeOnItsRunner;
   }
   // The job succeeded.
@@ -808,7 +888,6 @@ export function controlJob(jobId: JobId, control: Control, given: GivenLimits = 
     eb.cast<number>(eb.val(given.modelBudgetUsd ?? null), "numeric");
   return Effect.gen(function* () {
     const database = yield* Db;
-    const now = new Date();
     const controlled = yield* database.query((db) =>
       db.transaction().execute(async (trx) => {
         // A resume is decided on its Batch's cancel, which waits for this resume or comes first,
@@ -818,35 +897,13 @@ export function controlJob(jobId: JobId, control: Control, given: GivenLimits = 
           .selectFrom("job")
           .innerJoin("jobProgress", "jobProgress.jobId", "job.id")
           .select((eb) => [
-            ...JOB_COLUMNS.map((column) => `job.${column}` as const),
-            ...PROGRESS_COLUMNS,
-            blockedByOf(
-              {
-                status: eb.ref("job.status"),
-                placedAt: eb.ref("job.placedAt"),
-                batchUid: eb.ref("job.batchUid"),
-                runnerId: eb.ref("job.runnerId"),
-                inCanary: eb.ref("job.inCanary"),
-                modelBudgetUsd: eb.ref("job.modelBudgetUsd"),
-                costUsd: eb.ref("jobProgress.costUsd"),
-              },
-              now,
-            ).as("blockedBy"),
-            batchIdOf(eb.ref("job.batchUid")).as("batchId"),
+            "job.status",
+            "job.startedAt",
+            "job.pendingControl",
+            "jobProgress.costUsd",
             "job.batchUid",
             "job.runnerId",
             "job.placedAt",
-            runnerOf(eb.ref("job.runnerId"), now).as("runner"),
-            statusUnknownOf(
-              {
-                status: eb.ref("job.status"),
-                placedAt: eb.ref("job.placedAt"),
-                runnerId: eb.ref("job.runnerId"),
-                lastReportedAt: eb.ref("jobProgress.lastReportedAt"),
-              },
-              now,
-            ).as("statusUnknown"),
-            artifactsOf(eb.ref("job.id"), eb.ref("job.status")).as("artifacts"),
             // The Runner's row is locked, so a removal of the Runner waits for this control and then
             // ends the job a resume queued on it, or comes first, and the resume is refused.
             eb
@@ -903,74 +960,39 @@ export function controlJob(jobId: JobId, control: Control, given: GivenLimits = 
           .forUpdate("job")
           .executeTakeFirst();
         if (!job) return undefined;
-        const decision = decide(control, job, now, given);
-        if (decision.kind !== "changed") {
-          const shown = Struct.pick(job, [
-            ...JOB_COLUMNS,
-            ...PROGRESS_COLUMNS,
-            "batchId",
-            "blockedBy",
-            "statusUnknown",
-            "runner",
-            "artifacts",
-          ]);
-          return { decision, job: toApiJob(shown) };
-        }
+        // After the waits for the locks, so that a resume is not decided on a time long gone.
+        const now = new Date();
+        // A statement of its own: the one that waits for the job's lock would miss the Usage record of
+        // an end that came meanwhile, and count from the end before it.
+        const shown = await jobById(trx, jobId, now).executeTakeFirstOrThrow();
+        const { resumableUntil } = shown;
+        const decision = decide(control, { ...job, resumableUntil }, now, given);
+        if (decision.kind !== "changed") return { decision, job: toApiJob(shown) };
         // A resume starts a new run, which has not reported yet; a control changes nothing else of
         // the job's progress. Only the new run's reports may write its time, in step with the job's
         // `runId`: a report of the old run already under way, which locks only this row, then
         // does not write the time. A resumed job held before it started keeps its run ID until it is placed,
         // but no Runner holds that run, so none may write until placement gives it a new one.
-        const progress =
-          control === "resume"
-            ? await trx
-                .updateTable("jobProgress")
-                .set({ lastReportedAt: null, runId: decision.set.runId ?? null })
-                .where("jobId", "=", jobId)
-                .returning(PROGRESS_COLUMNS)
-                .executeTakeFirstOrThrow()
-            : Struct.pick(job, PROGRESS_COLUMNS);
-        // The job as the control left it.
+        if (control === "resume") {
+          await trx
+            .updateTable("jobProgress")
+            .set({ lastReportedAt: null, runId: decision.set.runId ?? null })
+            .where("jobId", "=", jobId)
+            .execute();
+        }
         const changed = await trx
           .updateTable("job")
           .set(decision.set)
           .where("id", "=", jobId)
-          .returning((eb) => [
-            ...JOB_COLUMNS,
-            blockedByOf(
-              {
-                status: eb.ref("job.status"),
-                placedAt: eb.ref("job.placedAt"),
-                batchUid: eb.ref("job.batchUid"),
-                runnerId: eb.ref("job.runnerId"),
-                inCanary: eb.ref("job.inCanary"),
-                modelBudgetUsd: eb.ref("job.modelBudgetUsd"),
-                costUsd: eb.val(progress.costUsd),
-              },
-              now,
-            ).as("blockedBy"),
-            batchIdOf(eb.ref("job.batchUid")).as("batchId"),
-            runnerOf(eb.ref("job.runnerId"), now).as("runner"),
-            statusUnknownOf(
-              {
-                status: eb.ref("job.status"),
-                placedAt: eb.ref("job.placedAt"),
-                runnerId: eb.ref("job.runnerId"),
-                lastReportedAt: eb.val(progress.lastReportedAt),
-              },
-              now,
-            ).as("statusUnknown"),
-            artifactsOf(eb.ref("job.id"), eb.ref("job.status")).as("artifacts"),
-          ])
+          .returning("status")
           .executeTakeFirstOrThrow();
         if (FINAL_STATUSES.includes(changed.status)) await recordUsageOfEnd(trx, jobId);
         if (control === "resume" && job.status === "failed") {
           await withdrawCountedFailure(trx, job.batchUid, jobId);
         }
-        return {
-          decision,
-          job: toApiJob({ ...changed, ...progress }),
-        };
+        // The job as the control left it.
+        const left = await jobById(trx, jobId, now).executeTakeFirstOrThrow();
+        return { decision, job: toApiJob(left) };
       }),
     );
     if (!controlled) {
@@ -1458,39 +1480,34 @@ export function deleteJob(jobId: JobId) {
 const RUNNER_FILES_SWEEP_BATCH = 10_000;
 
 /**
- * Asks Runners to remove the files of finished jobs that can never be resumed, as `controlJob`
- * decides it: those that succeeded, those whose Batch is cancelled, and those that ended before they
- * started, as when an Input file did not arrive. A removed Runner can be asked nothing. A job being
- * changed meanwhile is left to the next sweep.
+ * Asks Runners to remove the files of finished jobs that can no longer be resumed
+ * (`resumableUntilOf`). A removed Runner can be asked nothing. A job being changed meanwhile is left
+ * to the next sweep.
  */
 export const sweepRunnerFiles = Db.use((database) =>
   database.query(async (db) => {
+    // A job resumed just before its deadline could end again while this statement runs, which would
+    // see only its old end. An hour later, no such resume can still be under way.
+    const anHourAgo = new Date(Date.now() - Duration.toMillis(Duration.hours(1)));
     for (;;) {
       const { numUpdatedRows } = await db
         .with("closed", (qb) =>
           qb
-            .selectFrom("job")
-            .innerJoin("batch", "batch.uid", "job.batchUid")
-            .select("job.id")
-            .where("job.status", "in", FINAL_STATUSES)
-            .where("job.runnerFilesStatus", "is", null)
-            .where((eb) =>
-              eb.or([
-                eb("job.status", "=", "succeeded"),
-                eb("batch.cancelledAt", "is not", null),
-                eb("job.startedAt", "is", null),
-              ]),
-            )
+            .selectFrom("job as j")
+            .select("j.id")
+            .where("j.status", "in", FINAL_STATUSES)
+            .where("j.runnerFilesStatus", "is", null)
+            .where((eb) => eb(resumableUntilOf(resumableJobOf(eb), anHourAgo), "is", null))
             .where((eb) =>
               eb.exists(
                 eb
                   .selectFrom("runner")
                   .select("runner.id")
-                  .whereRef("runner.id", "=", "job.runnerId"),
+                  .whereRef("runner.id", "=", "j.runnerId"),
               ),
             )
             .limit(RUNNER_FILES_SWEEP_BATCH)
-            .forUpdate("job")
+            .forUpdate()
             .skipLocked(),
         )
         .updateTable("job")
@@ -1808,6 +1825,7 @@ export function listJobs(query: JobListQuery) {
           batchIdOf(eb.ref("j.batchUid")).as("batchId"),
           runnerOf(eb.ref("j.runnerId"), now).as("runner"),
           statusUnknownOf(listedJobOf(eb), now).as("statusUnknown"),
+          resumableUntilOf(resumableJobOf(eb), now).as("resumableUntil"),
         ])
         .orderBy("page.id", "desc")
         .execute();

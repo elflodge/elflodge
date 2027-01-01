@@ -328,6 +328,13 @@ const jobBaseSchema = z.object({
    */
   lastReportedAt: z.nullable(z.date()),
   /**
+   * Until when a failed or cancelled job can be resumed: seven days after the hub recorded its end,
+   * while its Runner keeps its files. Present only while it can be: absent once that time has
+   * passed, when the job ended before it started, and when its Batch is cancelled or its Runner
+   * removed. A paused job has no such limit.
+   */
+  resumableUntil: z.optional(z.date()),
+  /**
    * Present while the hub cannot confirm the job's `status`, which is then its recorded status:
    * for a job sent to a Runner and not yet ended, paused or cancelled, when the job has
    * not been reported, nor placed, within two minutes.
@@ -1520,7 +1527,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           method: "POST",
           path: "/jobs/{id}/resume",
           description:
-            "Resumes a stopped job and answers with the job. A paused, failed or cancelled job goes back to `queued` and carries on from where it stopped, on the Runner that holds its work; one paused before it started simply starts. Resuming a job that is queued or running changes nothing, and one that gives it other limits than its own is refused: its run keeps them. A job whose pause its Runner has not yet confirmed, whose cancel waits, that succeeded, that never started before it ended, or whose Batch is cancelled, is refused. A job resumed while its Batch is paused is `queued` and waits for the Batch. A resume may give a new `runTimeoutSeconds` or `modelBudgetUsd`. Each limit left out keeps the job's stored value. `GET /jobs/limits` gives the maxima for supplied values and the defaults used only at Batch creation. A resume that requeues the job is refused when its model calls have already cost its budget or more, as for a job that failed with `modelBudgetExceeded`.",
+            "Resumes a stopped job and answers with the job. A paused, failed or cancelled job goes back to `queued` and carries on from where it stopped, on the Runner that holds its work; one paused before it started simply starts. Resuming a job that is queued or running changes nothing, and one that gives it other limits than its own is refused: its run keeps them. A job whose pause its Runner has not yet confirmed, whose cancel waits, that succeeded, that never started before it ended, that ended more than seven days ago, or whose Batch is cancelled, is refused; an ended job's `resumableUntil` says until when it can be resumed. A job resumed while its Batch is paused is `queued` and waits for the Batch. A resume may give a new `runTimeoutSeconds` or `modelBudgetUsd`. Each limit left out keeps the job's stored value. `GET /jobs/limits` gives the maxima for supplied values and the defaults used only at Batch creation. A resume that requeues the job is refused when its model calls have already cost its budget or more, as for a job that failed with `modelBudgetExceeded`.",
         }),
         ...byKeyOrMember({ job: ["resume"] }),
       )
