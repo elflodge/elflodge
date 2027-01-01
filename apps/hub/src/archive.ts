@@ -20,27 +20,28 @@ const inputLineSchema = z.object({ input: z.optional(z.string()) });
  */
 const ARCHIVED_CHUNK_BYTES = 1024 * 1024;
 
-/** Moves the closed job `jobId`'s input text and events from the database to its archive. */
-export function archiveJob(jobId: JobId) {
+/** A closed job, and the run it had when it was found closed: a resume would start another. */
+interface ClosedJob {
+  id: JobId;
+  runId: string | null;
+}
+
+/** Moves a closed job's input text and events from the database to its archive. */
+function archiveJob({ id: jobId, runId }: ClosedJob) {
   return Effect.gen(function* () {
     const database = yield* Db;
     // Read for its size, and again to be written: it can be as large as all else the sweep may hold.
     const inputLine = database
       .query((db) =>
-        db.selectFrom("job").select(["input", "runId"]).where("id", "=", jobId).executeTakeFirst(),
+        db.selectFrom("job").select("input").where("id", "=", jobId).executeTakeFirst(),
       )
       .pipe(
         Effect.map((job) => {
           const line: z.infer<typeof inputLineSchema> = { input: job?.input ?? undefined };
-          return {
-            runId: job?.runId ?? null,
-            bytes: new TextEncoder().encode(`${JSON.stringify(line)}\n`),
-          };
+          return new TextEncoder().encode(`${JSON.stringify(line)}\n`);
         }),
       );
-    const { runId, inputBytes } = yield* inputLine.pipe(
-      Effect.map((line) => ({ runId: line.runId, inputBytes: line.bytes.byteLength })),
-    );
+    const inputBytes = yield* inputLine.pipe(Effect.map((line) => line.byteLength));
     const rows = yield* database.query((db) =>
       db
         .selectFrom("jobEventChunk")
@@ -70,8 +71,7 @@ export function archiveJob(jobId: JobId) {
       ),
       Stream.map((read) => new TextEncoder().encode(read.map((row) => row.events).join(""))),
     );
-    const input = Stream.fromEffect(inputLine).pipe(Stream.map(({ bytes }) => bytes));
-    const body = Stream.toReadableStream(Stream.concat(input, events));
+    const body = Stream.toReadableStream(Stream.concat(Stream.fromEffect(inputLine), events));
     yield* storeBlob(sizeBytes, body, {
       publish: async (trx, sha256, publishBlob) => {
         // The job first, as its deletion locks it before its blobs.
@@ -80,7 +80,7 @@ export function archiveJob(jobId: JobId) {
           .select("id")
           .where("id", "=", jobId)
           .where("archiveSha256", "is", null)
-          // Not one resumed, which starts a new run, since the sweep chose the job.
+          // Not one resumed since the sweep chose the job.
           .where("status", "in", FINAL_JOB_STATUSES)
           .where("runId", "is not distinct from", runId)
           .forUpdate()
@@ -144,16 +144,16 @@ export function readArchivedInput(uploadId: UploadId, lineBytes: number) {
 }
 
 /**
- * Archives the closed jobs `jobIds` one after another. A job that fails does not stop the others; the
+ * Archives the closed jobs `jobs` one after another. A job that fails does not stop the others; the
  * sweep then fails with the first failure.
  */
-export function archiveEach(jobIds: readonly JobId[]) {
+export function archiveEach(jobs: readonly ClosedJob[]) {
   return Effect.gen(function* () {
-    const [, failures] = yield* Effect.partition(jobIds, (jobId) =>
-      archiveJob(jobId).pipe(Effect.sandbox),
+    const [, failures] = yield* Effect.partition(jobs, (job) =>
+      archiveJob(job).pipe(Effect.sandbox),
     );
     if (Array.isReadonlyArrayNonEmpty(failures)) {
-      yield* Effect.logError(`${failures.length} of ${jobIds.length} jobs could not be archived`);
+      yield* Effect.logError(`${failures.length} of ${jobs.length} jobs could not be archived`);
       yield* Effect.failCause(failures[0]);
     }
   });

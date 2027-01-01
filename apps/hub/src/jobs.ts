@@ -2239,7 +2239,7 @@ export const archiveJobs = Effect.gen(function* () {
   const closed = yield* database.query((db) =>
     db
       .selectFrom("job as j")
-      .select("j.id")
+      .select(["j.id", "j.runId"])
       .where("j.status", "in", FINAL_STATUSES)
       .where("j.archiveSha256", "is", null)
       // An hour after the deadline, so that no resume allowed before it comes upon an archived job.
@@ -2256,5 +2256,5 @@ export const archiveJobs = Effect.gen(function* () {
       .limit(ARCHIVE_BATCH)
       .execute(),
   );
-  yield* archiveEach(closed.map(({ id }) => id));
+  yield* archiveEach(closed);
 });

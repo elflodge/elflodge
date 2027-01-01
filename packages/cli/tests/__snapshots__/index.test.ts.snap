@@ -692,7 +692,7 @@ exports[`the commands and their flags 1`] = `
         {
           "arguments": [],
           "commands": [],
-          "description": "Deletes a finished job and answers with the job as it now reads. Its content goes from the hub at once, except that files, and the input and events a hub with a bucket has archived, go within the hour, and a file only once no upload under seven days old holds it. It goes from its host once its Runner has deleted its journal and Workspace; until then the job reads without its content, with \`deletedAt\` and a waiting \`delete\`, and then as not found. Its Usage record stays, and so does its Batch, with the agent's instructions and Output contract. An unfinished job is refused: cancel it first.",
+          "description": "Deletes a finished job and answers with the job as it now reads. Its content goes from the hub at once, except that files, and the input and events a hub with a bucket has archived, go at the next hourly sweep, or a later one when thousands are waiting, and a file only once no upload under seven days old holds it. It goes from its host once its Runner has deleted its journal and Workspace; until then the job reads without its content, with \`deletedAt\` and a waiting \`delete\`, and then as not found. Its Usage record stays, and so does its Batch, with the agent's instructions and Output contract. An unfinished job is refused: cancel it first.",
           "name": "delete",
           "options": [
             {
