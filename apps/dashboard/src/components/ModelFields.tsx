@@ -19,6 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
+import { cn } from "~/lib/utils";
 
 import { fieldText } from "../form.ts";
 import { isSameModel, modelText, offeredAs, useModels } from "../models.ts";
@@ -31,6 +32,22 @@ import { ModelName, ModelStanding, NoModels } from "./Model.tsx";
  */
 const WRAPPING_ITEM =
   "*:data-[slot=select-item-text]:flex-wrap *:data-[slot=select-item-text]:whitespace-normal";
+
+/**
+ * For a Select's trigger, what the other fields of the form have and Solid UI's does not: full
+ * width, the touch height, the focus ring on a refused field, which its red ring would hide, an
+ * outline in forced colours, where a ring is not drawn, and the muted ground while read-only.
+ */
+const TRIGGER =
+  "w-full touch:min-h-11 focus-visible:outline-hidden aria-invalid:focus-visible:border-ring aria-invalid:focus-visible:ring-ring/50 dark:aria-invalid:focus-visible:border-ring data-readonly:bg-muted dark:data-readonly:bg-muted";
+
+/**
+ * For the search box, which has the focus while the list is open: no ring, as in Solid UI's
+ * Combobox, since the highlighted item shows where the focus is. Solid UI's Select draws two, one
+ * inside the other, and the popup cuts them off.
+ */
+const SEARCH =
+  "has-[[data-ui=input-group-control]:focus-visible]:border-input/30 has-[[data-ui=input-group-control]:focus-visible]:ring-0 [&_input]:focus-visible:ring-0";
 
 /** The choice that names no model, so the Batch takes the Organization's default. */
 const THE_DEFAULT: Model = { provider: "", modelId: "" };
@@ -151,7 +168,10 @@ export function ModelFields(props: {
               <SelectTrigger
                 // A model's ID can be longer than a phone is wide, and its end tells two apart, so the
                 // value takes a second line where the trigger would cut it off.
-                class="min-h-8 w-full py-1 whitespace-normal data-[size=default]:h-auto *:data-[slot=select-value]:line-clamp-none"
+                class={cn(
+                  TRIGGER,
+                  "min-h-8 py-1 whitespace-normal data-[size=default]:h-auto *:data-[slot=select-value]:line-clamp-none",
+                )}
               >
                 <SelectValue>
                   {() => (
@@ -183,9 +203,12 @@ export function ModelFields(props: {
               </SelectTrigger>
               <SelectContent
                 align="start"
+                // Solid UI fills the search box with the field edge's colour, which the dashboard
+                // darkens: the placeholder falls below 4.5:1 on it, and the box looks read-only.
+                class="*:data-[slot=input-group]:bg-muted/50"
                 search={
                   <>
-                    <SelectInput placeholder="Search" aria-label="Search" />
+                    <SelectInput class={SEARCH} placeholder="Search" aria-label="Search" />
                     <SelectEmpty>{noneListed()}</SelectEmpty>
                   </>
                 }
@@ -247,7 +270,7 @@ export function ModelFields(props: {
           readOnly={props.pending}
           presentation="auto"
         >
-          <SelectTrigger class="w-full">
+          <SelectTrigger class={TRIGGER}>
             {/* A level is its own name; the default's words change when the models arrive. */}
             <SelectValue>{(state) => state.value || defaultLevel()}</SelectValue>
           </SelectTrigger>
