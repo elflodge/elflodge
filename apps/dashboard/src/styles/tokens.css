@@ -14,8 +14,8 @@
 }
 
 /* The field edge and the half-opacity focus ring need 3:1 against their ground.
-   Muted text on muted in light mode, and destructive text on its tint in a dialog’s footer, need
-   4.5:1. */
+   Muted text on muted in light mode, and destructive text on its tint at rest in a dialog’s footer,
+   need 4.5:1. Under the pointer in dark mode that text has 3.8:1: more would wash out the red. */
 :root {
   --input: light-dark(oklch(0.64 0 0), oklch(1 0 0 / 35%));
   --ring: light-dark(oklch(0.205 0 0), oklch(0.87 0 0));

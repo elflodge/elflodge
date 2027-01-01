@@ -134,7 +134,7 @@
   .group\/button.text-destructive:focus-visible {
     @apply border-ring ring-ring/50;
   }
-  /* A waiting button keeps the focus at half opacity, which would halve its half-opacity ring too. */
+  /* A disabled button that keeps the focus is at half opacity, which would halve its half-opacity ring too. */
   .group\/button[data-disabled]:focus-visible {
     @apply ring-ring;
   }

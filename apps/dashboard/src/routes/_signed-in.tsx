@@ -115,7 +115,7 @@ function SignedIn() {
             <PopoverTrigger
               class={buttonClass({
                 variant: "ghost",
-                class: "min-w-0 shrink max-sm:px-1 touch:min-w-11",
+                class: "min-w-0 shrink max-sm:px-1",
               })}
             >
               <span class="max-w-56 truncate" title={session().user.name}>
