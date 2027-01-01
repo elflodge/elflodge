@@ -28,11 +28,11 @@ In Docker, also:
 
 ## Files
 
-The hub keeps Input files and artifacts in a bucket when `S3_BUCKET` names one, and otherwise in the folder `DATA_DIR`.
+The hub keeps Input files and artifacts in a bucket when `S3_BUCKET` names one, and otherwise in the folder `DATA_DIR`. The place also decides how long it keeps finished jobs whole.
 
-**A folder**, in Docker only: an absolute path, such as `/data`, on a volume or a disk that outlasts the container. `compose.yaml` and `elflodge stack` set this up. On a platform whose containers lose their disk at each deployment, attach a volume or use a bucket.
+**A folder**, in Docker only: an absolute path, such as `/data`, on a volume or a disk that outlasts the container. `compose.yaml` and `elflodge stack` set this up. On a platform whose containers lose their disk at each deployment, attach a volume or use a bucket. To keep the disk from filling up, the hub deletes a finished job's input, files and events after 30 days, and keeps the job with its output.
 
-**A bucket**, in Docker or on Workers: its name, in any S3-compatible store. Keep the bucket private and give the hub one of its own, without versioning: a store that keeps old versions keeps deleted files. With it, set:
+**A bucket**, in Docker or on Workers: its name, in any S3-compatible store. The hub then deletes nothing of a finished job until you delete the job, and moves its input and events from the database to the bucket too. Keep the bucket private and give the hub one of its own, without versioning: a store that keeps old versions keeps deleted files. With it, set:
 
 - `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` (required): keys that may read, write and delete the bucket's objects.
 - `S3_ENDPOINT`: the store's URL; leave it out for AWS S3.

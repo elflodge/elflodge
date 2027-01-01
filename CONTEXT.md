@@ -117,6 +117,10 @@ _Avoid_: output file, attachment
 The hub's permanent deletion, 30 days after a job ended, of the job's bulky data: its input, Input files, events and artifacts. The job itself stays, with its output or failure message, until somebody deletes it.
 _Avoid_: expiry, archiving (the data is gone, not moved), deletion (of the whole job)
 
+**Archive**:
+The file in the hub's bucket that holds a job's input and Events once the job has ended and can no longer be resumed. They read as before. A hub with a bucket archives jobs and never prunes them.
+_Avoid_: backup, log file
+
 **Output contract**:
 What a job's output must satisfy before the job counts as succeeded: its Output schema. It governs the output only.
 _Avoid_: result contract, output format

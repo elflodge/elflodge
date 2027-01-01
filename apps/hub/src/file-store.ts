@@ -69,14 +69,16 @@ export function bucketStoreLayer(
             })
             .pipe(Effect.asVoid, Effect.orDie),
         get: (Key, range) =>
-          s3.getObject({ Bucket, Key, Range: range && `bytes=${range.start}-${range.end - 1}` }).pipe(
-            Effect.map(({ Body }) => {
-              if (!Body) throw new Error(`The bucket answered without the file ${Key}`);
-              const body: ReadableStream<Uint8Array> = Body.transformToWebStream();
-              return body;
-            }),
-            Effect.orDie,
-          ),
+          s3
+            .getObject({ Bucket, Key, Range: range && `bytes=${range.start}-${range.end - 1}` })
+            .pipe(
+              Effect.map(({ Body }) => {
+                if (!Body) throw new Error(`The bucket answered without the file ${Key}`);
+                const body: ReadableStream<Uint8Array> = Body.transformToWebStream();
+                return body;
+              }),
+              Effect.orDie,
+            ),
         // Google's store answers 404 for a file already deleted, where S3 answers as for any other,
         // so the client's types leave that error out.
         delete: (Key) =>
