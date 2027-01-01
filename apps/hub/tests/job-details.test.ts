@@ -27,11 +27,6 @@ test("a finished job's details are deleted 30 days after its end, and the job ke
       .where("jobId", "=", JobId(id))
       .execute();
     await tables
-      .updateTable("job")
-      .set((eb) => ({ createdAt: plusDuration(eb.ref("createdAt"), ago) }))
-      .where("id", "=", JobId(id))
-      .execute();
-    await tables
       .updateTable("organizationBlob")
       .set((eb) => ({ expiresAt: plusDuration(eb.ref("expiresAt"), ago) }))
       .execute();

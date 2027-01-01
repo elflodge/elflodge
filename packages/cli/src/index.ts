@@ -1028,18 +1028,24 @@ const ARTIFACTS_DIR = "artifacts";
 
 /**
  * The line `batches submit --wait --output-dir` saves for a job: its output, and its artifacts if it
- * left any, or why it failed; and when the hub deleted its details, which takes any artifacts with
- * them. Its ID names its folder of artifacts, as a custom ID may not be a file's name.
+ * left any, with when the hub deleted them, or why it failed. Its ID names its folder of artifacts,
+ * as a custom ID may not be a file's name.
  */
 function jobLine(customId: string, job: Job) {
-  const { id, status, detailsDeletedAt } = job;
-  const deleted = detailsDeletedAt && { detailsDeletedAt };
+  const { id, status } = job;
   if (status === "succeeded") {
-    const { output, artifacts = [] } = job;
-    return { customId, id, status, output, ...(artifacts.length > 0 && { artifacts }), ...deleted };
+    const { output, artifacts = [], detailsDeletedAt } = job;
+    return {
+      customId,
+      id,
+      status,
+      output,
+      ...(artifacts.length > 0 && { artifacts }),
+      ...(detailsDeletedAt && { detailsDeletedAt }),
+    };
   }
-  if (status === "failed") return { customId, id, status, failure: job.failure, ...deleted };
-  return { customId, id, status, ...deleted };
+  if (status === "failed") return { customId, id, status, failure: job.failure };
+  return { customId, id, status };
 }
 type JobLine = ReturnType<typeof jobLine>;
 

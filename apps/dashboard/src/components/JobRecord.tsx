@@ -134,7 +134,7 @@ export function JobFacts(props: { job: Job; readAt: number; class?: string }) {
           </dd>
         </Show>
         <Show when={props.job.detailsExpireAt}>
-          <dt>Details kept until</dt>
+          <dt>Input, files and Events kept until</dt>
           <dd>
             <Instant value={props.job.detailsExpireAt} format={DATE_TIME_SECONDS} />
           </dd>

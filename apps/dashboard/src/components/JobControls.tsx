@@ -393,18 +393,14 @@ export function JobControls(props: {
           ) : (
             <p>
               {props.job.detailsDeletedAt
-                ? "The job goes from the hub now"
+                ? `The job goes from the hub now${props.job.status === "succeeded" ? ", with its Output" : ""}`
                 : "Its input, Input files, Events, Output and Artifacts go from the hub now"}
               <Show when={!!props.job.runner}>
                 {props.job.runner?.name
                   ? `, and any files left on ${props.job.runner.name} once that Runner has deleted them`
                   : ", and any files left on its Runner once it has deleted them"}
               </Show>
-              .
-              <Show when={props.job.detailsDeletedAt}>
-                {" The hub then forgets its custom ID, which kept it from being run twice."}
-              </Show>{" "}
-              Its Usage record stays.
+              . Its Usage record stays.
             </p>
           )
         }

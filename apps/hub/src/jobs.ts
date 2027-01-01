@@ -539,7 +539,7 @@ function selectJobs(db: Kysely<Database>, now = new Date()) {
       runnerOf(eb.ref("j.runnerId"), now).as("runner"),
       artifactsOf(eb.ref("j.id"), eb.ref("j.status")).as("artifacts"),
       resumableUntilOf(resumableJobOf(eb), now).as("resumableUntil"),
-      detailsExpireAtOf(detailsOf(eb)).as("detailsExpireAt"),
+      detailsExpireAtOf(endedJobOf(eb)).as("detailsExpireAt"),
       statusUnknownOf(
         {
           status: eb.ref("j.status"),
@@ -553,7 +553,7 @@ function selectJobs(db: Kysely<Database>, now = new Date()) {
 }
 
 /** What `detailsExpireAtOf` reads of the job `j`. */
-function detailsOf(eb: ExpressionBuilder<Database & { j: JobRow }, "j">) {
+function endedJobOf(eb: ExpressionBuilder<Database & { j: JobRow }, "j">) {
   return {
     id: eb.ref("j.id"),
     status: eb.ref("j.status"),
@@ -1613,7 +1613,8 @@ export const sweepJobDetails = Db.use((database) =>
             .using("expired")
             .whereRef("jobEventChunk.jobId", "=", "expired.id"),
         )
-        // What a run was doing when the hub ended its job, which can hold a provider's error text.
+        // What a run was doing when the hub ended its job: nothing shows it any more, and it can
+        // hold a provider's error text of any length.
         .with("activities", (qb) =>
           qb
             .updateTable("jobProgress")
@@ -1938,7 +1939,7 @@ export function listJobs(query: JobListQuery) {
           runnerOf(eb.ref("j.runnerId"), now).as("runner"),
           statusUnknownOf(listedJobOf(eb), now).as("statusUnknown"),
           resumableUntilOf(resumableJobOf(eb), now).as("resumableUntil"),
-          detailsExpireAtOf(detailsOf(eb)).as("detailsExpireAt"),
+          detailsExpireAtOf(endedJobOf(eb)).as("detailsExpireAt"),
         ])
         .orderBy("page.id", "desc")
         .execute();
