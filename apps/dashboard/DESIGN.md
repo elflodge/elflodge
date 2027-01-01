@@ -120,7 +120,7 @@ Both are Solid UI’s Select, read-only while the form is sent, and a sheet on a
 
 A form that creates a Batch starts on Default, with the default’s model beside it in muted text, and sends no model for it, so the hub applies the default as it stands when the Batch is created. Thinking’s first item, “Default” with the level in brackets, sends no level. Until the models are read, it says “Default” alone, and the open list of models says it is loading. With no model to choose and none named, one sentence that links to Runners stands in for the control; the hub’s refusal takes its place. A model once named stays in its control, with its standing, whatever the Runners offer later, so a form sent again sends what it shows.
 
-The Select’s trigger is 44px high on a touch screen, as an Input is, and takes a second line for a long ID; in the list, a long ID wraps in its row. The search box has no ring, and a fill light enough for its placeholder. The browser’s message for a missing model appears under the control.
+The Select’s trigger is 44px high on a touch screen, as an Input is, and takes a second line for a long ID; in the list, a long ID wraps in its row. The search box has no ring, and a fill light enough for its placeholder. On a touch screen it and the items are 44px high too. The browser’s message for a missing model appears under the control.
 
 `ModelName` (`src/components/Model.tsx`) writes a model as its ID in the mono with its provider as `span.sid`. After it comes only what a reader would act on: “Web search” in an `outline` Badge on a model whose jobs can search the web, “Runner not connected” in the unknown colour, and “No Runner offers it” in the destructive colour.
 
@@ -350,7 +350,7 @@ A route loader uses `PAGE_LOAD` for a read the page needs before it opens. A fai
 
 Check the semantic element and the installed Solid UI parts first. Add a missing Solid UI component with `solidui-cli add`. Read the underlying UI SDK docs before changing behavior. Prefer a documented prop, variant or composition. Put a non-obvious reason next to the choice.
 
-Keep the files in `src/components/ui` as `solidui-cli` generates them, unused parts included, so that adding one again brings Solid UI’s fixes and loses nothing. Edit one only when the change is needed, which a look at the stock part on the page shows, and cannot be made outside it: through a prop, `class` where the part is used, the theme’s values or a component of our own around it. Say both reasons in a comment at the edit.
+Keep the files in `src/components/ui` as `solidui-cli` generates them, unused parts included, so that adding one again brings Solid UI’s fixes. Edit one only when the change is needed, which the stock part on the page or the type check shows, and cannot be made outside it: through a prop, `class` where the part is used, the theme’s values or a component of our own around it. Say both reasons in a comment at the edit, which whoever adds the component again reads before keeping or dropping it.
 
 Check light and dark themes, a keyboard alone, and widths from 320px through desktop, including both sides of a layout change. Look for clipped names, lost focus, horizontal page scrolling and insufficient contrast.
 

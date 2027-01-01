@@ -27,27 +27,44 @@ import { Field } from "./Field.tsx";
 import { ModelName, ModelStanding, NoModels } from "./Model.tsx";
 
 /**
- * For an item of the Model list: its text wraps, where Solid UI's keeps to one line, so a long
- * model ID stays inside a phone's sheet.
- */
-const WRAPPING_ITEM =
-  "*:data-[slot=select-item-text]:flex-wrap *:data-[slot=select-item-text]:whitespace-normal";
-
-/**
  * For a Select's trigger, what the other fields of the form have and Solid UI's does not: full
  * width, the touch height, the focus ring on a refused field, which its red ring would hide, an
  * outline in forced colours, where a ring is not drawn, and the muted ground while read-only.
  */
 const TRIGGER =
-  "w-full touch:min-h-11 focus-visible:outline-hidden aria-invalid:focus-visible:border-ring aria-invalid:focus-visible:ring-ring/50 dark:aria-invalid:focus-visible:border-ring data-readonly:bg-muted dark:data-readonly:bg-muted";
+  "w-full touch:min-h-11 focus-visible:outline-hidden aria-invalid:focus-visible:border-ring aria-invalid:focus-visible:ring-ring/50 data-readonly:bg-muted dark:data-readonly:bg-muted";
 
 /**
- * For the search box, which has the focus while the list is open: no ring, as in Solid UI's
- * Combobox, since the highlighted item shows where the focus is. Solid UI's Select draws two, one
- * inside the other, and the popup cuts them off.
+ * For a Select's item: the touch height, and in forced colours an outline on the highlighted one
+ * alone, where Solid UI's gives every item the same.
+ */
+const ITEM = "touch:min-h-11 not-data-highlighted:outline-none";
+
+/**
+ * For an item of the Model list: its text wraps, where Solid UI's keeps to one line, so a long
+ * model ID stays inside a phone's sheet.
+ */
+const WRAPPING_ITEM = cn(
+  ITEM,
+  "*:data-[slot=select-item-text]:flex-wrap *:data-[slot=select-item-text]:whitespace-normal",
+);
+
+/**
+ * For the search box: no ring while it has the focus, as in Solid UI's Combobox, since the
+ * highlighted item shows where the keyboard is. Solid UI's Select draws two, one inside the other.
+ * And the touch height, for which `SEARCHED` makes the popup taller.
  */
 const SEARCH =
-  "has-[[data-ui=input-group-control]:focus-visible]:border-input/30 has-[[data-ui=input-group-control]:focus-visible]:ring-0 [&_input]:focus-visible:ring-0";
+  "touch:min-h-11 touch:[&_input]:h-10.5 has-[[data-ui=input-group-control]:focus-visible]:border-input/30 has-[[data-ui=input-group-control]:focus-visible]:ring-0 [&_input]:focus-visible:ring-0";
+
+/**
+ * For the popup with the search box. Solid UI fills the box with the field edge's colour, which the
+ * dashboard darkens in the light theme: the placeholder would fall below 4.5:1 there, and the box
+ * look read-only. Solid UI also leaves the list the height that a 32px box does, so the 12px more of
+ * the touch height are added to the popup and taken from the room it may fill.
+ */
+const SEARCHED =
+  "*:data-[slot=input-group]:bg-muted/50 touch:max-h-75 touch:[--list-height:calc(var(--available-height)---spacing(3))]";
 
 /** The choice that names no model, so the Batch takes the Organization's default. */
 const THE_DEFAULT: Model = { provider: "", modelId: "" };
@@ -203,9 +220,7 @@ export function ModelFields(props: {
               </SelectTrigger>
               <SelectContent
                 align="start"
-                // Solid UI fills the search box with the field edge's colour, which the dashboard
-                // darkens: the placeholder falls below 4.5:1 on it, and the box looks read-only.
-                class="*:data-[slot=input-group]:bg-muted/50"
+                class={SEARCHED}
                 search={
                   <>
                     <SelectInput class={SEARCH} placeholder="Search" aria-label="Search" />
@@ -276,10 +291,16 @@ export function ModelFields(props: {
           </SelectTrigger>
           <SelectContent align="start">
             <Show when={!props.setting}>
-              <SelectItem value="">{defaultLevel()}</SelectItem>
+              <SelectItem value="" class={ITEM}>
+                {defaultLevel()}
+              </SelectItem>
             </Show>
             <For each={thinkingLevelSchema.options}>
-              {(level) => <SelectItem value={level}>{level}</SelectItem>}
+              {(level) => (
+                <SelectItem value={level} class={ITEM}>
+                  {level}
+                </SelectItem>
+              )}
             </For>
           </SelectContent>
         </Select>

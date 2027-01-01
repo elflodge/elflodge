@@ -130,7 +130,8 @@ const InputGroupInput = (props: InputGroupInputProps) => (
   />
 );
 
-// Solid UI's takes a native textarea's props, which our Textarea, being UI SDK's, does not.
+// Solid UI's has a native textarea's props, which our Textarea, being UI SDK's, does not take. The
+// type error is in this file, so nothing outside it can settle it while our Textarea stays so.
 type InputGroupTextareaProps = ComponentProps<typeof Textarea>;
 
 const InputGroupTextarea = (props: InputGroupTextareaProps) => (
