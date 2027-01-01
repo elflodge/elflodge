@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.14.0](https://github.com/elflodge/elflodge/compare/v0.13.0...v0.14.0) (2027-01-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* Batches created before the upgrade have the thinking level of the Runner seen last. Where their model lacks it, their queued jobs wait with `blockedBy: "modelUnavailable"`, and a job already on a Runner fails when the Runner next opens it. Submit that work again as a new Batch.
+* Replace `RUNNER_MODEL_PROVIDER`, `RUNNER_MODEL_ID` and `RUNNER_THINKING_LEVEL` in a Runner's settings with `RUNNER_MODEL_PROVIDERS`, and set the default model with `PUT /models/default`. Until then, a Batch that names no model is refused. Upgrade Runners with the hub: an older one reports no models, so it gets no new jobs. The Runner's `login` and `logout` take `--provider`. In `GET /runners`, `availableModels` replaces `capabilities.model`. `elflodge stack start` takes `--provider` and `--model` only together, and they set the default model. A stack that forwards a provider's key with `--env` must also forward `RUNNER_MODEL_PROVIDERS`, naming that provider, or its Runner no longer offers the provider's models; with `RUNNER_MODEL_BASE_URL` forwarded, it does not start without it. The first `stack start` after upgrading sets `openrouter/free` as the default model unless given `--provider` and `--model`. `stack login` and `stack logout` without `--provider` mean `openrouter`.
+
+### Features
+
+* choose and see models in the dashboard ([#373](https://github.com/elflodge/elflodge/issues/373)) ([842c721](https://github.com/elflodge/elflodge/commit/842c721f109a8e12ea8ab1e0e89a8c891d7ecda2))
+* choose the model per batch ([#371](https://github.com/elflodge/elflodge/issues/371)) ([f2ddc92](https://github.com/elflodge/elflodge/commit/f2ddc923aa8818a25b2c84f93014470ca57f7e2b))
+* offer each model's own thinking levels ([#374](https://github.com/elflodge/elflodge/issues/374)) ([205a03f](https://github.com/elflodge/elflodge/commit/205a03f525b2c2f37ad0268de103deb7ddda391c))
+
+
+### Bug Fixes
+
+* take Solid UI's focus and high contrast fixes ([#376](https://github.com/elflodge/elflodge/issues/376)) ([76461a5](https://github.com/elflodge/elflodge/commit/76461a593c63c8f1b78f92616e043c7a24806f21))
+
 ## [0.13.0](https://github.com/elflodge/elflodge/compare/v0.12.2...v0.13.0) (2026-12-31)
 
 
