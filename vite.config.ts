@@ -14,6 +14,9 @@ export default defineConfig({
       "CHANGELOG.md",
       "skills/.claude-plugin/plugin.json",
       "apps/dashboard/src/routeTree.gen.ts",
+      // Solid UI's components stay byte for byte as its tool writes them, so an edit of ours shows. The
+      // linter keeps them: it also reports their type errors.
+      "apps/dashboard/src/components/ui/**",
     ],
   },
   staged: {
