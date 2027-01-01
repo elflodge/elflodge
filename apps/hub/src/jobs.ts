@@ -2068,9 +2068,9 @@ function hasJob(row: Nullable<SelectedJob>): row is SelectedJob {
 
 /**
  * A page of a job's events, or a 404 if the job is missing and a 410 once it is pruned.
- * Each stored row holds one report, or says where a part of the job's archive is. Split the selected rows into events and skip those at or before
- * the cursor in the requested order (IDs at or below it for ascending, at or above it for
- * descending). Zero starts the read.
+ * Each stored row holds one report, or says where a part of the job's archive is. Split the selected
+ * rows into events and skip those at or before the cursor in the requested order (IDs at or below it
+ * for ascending, at or above it for descending). Zero starts the read.
  */
 export function readJobEvents(
   jobId: JobId,
