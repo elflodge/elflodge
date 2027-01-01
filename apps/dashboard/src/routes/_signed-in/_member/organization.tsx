@@ -16,7 +16,6 @@ import {
 } from "solid-js";
 
 import { PageHeader } from "~/components/PageHeader.tsx";
-import { buttonVariants } from "~/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from "~/components/ui/item";
 
 import {
@@ -26,6 +25,7 @@ import {
   readFromHub,
 } from "../../../api-client.ts";
 import { authClient, hasAuthCode, isAuthAccessError } from "../../../auth-client.ts";
+import { buttonClass } from "../../../button.ts";
 import { ConfirmDialog } from "../../../components/ConfirmDialog.tsx";
 import { CopyButton } from "../../../components/CopyButton.tsx";
 import { DefaultModel } from "../../../components/DefaultModel.tsx";
@@ -544,7 +544,7 @@ function OrganizationPage(props: { organizationId: string }) {
     <>
       <PageHeader title="Organization">
         <Show when={canInviteOrRename()}>
-          <DialogTrigger controller={inviteDialog} class={buttonVariants({ variant: "default" })}>
+          <DialogTrigger controller={inviteDialog} class={buttonClass({ variant: "default" })}>
             Invite a member
           </DialogTrigger>
         </Show>
@@ -553,7 +553,7 @@ function OrganizationPage(props: { organizationId: string }) {
         <div class="mb-4 flex flex-wrap items-center gap-3 wrap-anywhere">
           <strong>{org()?.name}</strong>
           <Show when={canInviteOrRename()}>
-            <DialogTrigger class={buttonVariants({ variant: "outline" })} controller={renameDialog}>
+            <DialogTrigger class={buttonClass({ variant: "outline" })} controller={renameDialog}>
               Rename
             </DialogTrigger>
           </Show>
@@ -624,8 +624,8 @@ function OrganizationPage(props: { organizationId: string }) {
 
                 return (
                   <Item role="listitem" variant="outline" size="xs">
-                    <ItemContent>
-                      <ItemTitle>
+                    <ItemContent class="min-w-0 wrap-anywhere">
+                      <ItemTitle class="line-clamp-none">
                         {name()}
                         <Show when={own()}>
                           <small class="text-muted-foreground"> (you)</small>
@@ -643,7 +643,7 @@ function OrganizationPage(props: { organizationId: string }) {
                       <ItemActions class="max-w-full flex-wrap max-sm:w-full">
                         <Show when={canChange()}>
                           <DialogTrigger
-                            class={buttonVariants({ variant: "outline" })}
+                            class={buttonClass({ variant: "outline" })}
                             controller={changeRoleDialog}
                             payload={row()}
                             aria-label={
@@ -657,7 +657,7 @@ function OrganizationPage(props: { organizationId: string }) {
                           <AlertDialogTrigger
                             controller={confirmRemove}
                             payload={{ member: row(), organization: org()?.name }}
-                            class={buttonVariants({ variant: "destructive" })}
+                            class={buttonClass({ variant: "destructive" })}
                             aria-label={`Remove ${name()}`}
                           >
                             Remove
@@ -667,7 +667,7 @@ function OrganizationPage(props: { organizationId: string }) {
                           <AlertDialogTrigger
                             controller={confirmLeave}
                             payload={{ member: row(), organization: org()?.name }}
-                            class={buttonVariants({ variant: "destructive" })}
+                            class={buttonClass({ variant: "destructive" })}
                             aria-label={`Leave ${org()?.name}`}
                           >
                             Leave
@@ -707,8 +707,8 @@ function OrganizationPage(props: { organizationId: string }) {
                 <For each={liveInvitations()} keyed={(i) => i.id}>
                   {(invite) => (
                     <Item role="listitem" variant="outline" size="xs">
-                      <ItemContent class="basis-64">
-                        <ItemTitle>
+                      <ItemContent class="min-w-0 basis-64 wrap-anywhere">
+                        <ItemTitle class="line-clamp-none">
                           <span class="font-mono">{invite().email}</span>
                         </ItemTitle>
                         <div class="flex flex-wrap gap-x-3">
@@ -738,7 +738,7 @@ function OrganizationPage(props: { organizationId: string }) {
                             email: invite().email,
                             role: invite().role,
                           }}
-                          class={buttonVariants({ variant: "destructive" })}
+                          class={buttonClass({ variant: "destructive" })}
                           aria-label={`Revoke the invitation for ${invite().email}`}
                         >
                           Revoke

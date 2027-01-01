@@ -23,13 +23,13 @@ import {
 } from "solid-js";
 
 import { PageHeader } from "~/components/PageHeader.tsx";
-import { buttonVariants } from "~/components/ui/button";
 import { Empty } from "~/components/ui/empty";
 import { Input } from "~/components/ui/input";
 import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from "~/components/ui/item";
 import { NativeSelect } from "~/components/ui/native-select";
 
 import { api, hubFailureDetail, readFromHub, secretAnswerFailure } from "../../../api-client.ts";
+import { buttonClass } from "../../../button.ts";
 import { ConfirmDialog } from "../../../components/ConfirmDialog.tsx";
 import { CopyableCode } from "../../../components/CopyButton.tsx";
 import { FailedReadNotice, ReadErrorPage } from "../../../components/FailedReadNotice.tsx";
@@ -108,7 +108,7 @@ function ApiKeys() {
     <>
       <PageHeader title="API keys">
         <Show when={context().managesKeys}>
-          <DialogTrigger controller={createKey} class={buttonVariants({ variant: "default" })}>
+          <DialogTrigger controller={createKey} class={buttonClass({ variant: "default" })}>
             Create key
           </DialogTrigger>
         </Show>
@@ -408,8 +408,8 @@ function KeyItems(props: { keys: ApiKey[]; confirmRevoke: AlertDialogController<
       <For each={props.keys} keyed={(key) => key.id}>
         {(key) => (
           <Item role="listitem" variant="outline" size="xs">
-            <ItemContent>
-              <ItemTitle>
+            <ItemContent class="min-w-0 wrap-anywhere">
+              <ItemTitle class="line-clamp-none">
                 <KeyName name={key().name} />
               </ItemTitle>
               <dl class="grid-cols-[auto_minmax(0,1fr)] gap-x-3 *:border-0 *:p-0">
@@ -444,7 +444,7 @@ function KeyItems(props: { keys: ApiKey[]; confirmRevoke: AlertDialogController<
               <AlertDialogTrigger
                 controller={props.confirmRevoke}
                 payload={{ id: key().id, name: key().name, start: key().start }}
-                class={buttonVariants({ variant: "destructive" })}
+                class={buttonClass({ variant: "destructive" })}
                 aria-label={`Revoke ${keyLabel(key())}`}
               >
                 Revoke

@@ -5,7 +5,8 @@ body {
 :focus-visible {
   @apply outline-2 outline-offset-2 outline-ring;
 }
-a {
+/* Not a link that looks like a button, which has Button's group class. */
+a:where(:not(.group\/button)) {
   @apply underline underline-offset-4;
 }
 h1 {

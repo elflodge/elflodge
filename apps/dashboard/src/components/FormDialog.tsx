@@ -2,10 +2,11 @@ import type { JSX } from "@solidjs/web";
 import { Dialog, DialogClose, type DialogController } from "@ui-sdk/solid/dialog";
 import { Show, createSignal, onCleanup, onFlush, untrack } from "solid-js";
 
-import { buttonVariants, Button } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
 import { DialogContent, DialogTitle, DialogFooter } from "~/components/ui/dialog";
 
 import { hubWriteFailureMessage, isWriteRefusal } from "../api-client.ts";
+import { buttonClass } from "../button.ts";
 import {
   createFormAction,
   formRefusal,
@@ -102,30 +103,28 @@ export function FormDialog<A, T = undefined>(props: FormDialogProps<A, T>) {
       closeOnOutsidePress={false}
       {...root}
     >
-      <DialogContent<T>
+      <DialogContent
         showCloseButton={false}
         class={props.wide ? "sm:max-w-2xl" : undefined}
         finalFocus={finalFocus}
       >
-        {(state) => (
-          <OpenForm
-            {...props}
-            // Taken as the content is built: the dialog refuses a change while open, and its content
-            // goes when it closes.
-            // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- UI SDK types the payload as possibly absent, since a controller can open a dialog without one; a dialog with a payload type is opened by triggers that give one
-            payload={state.payload as T}
-            pending={pending}
-            onSubmit={onSubmit}
-            // Called as the open form is built, so its cleanup is the form's: once the dialog has
-            // closed, nothing here keeps the form's send, and with it its answer.
-            register={(send) => {
-              sendOpen = send;
-              onCleanup(() => {
-                if (sendOpen === send) sendOpen = undefined;
-              });
-            }}
-          />
-        )}
+        <OpenForm
+          {...props}
+          // Taken as the content is built: the dialog refuses a change while open, and its content
+          // goes when it closes.
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- UI SDK types the payload as possibly absent, since a controller can open a dialog without one; a dialog with a payload type is opened by triggers that give one
+          payload={props.controller.getPayload() as T}
+          pending={pending}
+          onSubmit={onSubmit}
+          // Called as the open form is built, so its cleanup is the form's: once the dialog has
+          // closed, nothing here keeps the form's send, and with it its answer.
+          register={(send) => {
+            sendOpen = send;
+            onCleanup(() => {
+              if (sendOpen === send) sendOpen = undefined;
+            });
+          }}
+        />
       </DialogContent>
     </Dialog>
   );
@@ -260,7 +259,7 @@ function OpenForm<A, T>(
               })}
             </div>
             <DialogFooter>
-              <DialogClose class={buttonVariants({ variant: "outline" })}>Done</DialogClose>
+              <DialogClose class={buttonClass({ variant: "outline" })}>Done</DialogClose>
             </DialogFooter>
           </>
         )}

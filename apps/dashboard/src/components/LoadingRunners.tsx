@@ -1,12 +1,13 @@
 import { PageHeader } from "~/components/PageHeader.tsx";
-import { buttonVariants } from "~/components/ui/button";
 import { Item, ItemContent, ItemGroup } from "~/components/ui/item";
 import { Skeleton } from "~/components/ui/skeleton";
+
+import { buttonClass } from "../button.ts";
 export function LoadingRunners() {
   return (
     <>
       <PageHeader title="Runners">
-        <button class={buttonVariants({ variant: "default" })} type="button" disabled>
+        <button class={buttonClass({ variant: "default" })} type="button" disabled>
           Add Runner
         </button>
       </PageHeader>

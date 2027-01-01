@@ -112,9 +112,72 @@
   }
 }
 
-/* UI SDK waits for transitions that start as the dialog closes. Even the Close
-   button's colour change can keep a one-time key on the page after focus returns. */
+/* What every field and button has beside Solid UI's classes, here so that the files in components/ui stay as
+   generated. It reaches the native fields and those that Solid UI's own parts hold, which a class
+   where each is used would miss. In the utilities layer and in this file, after the import: in an
+   earlier layer, as the other stylesheets are, Solid UI's classes would win. */
+@layer utilities {
+  /* A full touch target, as links have. */
+  :is(input, select):not(
+    [type="checkbox"],
+    [type="radio"],
+    [aria-hidden="true"],
+    [data-ui="input-group-control"]
+  ),
+  [data-slot="select-trigger"],
+  .group\/button {
+    @apply touch:min-h-11 touch:min-w-11;
+  }
+  /* A refused field's red ring hides the focus ring: stefan-karger/solid-ui#324. A destructive
+     button's own ring is a red too faint to find the focus by. */
+  [aria-invalid="true"]:focus-visible,
+  .group\/button.text-destructive:focus-visible {
+    @apply border-ring ring-ring/50;
+  }
+  /* A disabled button that keeps the focus is at half opacity, which would halve its half-opacity
+     ring too. */
+  .group\/button[data-disabled]:focus-visible {
+    @apply ring-ring;
+  }
+  /* The lines are grid items, which a long key or URL otherwise keeps from wrapping. */
+  [data-slot="code-block-content"][data-wrap] {
+    @apply wrap-anywhere;
+  }
+  /* Without scroll timelines, Solid UI fades a code block's edges even when all its text fits. */
+  @supports not (animation-timeline: scroll()) {
+    [data-slot="code-block-content"] {
+      --scroll-fade-mask: none;
+    }
+  }
+  /* The focus ring is a shadow, which forced colours do not draw: stefan-karger/solid-ui#325. Only
+     for controls and a code block, whose frame would clip it: a dialog that takes the focus shows
+     none. And a chosen radio's dot, which they paint the colour of the circle it is on. */
+  @media (forced-colors: active) {
+    :is(input, textarea, select, button, .group\/button):focus-visible {
+      outline-style: solid;
+    }
+    [data-slot="code-block"]:has(> :focus-visible) {
+      outline: 2px solid;
+    }
+    [data-slot="radio-indicator"] > span {
+      background: CanvasText;
+    }
+  }
+}
+
 @layer dashboard {
+  /* Solid UI's centred dialogs grow past a small screen, which cannot then scroll to their buttons.
+     They are grids too, whose children keep the width of their longest line: a key or a command
+     would push a form out of the dialog. */
+  [data-slot="dialog-content"],
+  [data-slot="alert-dialog-content"] {
+    @apply max-h-[calc(100dvh-2rem)] overflow-auto *:min-w-0;
+  }
+  /* UI SDK keeps a closing dialog until its content and backdrop have faded, and waits for
+     transitions that start meanwhile, even the Close button's colour change: a one-time key would
+     stay on the page after focus returns. */
+  [data-slot="dialog-backdrop"][data-ending-style],
+  [data-slot="dialog-content"][data-ending-style],
   [data-slot="dialog-content"][data-ending-style] * {
     transition: none !important;
     animation: none !important;

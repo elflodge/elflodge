@@ -18,7 +18,7 @@ import {
 import { Button } from "~/components/ui/button";
 import { FileUpload, FileUploadDropzone, FileUploadTrigger } from "~/components/ui/file-upload";
 import { inputClass } from "~/components/ui/input";
-import { textareaClass } from "~/components/ui/textarea";
+import { Textarea } from "~/components/ui/textarea";
 
 import {
   type DraftJob,
@@ -195,6 +195,8 @@ export function DraftJobs(props: {
           <FieldGroup label="Jobs" hint={props.hint} error={props.error}>
             <div class="controls">
               <FileUploadTrigger
+                // While a Batch is sent the trigger refuses a press, but does not tell a screen reader.
+                aria-disabled={props.pending ? "true" : undefined}
                 ref={(element) => {
                   // Some screen readers announce only into a live region that was there before.
                   prepareAnnouncements(element.ownerDocument);
@@ -312,8 +314,7 @@ export function DraftJobs(props: {
                               when={first.kind === "file" && first}
                               fallback={
                                 <div class={draftInput}>
-                                  <textarea
-                                    class={textareaClass}
+                                  <Textarea
                                     id={rowControlId(first.key, "input")}
                                     name={`jobs[${index()}][input]`}
                                     aria-label={`Input of job ${number()}`}

@@ -124,10 +124,10 @@ export function AgentFields(props: {
         hint={`Optional. What the agent is told before ${words().input} input, after its Runner’s own instructions.`}
         error={props.refused(agentFields.instructions)}
       >
-        <Textarea
-          name={agentFields.instructions}
+        <FieldControl
           // Four rows: a few sentences.
-          rows={4}
+          render={(part) => <Textarea {...part} rows={4} />}
+          name={agentFields.instructions}
           readonly={props.pending}
         />
       </Field>
@@ -137,11 +137,11 @@ export function AgentFields(props: {
         hint={`A JSON Schema ${words().output} Output must match: one value, not a list. A starting schema: one text answer. Replace it with yours.`}
         error={props.refused(agentFields.outputSchema)}
       >
-        <Textarea
+        <FieldControl
+          // Ten rows: the starting schema's seven lines and a few more properties.
+          render={(part) => <Textarea {...part} rows={10} />}
           class="font-mono"
           name={agentFields.outputSchema}
-          // Ten rows: the starting schema's seven lines and a few more properties.
-          rows={10}
           required
           spellcheck={false}
           autocapitalize="off"

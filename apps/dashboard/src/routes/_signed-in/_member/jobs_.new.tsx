@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/solid-query";
 import { Link, createFileRoute, useRouter } from "@tanstack/solid-router";
+import { FieldControl } from "@ui-sdk/solid/field";
 import { BATCH_ID_PATTERN, MAX_BATCH_ID_LENGTH, batchCreationSchema } from "contract";
 import { Show, createSignal } from "solid-js";
 
@@ -158,10 +159,10 @@ function SubmitJob() {
           refused={refused}
           afterInstructions={
             <Field label="Input" hint="What the agent works on." error={refused("input")}>
-              <Textarea
-                name="input"
+              <FieldControl
                 // Eight rows: a short document, such as an invoice's lines and a question about them.
-                rows={8}
+                render={(part) => <Textarea {...part} rows={8} />}
+                name="input"
                 required
                 readonly={pending()}
               />

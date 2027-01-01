@@ -365,7 +365,8 @@ function AcceptInvitation(props: {
                   name="email"
                   type="email"
                   autocomplete="username"
-                  class="font-mono"
+                  // Always the invited address: the ground says it is not one to fill in.
+                  class="bg-muted font-mono dark:bg-muted"
                   readonly
                   defaultValue={props.invitation.email}
                 />

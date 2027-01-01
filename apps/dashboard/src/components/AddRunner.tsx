@@ -13,11 +13,12 @@ import {
   untrack,
 } from "solid-js";
 
-import { buttonVariants, Button } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
 import { DialogContent, DialogTitle, DialogFooter } from "~/components/ui/dialog";
 
 import { version } from "../../package.json";
 import { api, hubWriteFailureMessage, secretAnswerFailure } from "../api-client.ts";
+import { buttonClass } from "../button.ts";
 import { isLoopback } from "../hub-address.ts";
 import { orpc } from "../query.ts";
 import { CopyableCode } from "./CopyButton.tsx";
@@ -100,7 +101,7 @@ export function AddRunner(props: AddRunnerProps) {
   const [pending, setPending] = createSignal(false);
   return (
     <Dialog dismissible={!pending()} closeOnOutsidePress={false} container={document.body}>
-      <DialogTrigger class={buttonVariants({ variant: "default" })}>Add Runner</DialogTrigger>
+      <DialogTrigger class={buttonClass({ variant: "default" })}>Add Runner</DialogTrigger>
       <DialogContent showCloseButton={false} class="sm:max-w-2xl" initialFocus="content">
         {() => <Instructions {...props} pending={pending()} onPendingChange={setPending} />}
       </DialogContent>
@@ -208,7 +209,7 @@ function Instructions(
                       its request is pending and while its refusal shows, so focus stays with the
                       request and its answer. A reader who lost permission cannot press it again. */}
                   <Show when={props.managesKeys || state.pending || !!state.error}>
-                    <button class={buttonVariants({ variant: "outline" })} {...button}>
+                    <button class={buttonClass({ variant: "outline" })} {...button}>
                       Create a registration key
                     </button>
                   </Show>

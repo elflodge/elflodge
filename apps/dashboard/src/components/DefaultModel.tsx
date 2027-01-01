@@ -4,8 +4,7 @@ import type { Models } from "contract";
 import { Show, createMemo, flush } from "solid-js";
 import * as z from "zod/mini";
 
-import { buttonVariants } from "~/components/ui/button";
-
+import { buttonClass } from "../button.ts";
 import { fieldText } from "../form.ts";
 import { modelText, offeredAs } from "../models.ts";
 import { orpc } from "../query.ts";
@@ -80,7 +79,7 @@ export function DefaultModel(props: { models: Models; canSet: boolean }) {
         </Show>
       </p>
       <Show when={props.canSet && choosable()}>
-        <DialogTrigger controller={controller} class={buttonVariants({ variant: "outline" })}>
+        <DialogTrigger controller={controller} class={buttonClass({ variant: "outline" })}>
           {props.models.defaultModel ? "Change the default" : "Set a default"}
         </DialogTrigger>
       </Show>

@@ -53,13 +53,13 @@ function RoleChoices(props: {
   );
   return (
     <Field label="Role">
-      <RadioGroup<MemberRole>
+      <RadioGroup
         name="role"
         required
         readOnly={props.readOnly}
         defaultValue={props.defaultValue}
         value={props.value}
-        onValueChange={props.choose}
+        onValueChange={(role) => props.choose?.(rolesOf(role ?? "")[0] ?? null)}
       >
         <For
           each={owner() ? (["member", "admin", "owner"] as const) : (["member", "admin"] as const)}

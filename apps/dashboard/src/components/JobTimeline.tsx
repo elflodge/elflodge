@@ -14,11 +14,12 @@ import {
   until,
 } from "solid-js";
 
-import { buttonVariants, Button } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
 import { Empty } from "~/components/ui/empty";
 import { Skeleton } from "~/components/ui/skeleton";
 
 import { failureDetailSuffix, hubFailureDetail } from "../api-client.ts";
+import { buttonClass } from "../button.ts";
 import { focusIfLost } from "../form.ts";
 import { DAY_YEAR, TIME_SECONDS, formatCount, plural } from "../format.ts";
 import type { ReadJobEvent } from "../job-event-record.ts";
@@ -436,7 +437,7 @@ export function JobTimeline(props: {
               : "No Events yet"}
           </h3>
           <Show when={props.job.status === "queued" && !props.job.startedAt}>
-            <Link class={buttonVariants({ variant: "outline" })} to="/runners">
+            <Link class={buttonClass({ variant: "outline" })} to="/runners">
               See which Runners are connected
             </Link>
           </Show>
@@ -593,7 +594,7 @@ export function JobTimeline(props: {
               .
             </span>
             <button
-              class={buttonVariants({ variant: "outline" })}
+              class={buttonClass({ variant: "outline" })}
               type="button"
               onClick={() => {
                 const firstNew = firstShownNumber(unread());
