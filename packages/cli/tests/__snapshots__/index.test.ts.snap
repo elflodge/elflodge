@@ -1094,7 +1094,7 @@ exports[`the commands and their flags 1`] = `
         {
           "arguments": [],
           "commands": [],
-          "description": "Stops the stack and deletes its database and Runner volumes, including jobs and provider sign-ins, and its saved credentials file.",
+          "description": "Stops the stack and deletes its database, file and Runner volumes, including jobs and provider sign-ins, and its saved credentials file.",
           "name": "delete",
           "options": [],
           "usage": "[options]",
