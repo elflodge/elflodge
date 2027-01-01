@@ -5,7 +5,7 @@ import { createDialogController } from "@ui-sdk/solid/dialog";
 import { For, Show, createEffect, createUniqueId, onFlush } from "solid-js";
 import * as z from "zod/mini";
 
-import { buttonVariants, Button } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
 import {
   Sheet,
   SheetContent,
@@ -15,6 +15,7 @@ import {
   SheetTrigger,
 } from "~/components/ui/sheet";
 
+import { buttonClass } from "../button.ts";
 import { focusIfLost, focusAfterLinkDrops } from "../form.ts";
 import { listPages } from "../list-pages.ts";
 import { createSearchForm } from "../search-form.ts";
@@ -121,7 +122,7 @@ export function ListFilters<T extends Record<string, unknown>>(props: {
     <div class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 wrap-anywhere">
       {/* In the body, as FormDialog is, so rows a poll adds behind the sheet are inert too. */}
       <Sheet controller={sheet} container={document.body}>
-        <SheetTrigger id={triggerId()} class={buttonVariants({ variant: "outline" })}>
+        <SheetTrigger id={triggerId()} class={buttonClass({ variant: "outline" })}>
           Filters
         </SheetTrigger>
         {/* Kept mounted so edits not yet applied survive closing the sheet. */}

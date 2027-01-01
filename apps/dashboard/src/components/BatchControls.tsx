@@ -3,10 +3,11 @@ import { AlertDialogTrigger, createAlertDialogController } from "@ui-sdk/solid/a
 import type { Batch } from "contract";
 import { Show, createSignal, flush, onFlush } from "solid-js";
 
-import { buttonVariants, Button } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
 
 import { hubWriteFailureMessage } from "../api-client.ts";
 import { unfinishedJobs } from "../batch.ts";
+import { buttonClass } from "../button.ts";
 import { focusIfLost } from "../form.ts";
 import { formatCount, plural } from "../format.ts";
 import { orpc, untilFlushed } from "../query.ts";
@@ -178,7 +179,7 @@ export function BatchControls(props: { batch: Batch }) {
           <AlertDialogTrigger
             controller={confirmCancel}
             payload={{ unfinished: unfinished(), statusUnknown: props.batch.statusUnknownJobs }}
-            class={buttonVariants({ variant: "destructive" })}
+            class={buttonClass({ variant: "destructive" })}
             aria-label={cancelLabel()}
             aria-describedby={props.batch.pendingControl ? "batch-status" : "cancel-note"}
             disabled={pending() || !!props.batch.pendingControl}

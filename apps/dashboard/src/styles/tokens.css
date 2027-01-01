@@ -14,7 +14,7 @@
 }
 
 /* The field edge and the half-opacity focus ring need 3:1 against their ground.
-   In light mode, muted text on muted and destructive text on its hover tint need 4.5:1. */
+   In light mode, muted text on muted and destructive text on its tint need 4.5:1. */
 :root {
   --input: light-dark(oklch(0.64 0 0), oklch(1 0 0 / 35%));
   --ring: light-dark(oklch(0.205 0 0), oklch(0.87 0 0));

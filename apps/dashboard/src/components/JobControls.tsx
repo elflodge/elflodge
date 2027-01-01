@@ -6,10 +6,11 @@ import { FieldControl } from "@ui-sdk/solid/field";
 import { FINAL_JOB_STATUSES, type Job } from "contract";
 import { Show, createSignal, flush, onCleanup, onFlush } from "solid-js";
 
-import { buttonVariants, Button } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
 import { inputClass } from "~/components/ui/input";
 
 import { hubWriteFailureMessage } from "../api-client.ts";
+import { buttonClass } from "../button.ts";
 import { fieldText, focusIfLost, formRefusal } from "../form.ts";
 import { USD_THRESHOLD } from "../format.ts";
 import { orpc, untilFlushed } from "../query.ts";
@@ -286,7 +287,7 @@ export function JobControls(props: {
             }
           >
             <DialogTrigger
-              class={buttonVariants({ variant: "outline" })}
+              class={buttonClass({ variant: "outline" })}
               ref={keepResumeFocus()}
               controller={budget}
               disabled={pending()}
@@ -301,7 +302,7 @@ export function JobControls(props: {
           <AlertDialogTrigger
             controller={confirm}
             payload="cancel"
-            class={buttonVariants({ variant: "destructive" })}
+            class={buttonClass({ variant: "destructive" })}
             aria-label="Cancel the job"
             aria-describedby={waiting() === "cancel" ? "job-status" : undefined}
             disabled={pending() || waiting() === "cancel"}
@@ -314,7 +315,7 @@ export function JobControls(props: {
           <AlertDialogTrigger
             controller={confirm}
             payload="delete"
-            class={buttonVariants({ variant: "destructive" })}
+            class={buttonClass({ variant: "destructive" })}
             aria-label="Delete the job"
             disabled={pending()}
             focusableWhenDisabled

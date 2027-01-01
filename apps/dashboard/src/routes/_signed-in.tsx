@@ -3,11 +3,12 @@ import { Link, Outlet, createFileRoute, redirect, useRouter } from "@tanstack/so
 import { Popover, PopoverTrigger, createPopoverController } from "@ui-sdk/solid/popover";
 import { Show, createSignal, onSettled } from "solid-js";
 
-import { buttonVariants, Button } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
 import { PopoverContent } from "~/components/ui/popover";
 
 import { hubFailureMessage, readFromHub } from "../api-client.ts";
 import { getSession } from "../auth-client.ts";
+import { buttonClass } from "../button.ts";
 import { BrandMark } from "../components/BrandMark.tsx";
 import { CurrentDestination, Destinations } from "../components/Destinations.tsx";
 import { InShell } from "../components/FallbackPage.tsx";
@@ -99,7 +100,7 @@ function SignedIn() {
         <div class="ml-auto flex min-w-0 items-center gap-1 sm:gap-2">
           <span class="lg:hidden">
             <Popover controller={navigation}>
-              <PopoverTrigger class={buttonVariants({ variant: "outline" })}>Menu</PopoverTrigger>
+              <PopoverTrigger class={buttonClass({ variant: "outline" })}>Menu</PopoverTrigger>
               <PopoverContent
                 align="end"
                 class="max-h-(--available-height) max-w-[calc(100vw-2rem)] overflow-y-auto"
@@ -112,7 +113,7 @@ function SignedIn() {
           </span>
           <Popover controller={menu}>
             <PopoverTrigger
-              class={buttonVariants({
+              class={buttonClass({
                 variant: "ghost",
                 class: "min-w-0 shrink max-sm:px-1 touch:min-w-11",
               })}
@@ -148,7 +149,7 @@ function SignedIn() {
                 <li>
                   <Link
                     to="/change-password"
-                    class={buttonVariants({ variant: "ghost", class: "w-full justify-start" })}
+                    class={buttonClass({ variant: "ghost", class: "w-full justify-start" })}
                   >
                     Change password
                   </Link>

@@ -3,13 +3,14 @@ import { announce, prepareAnnouncements } from "@ui-sdk/core";
 import { asError } from "contract";
 import { createSignal } from "solid-js";
 
-import { buttonVariants } from "~/components/ui/button";
 import {
   CodeBlock,
   CodeBlockContent,
   CodeBlockLine,
   CodeBlockFooter,
 } from "~/components/ui/code-block";
+
+import { buttonClass } from "../button.ts";
 
 type CopyButtonProps = {
   text: string;
@@ -54,7 +55,7 @@ export function CopyButton(props: CopyButtonProps) {
   return (
     <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
       <button
-        class={buttonVariants({ variant: "outline" })}
+        class={buttonClass({ variant: "outline" })}
         type="button"
         aria-label={props.accessibleLabel}
         aria-describedby={props.describedBy}

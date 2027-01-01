@@ -2,10 +2,11 @@ import type { JSX } from "@solidjs/web";
 import { Dialog, DialogClose, type DialogController } from "@ui-sdk/solid/dialog";
 import { Show, createSignal, onCleanup, onFlush, untrack } from "solid-js";
 
-import { buttonVariants, Button } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
 import { DialogContent, DialogTitle, DialogFooter } from "~/components/ui/dialog";
 
 import { hubWriteFailureMessage, isWriteRefusal } from "../api-client.ts";
+import { buttonClass } from "../button.ts";
 import {
   createFormAction,
   formRefusal,
@@ -260,7 +261,7 @@ function OpenForm<A, T>(
               })}
             </div>
             <DialogFooter>
-              <DialogClose class={buttonVariants({ variant: "outline" })}>Done</DialogClose>
+              <DialogClose class={buttonClass({ variant: "outline" })}>Done</DialogClose>
             </DialogFooter>
           </>
         )}

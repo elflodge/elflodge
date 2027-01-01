@@ -10,10 +10,10 @@ import { createSignal } from "solid-js";
 import * as z from "zod/mini";
 
 import { PageHeader } from "~/components/PageHeader.tsx";
-import { buttonVariants } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 
 import { BATCH_STATUS_WORDS } from "../../../batch.ts";
+import { buttonClass } from "../../../button.ts";
 import { Field } from "../../../components/Field.tsx";
 import { ListFilters, StatusFilters, statusFilter } from "../../../components/ListFilters.tsx";
 import { memberPageHead } from "../../../page-title.ts";
@@ -76,7 +76,7 @@ function Batches() {
     <>
       <div hidden={failed()}>
         <PageHeader title="Batches">
-          <Link class={buttonVariants({ variant: "default" })} to="/batches/-/new">
+          <Link class={buttonClass({ variant: "default" })} to="/batches/-/new">
             Submit a Batch
           </Link>
         </PageHeader>

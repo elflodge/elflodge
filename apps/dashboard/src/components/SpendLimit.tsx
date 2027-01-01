@@ -5,10 +5,11 @@ import { FieldControl } from "@ui-sdk/solid/field";
 import { type SpendLimit as Limit, problemOf } from "contract";
 import { Show, createEffect, createMemo, deep, flush, latest } from "solid-js";
 
-import { Button, buttonVariants } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
 import { inputClass } from "~/components/ui/input";
 
 import { hubFailureDetail } from "../api-client.ts";
+import { buttonClass } from "../button.ts";
 import { fieldText, focusIfLost, formRefusal } from "../form.ts";
 import {
   TIME_SECONDS_ZONED,
@@ -136,7 +137,7 @@ function ShownLimit(props: { limit: Limit }) {
       </Show>
       <DialogTrigger
         controller={controller}
-        class={buttonVariants({ variant: "outline", class: "mt-2" })}
+        class={buttonClass({ variant: "outline", class: "mt-2" })}
       >
         {props.limit.monthlyUsd === null ? "Set a limit" : "Change the limit"}
       </DialogTrigger>

@@ -1,7 +1,7 @@
 import { Link, linkOptions, useLinkProps } from "@tanstack/solid-router";
 import { Show } from "solid-js";
 
-import { buttonVariants } from "~/components/ui/button";
+import { buttonClass } from "../button.ts";
 
 /**
  * The pages the bar leads to, in its order. A page the bar leads to adds its line here, checked by
@@ -28,7 +28,7 @@ export function Destinations(props: { class: string }) {
         <li>
           <Link
             {...options}
-            class={buttonVariants({
+            class={buttonClass({
               variant: "ghost",
               class: "w-full justify-start aria-[current=page]:underline",
             })}

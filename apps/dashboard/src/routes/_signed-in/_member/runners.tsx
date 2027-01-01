@@ -10,12 +10,12 @@ import { type Runner, type RunnerCapabilities, problemOf } from "contract";
 import { For, Show, createMemo, createSignal, deep, flush, latest } from "solid-js";
 
 import { PageHeader } from "~/components/PageHeader.tsx";
-import { buttonVariants } from "~/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "~/components/ui/collapsible";
 import { Empty } from "~/components/ui/empty";
 import { Item, ItemActions, ItemContent, ItemGroup } from "~/components/ui/item";
 
 import { api, hubFailureDetail, readFromHub } from "../../../api-client.ts";
+import { buttonClass } from "../../../button.ts";
 import { AddRunner } from "../../../components/AddRunner.tsx";
 import { ConfirmDialog } from "../../../components/ConfirmDialog.tsx";
 import { FailedReadNotice, ReadErrorPage } from "../../../components/FailedReadNotice.tsx";
@@ -254,7 +254,7 @@ function RunnerList(props: {
                 </Show>
                 <OfferedProviders models={runner().availableModels} />
                 <Collapsible>
-                  <CollapsibleTrigger class={buttonVariants({ variant: "link", class: "px-0" })}>
+                  <CollapsibleTrigger class={buttonClass({ variant: "link", class: "px-0" })}>
                     Runner details
                   </CollapsibleTrigger>
                   <CollapsibleContent>
@@ -277,7 +277,7 @@ function RunnerList(props: {
                   <AlertDialogTrigger
                     controller={props.confirmRemove}
                     payload={{ id: runner().id, name: runner().name, sid: sid() }}
-                    class={buttonVariants({ variant: "destructive" })}
+                    class={buttonClass({ variant: "destructive" })}
                     aria-label={`Remove ${runner().name} ${sid()}`}
                   >
                     Remove

@@ -13,10 +13,10 @@ import { capitalize } from "effect/String";
 import { For, Show, createMemo } from "solid-js";
 import * as z from "zod/mini";
 
-import { buttonVariants } from "~/components/ui/button";
 import { CodeBlock, CodeBlockContent } from "~/components/ui/code-block";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "~/components/ui/collapsible";
 
+import { buttonClass } from "../button.ts";
 import { TIME_SECONDS, formatCount, formatUsd, plural } from "../format.ts";
 import type { EventToolCall, ReadJobEvent } from "../job-event-record.ts";
 import { Instant } from "./Instant.tsx";
@@ -400,7 +400,7 @@ export function JobEventRow(props: RowProps) {
           {(payload) => (
             <Collapsible class="contents" open={props.open} onOpenChange={props.onOpenChange}>
               <CollapsibleTrigger
-                class={buttonVariants({
+                class={buttonClass({
                   variant: "ghost",
                   class: "group min-w-0 max-w-full align-middle",
                 })}

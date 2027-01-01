@@ -12,10 +12,10 @@ import { For, createMemo, createSignal, deep, latest } from "solid-js";
 import * as z from "zod/mini";
 
 import { PageHeader } from "~/components/PageHeader.tsx";
-import { buttonVariants } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { NativeSelect } from "~/components/ui/native-select";
 
+import { buttonClass } from "../../../button.ts";
 import { Field } from "../../../components/Field.tsx";
 import { STATUS_WORDS } from "../../../components/JobStatus.tsx";
 import { ListFilters, StatusFilters, statusFilter } from "../../../components/ListFilters.tsx";
@@ -79,7 +79,7 @@ function Jobs() {
     <>
       <div hidden={listFailed()}>
         <PageHeader title="Jobs">
-          <Link class={buttonVariants({ variant: "default" })} to="/jobs/new">
+          <Link class={buttonClass({ variant: "default" })} to="/jobs/new">
             Submit a job
           </Link>
         </PageHeader>
