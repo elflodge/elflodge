@@ -147,10 +147,12 @@
 }
 
 @layer dashboard {
-  /* Solid UI's centred dialogs grow past a small screen, which cannot then scroll to their buttons. */
+  /* Solid UI's centred dialogs grow past a small screen, which cannot then scroll to their buttons.
+     They are grids too, whose children keep the width of their longest line: a key or a command
+     would push a form out of the dialog. */
   [data-slot="dialog-content"],
   [data-slot="alert-dialog-content"] {
-    @apply max-h-[calc(100dvh-2rem)] overflow-auto;
+    @apply max-h-[calc(100dvh-2rem)] overflow-auto *:min-w-0;
   }
   /* UI SDK keeps a closing dialog until its content and backdrop have faded, and waits for
      transitions that start meanwhile, even the Close button's colour change: a one-time key would
