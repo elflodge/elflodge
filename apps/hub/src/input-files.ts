@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer";
 
-import { type JobSubmission, NotFound } from "contract";
+import { ContentExpired, type JobSubmission, NotFound } from "contract";
 import { Array, Effect, Order, Stream } from "effect";
 import { getMimeType } from "hono/utils/mime";
 import type { Kysely } from "kysely";
@@ -58,15 +58,16 @@ export async function lockHeldBlobs(
 }
 
 /**
- * What is wrong with the files of `jobs`, given the sizes of the blobs their Organization holds,
- * `held`, from `lockHeldBlobs`: a Blob it does not hold, and a size other than its Blob's.
+ * What is wrong with the files of `jobs`, each with its place in the request, given the sizes of the
+ * blobs their Organization holds, `held`, from `lockHeldBlobs`: a Blob it does not hold, and a size
+ * other than its Blob's.
  */
 export function unheldFileProblems(
-  jobs: readonly JobSubmission[],
+  jobs: readonly (Pick<JobSubmission, "files"> & { index: number })[],
   held: ReadonlyMap<string, number>,
 ) {
-  return jobs.flatMap((job, index) =>
-    job.files.flatMap(({ digest, sizeBytes }, fileIndex) => {
+  return jobs.flatMap(({ index, files }) =>
+    files.flatMap(({ digest, sizeBytes }, fileIndex) => {
       const size = held.get(digest);
       if (size === undefined) {
         return [
@@ -142,6 +143,17 @@ export async function lockJobBlobs(trx: Kysely<Database>, jobId: JobId): Promise
   return rows.map((row) => row.sha256);
 }
 
+/** Why the job `jobId` has no file asked for: its content is deleted, or it never had it. */
+export function missingFile(jobId: JobId) {
+  return Effect.gen(function* () {
+    const database = yield* Db;
+    const job = yield* database.query((db) =>
+      db.selectFrom("job").select("contentExpiredAt").where("id", "=", jobId).executeTakeFirst(),
+    );
+    return yield* Effect.fail(job?.contentExpiredAt ? new ContentExpired() : new NotFound());
+  });
+}
+
 const PLAIN_TEXT = "text/plain; charset=utf-8";
 
 /**
@@ -172,7 +184,10 @@ const SHOWN_MEDIA_TYPES: Record<string, string> = {
   yml: PLAIN_TEXT,
 };
 
-/** What the job `jobId` gave its Batch's agent; fails with `NOT_FOUND` when there is no such job. */
+/**
+ * What the job `jobId` gave its Batch's agent; fails with `NOT_FOUND` when there is no such job, and
+ * with `GONE` once its content is deleted.
+ */
 export function readJobInputs(jobId: JobId) {
   return Effect.gen(function* () {
     const database = yield* Db;
@@ -181,6 +196,7 @@ export function readJobInputs(jobId: JobId) {
         .selectFrom("job")
         .select((eb) => [
           "job.input",
+          "job.contentExpiredAt",
           jsonArrayFrom(
             eb
               .selectFrom("inputFile")
@@ -197,6 +213,7 @@ export function readJobInputs(jobId: JobId) {
         .executeTakeFirst(),
     );
     if (!inputs) return yield* Effect.fail(new NotFound());
+    if (inputs.contentExpiredAt !== null) return yield* Effect.fail(new ContentExpired());
     return {
       input: inputs.input ?? undefined,
       files: Array.sortWith(inputs.files, ({ path }) => path, Order.String).map((file) => ({
@@ -209,7 +226,8 @@ export function readJobInputs(jobId: JobId) {
 
 /**
  * The job `jobId`'s Input file at `path`: its size, the media type a browser may show it as, and its
- * bytes, read a chunk at a time as they are asked for; fails with `NOT_FOUND` when there is none.
+ * bytes, read a chunk at a time as they are asked for; fails with `NOT_FOUND` when there is none, and
+ * with `GONE` once the job's content is deleted.
  */
 export function readInputFile(jobId: JobId, path: InputFilePath) {
   return Effect.gen(function* () {
@@ -229,7 +247,7 @@ export function readInputFile(jobId: JobId, path: InputFilePath) {
         .limit(1)
         .executeTakeFirst(),
     );
-    if (!file) return yield* Effect.fail(new NotFound());
+    if (!file) return yield* missingFile(jobId);
     return {
       sizeBytes: file.sizeBytes,
       inlineMediaType: getMimeType(path, SHOWN_MEDIA_TYPES),

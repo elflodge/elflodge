@@ -84,6 +84,26 @@ test("a member opens a job's tool calls by name, and they stay open as a count g
   await expect.element(table).toBeVisible();
 });
 
+test("a job whose content the hub deleted says so and keeps its record", async ({ hub, open }) => {
+  const job = aJob("old-invoices", {
+    status: "succeeded",
+    ...STARTED,
+    endedAt: NOW,
+    contentExpiredAt: NOW,
+  });
+  hub.jobs.inputs.refuses("GONE");
+  const page = await openJob(hub, open, { job, events: [] });
+  await expect
+    .element(page.getByRole("status").filter({ hasText: "Succeeded" }))
+    .toMatchTextContent(/its results were deleted on/);
+  await expect.element(page.getByRole("region", { name: "Limits and usage" })).toBeVisible();
+  // Nothing asks for what is gone, so nothing says it could not be read.
+  await expect
+    .element(page.getByRole("region", { name: "Input", exact: true }))
+    .not.toBeInTheDocument();
+  await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+});
+
 test("a member confirms deletion and sees when the job has gone", async ({ hub, open }) => {
   const queued = aJob("withdrawn-invoices");
   const cancelled = aJob("withdrawn-invoices", { status: "cancelled", endedAt: NOW });

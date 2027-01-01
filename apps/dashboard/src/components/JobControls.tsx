@@ -225,6 +225,12 @@ export function JobControls(props: {
         <Show when={props.cannotResume} keyed>
           {(reason) => <p class="control-note">{reason}</p>}
         </Show>
+        <Show when={props.job.contentExpiredAt}>
+          <p class="control-note">
+            What it was given, its Events and its results were deleted on{" "}
+            <Instant value={props.job.contentExpiredAt} />, 30 days after it ended.
+          </p>
+        </Show>
         <Show when={props.resumeOffered && props.job.resumableUntil}>
           <p class="control-note">
             It can be resumed until <Instant value={props.job.resumableUntil} />.

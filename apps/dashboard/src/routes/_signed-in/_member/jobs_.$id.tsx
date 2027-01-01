@@ -184,7 +184,8 @@ function JobPage() {
     const record = job();
     return record.status === "failed" ? record.failure : undefined;
   };
-  const kept = () => member() && !deletedHere() && !job().deletedAt;
+  const contentGone = () => !!job().deletedAt || !!job().contentExpiredAt;
+  const kept = () => member() && !deletedHere() && !contentGone();
   // With an Output, the page is for checking it: the Output leads, beside what it was made from.
   const compares = () => output() !== undefined && !job().deletedAt;
   const limits = () => (
@@ -289,13 +290,13 @@ function JobPage() {
           class={cn(
             // Beside the Events and what stands above them, but for an Output and what the job was
             // given, which take the whole width.
-            !job().deletedAt &&
+            !contentGone() &&
               (compares()
                 ? "lg:col-start-2 lg:row-[3/span_2]"
                 : "lg:col-start-2 lg:row-[1/span_3]"),
           )}
         />
-        <Show when={!job().deletedAt}>
+        <Show when={!contentGone()}>
           <JobTimeline job={job()} running={running()} events={jobEvents} groups={groups()} />
         </Show>
       </div>

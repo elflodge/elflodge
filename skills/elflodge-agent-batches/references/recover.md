@@ -13,6 +13,8 @@ For a Batch that already exists, or a wait that ended with an exit code other th
 
 ## Collect the results
 
+Collect them within 30 days of each job's end: the hub then deletes the job's input, events, output and files, keeps its record, and shows `contentExpiredAt`. To have such results again, submit the work under a new Batch ID.
+
 **With the original command and its files at hand**, repeat the command exactly: the same ID, inputs, instructions, schema and limits, with `--wait` and a fresh `--output-dir`. With `--each`, give the same paths too: a job's `customId` is its path, so the same file at another path is submitted as a new job. A directory that already holds `output.jsonl`, `error.jsonl` or `artifacts` is refused, including after a partial save; keep those files as evidence.
 
 **Without them, or with a key that can only read**, read the jobs from the hub. Do not rebuild the submission: the hub refuses other content for a job it has, and with `--each`, a file at a new path becomes a new job.

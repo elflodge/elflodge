@@ -12,6 +12,7 @@ import {
   type JobStatus,
   type RunnerId,
 } from "./db/types.ts";
+import { missingFile } from "./input-files.ts";
 
 // Jobs' artifacts: the files a job's agent leaves for the caller. Its Runner uploads them before it
 // accepts the job's output, so a job that succeeds has them all at the hub (ADR 0055).
@@ -74,7 +75,8 @@ export function artifactsOf(jobId: Expression<JobId>, status: Expression<JobStat
 
 /**
  * The succeeded job `jobId`'s artifact at `path`: its size, and its bytes, read a chunk at a time as
- * they are asked for; fails with `NOT_FOUND` when there is none.
+ * they are asked for; fails with `NOT_FOUND` when there is none, and with `GONE` once the job's
+ * content is deleted.
  */
 export function readArtifact(jobId: JobId, path: ArtifactPath) {
   return Effect.gen(function* () {
@@ -96,7 +98,7 @@ export function readArtifact(jobId: JobId, path: ArtifactPath) {
         .limit(1)
         .executeTakeFirst(),
     );
-    if (!file) return yield* Effect.fail(new NotFound());
+    if (!file) return yield* missingFile(jobId);
     return {
       sizeBytes: file.sizeBytes,
       body: readStoredFile(file).pipe(Stream.provideService(Db, database)),

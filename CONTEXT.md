@@ -110,8 +110,12 @@ The value a job's agent submits and its Output contract accepts, which makes the
 _Avoid_: result, answer
 
 **Artifact**:
-A file a job's agent leaves for the caller beside its output, at its path in the Workspace's `artifacts` folder; the hub keeps it until the job is deleted. Only a succeeded job has artifacts.
+A file a job's agent leaves for the caller beside its output, at its path in the Workspace's `artifacts` folder; the hub keeps it with the job's other Content. Only a succeeded job has artifacts.
 _Avoid_: output file, attachment
+
+**Content**:
+What a finished job was given and left: its input, Input files, events, failure message, output and artifacts. The hub deletes it 30 days after the job ended, or with the job, while the job's record stays: its IDs, labels, status, times and usage.
+_Avoid_: data, payload
 
 **Output contract**:
 What a job's output must satisfy before the job counts as succeeded: its Output schema. It governs the output only.

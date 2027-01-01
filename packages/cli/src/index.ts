@@ -568,6 +568,13 @@ function downloadCommand() {
             );
             return;
           }
+          if (job.contentExpiredAt) {
+            yield* Effect.fail(
+              new Error(
+                `The hub deleted the job's artifacts on ${job.contentExpiredAt.toISOString().slice(0, 10)}, 30 days after it ended`,
+              ),
+            );
+          }
           const artifacts = job.artifacts ?? [];
           yield* saveArtifacts(client, id, artifacts, outputDir);
           yield* printStep(artifacts);
@@ -1021,11 +1028,12 @@ const ARTIFACTS_DIR = "artifacts";
 
 /**
  * The line `batches submit --wait --output-dir` saves for a job: its output, and its artifacts if it
- * left any, or why it failed. Its ID names its folder of artifacts, as a custom ID may not be a
- * file's name.
+ * left any, or why it failed, or when the hub deleted them. Its ID names its folder of artifacts, as
+ * a custom ID may not be a file's name.
  */
 function jobLine(customId: string, job: Job) {
-  const { id, status } = job;
+  const { id, status, contentExpiredAt } = job;
+  if (contentExpiredAt) return { customId, id, status, contentExpiredAt };
   if (status === "succeeded") {
     const { output, artifacts = [] } = job;
     return { customId, id, status, output, ...(artifacts.length > 0 && { artifacts }) };
@@ -1117,7 +1125,8 @@ const prepareOutputDir = Effect.fnUntraced(function* (dir: string) {
  * Reads the line of each of `jobs`, by its custom ID and job ID, and saves them, in order, in
  * `dir`: those that succeeded in `output.jsonl`, the rest in `error.jsonl`, leaving out a file
  * that would hold none, as openai-cli does, then downloads the artifacts of those that left any.
- * Where a person watches, stderr says what it saved.
+ * Where a person watches, stderr says what it saved. Fails, once all that is left is saved, when the
+ * hub has deleted what some of the jobs left.
  */
 const saveJobLines = Effect.fnUntraced(function* (
   client: ApiClient,
@@ -1137,7 +1146,7 @@ const saveJobLines = Effect.fnUntraced(function* (
     { concurrency: SUGGESTED_AT_ONCE },
   );
   const [succeeded, rest] = Array.partition(lines, (line) =>
-    line.status === "succeeded" ? Result.succeed(line) : Result.fail(line),
+    "output" in line ? Result.succeed(line) : Result.fail(line),
   );
   for (const [name, kept] of [
     ["output", succeeded],
@@ -1169,6 +1178,14 @@ const saveJobLines = Effect.fnUntraced(function* (
     yield* Effect.sync(() =>
       process.stderr.write(
         `Saved ${files} ${files === 1 ? "file" : "files"} in "${artifactsDir}"\n`,
+      ),
+    );
+  }
+  const expired = rest.filter((line) => "contentExpiredAt" in line).length;
+  if (expired > 0) {
+    yield* Effect.fail(
+      new Error(
+        `The hub had already deleted what ${expired} of ${jobs.length} jobs left, 30 days after they ended; error.jsonl lists them`,
       ),
     );
   }
