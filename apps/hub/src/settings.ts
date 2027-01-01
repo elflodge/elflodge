@@ -91,7 +91,7 @@ const fileStore = Config.all({
   accessKeyId: Config.Redacted("S3_ACCESS_KEY_ID").pipe(Config.option),
   secretAccessKey: Config.Redacted("S3_SECRET_ACCESS_KEY").pipe(Config.option),
   /** Whether the bucket's name goes in the path, as most stores take it, or in the host name. */
-  forcePathStyle: Config.Boolean("S3_FORCE_PATH_STYLE").pipe(Config.withDefault(true)),
+  forcePathStyle: Config.Boolean("S3_FORCE_PATH_STYLE").pipe(Config.option),
 }).pipe(
   Config.mapEffect(({ place, endpoint, region, accessKeyId, secretAccessKey, forcePathStyle }) =>
     Effect.gen(function* () {
@@ -103,7 +103,7 @@ const fileStore = Config.all({
       }
       if (!place.value.startsWith("s3:")) {
         if (
-          [endpoint, region, accessKeyId, secretAccessKey].some((given) =>
+          [endpoint, region, accessKeyId, secretAccessKey, forcePathStyle].some((given) =>
             Option.isSome<unknown>(given),
           )
         ) {
@@ -136,7 +136,7 @@ const fileStore = Config.all({
         region: Option.getOrElse(region, () => "auto"),
         accessKeyId: accessKeyId.value,
         secretAccessKey: secretAccessKey.value,
-        forcePathStyle,
+        forcePathStyle: Option.getOrElse(forcePathStyle, () => true),
       };
     }),
   ),

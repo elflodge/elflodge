@@ -345,8 +345,9 @@ async function publishUpload(
     .updateTable("upload")
     .set({ sha256: inserted ? sha256 : null, expiresAt: new Date() })
     .where("id", "=", uploadId)
-    // Fails for an upload that lasted a day: a sweep may be deleting its file.
-    .where("expiresAt", ">", new Date())
+    // Fails for an upload that lasted almost a day. With an hour left, no sweep can find it expired,
+    // and delete its file, before this commits.
+    .where("expiresAt", ">", new Date(Date.now() + DAY_MS / 24))
     .returning("id")
     .executeTakeFirstOrThrow();
 }
