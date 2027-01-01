@@ -73,7 +73,11 @@ export function CopyButton(props: CopyButtonProps) {
           <span>{result()?.message}</span>
           {result()?.manual && (
             <CodeBlock>
-              <CodeBlockContent wrap class="select-all" aria-label={result()?.manual}>
+              <CodeBlockContent
+                wrap
+                class="select-all data-wrap:wrap-anywhere"
+                aria-label={result()?.manual}
+              >
                 {props.text}
               </CodeBlockContent>
             </CodeBlock>
@@ -93,7 +97,7 @@ export function CopyableCode(
 ) {
   return (
     <CodeBlock>
-      <CodeBlockContent wrap class="select-all" aria-label={props.name}>
+      <CodeBlockContent wrap class="select-all data-wrap:wrap-anywhere" aria-label={props.name}>
         <CodeBlockLine>{props.children}</CodeBlockLine>
       </CodeBlockContent>
       <CodeBlockFooter class="text-foreground">

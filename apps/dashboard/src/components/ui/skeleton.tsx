@@ -1,13 +1,13 @@
-import { type ComponentProps } from "@solidjs/web";
+import { type ComponentProps } from "@solidjs/web"
 
-import { cn } from "~/lib/utils";
+import { cn } from "~/lib/utils"
 
-const Skeleton = (props: ComponentProps<"span">) => (
-  <span
+const Skeleton = (props: ComponentProps<"div">) => (
+  <div
     data-slot="skeleton"
     {...props}
-    class={cn("block rounded-md bg-muted animate-pulse", props.class)}
+    class={cn("rounded-md bg-muted animate-pulse", props.class)}
   />
-);
+)
 
-export { Skeleton };
+export { Skeleton }

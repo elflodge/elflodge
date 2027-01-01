@@ -408,8 +408,8 @@ function KeyItems(props: { keys: ApiKey[]; confirmRevoke: AlertDialogController<
       <For each={props.keys} keyed={(key) => key.id}>
         {(key) => (
           <Item role="listitem" variant="outline" size="xs">
-            <ItemContent>
-              <ItemTitle>
+            <ItemContent class="min-w-0 wrap-anywhere">
+              <ItemTitle class="line-clamp-none">
                 <KeyName name={key().name} />
               </ItemTitle>
               <dl class="grid-cols-[auto_minmax(0,1fr)] gap-x-3 *:border-0 *:p-0">

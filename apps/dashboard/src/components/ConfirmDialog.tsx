@@ -75,9 +75,11 @@ export function ConfirmDialog<T>(props: {
   const { root, finalFocus } = dialogAction(props);
   return (
     <AlertDialog controller={props.controller} pendingAnnouncement="Working…" {...root}>
-      <AlertDialogContent<T> finalFocus={finalFocus}>
+      <AlertDialogContent finalFocus={finalFocus}>
         {(state) => (
-          <Show when={state.payload} keyed>
+          // Read live: a dialog opened for another record while it fades out keeps its content.
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Solid UI's content leaves the payload's type out; the controller's triggers give a T
+          <Show when={state.payload as T | undefined} keyed>
             {(record) => (
               <>
                 <AlertDialogTitle class="wrap-anywhere">{props.heading(record)}</AlertDialogTitle>
@@ -132,6 +134,8 @@ export function ConfirmDialog<T>(props: {
                           <Button
                             {...button}
                             variant="destructive"
+                            // It may name a record, whose name can be wider than a phone.
+                            class="h-auto min-h-8 shrink py-1 wrap-anywhere whitespace-normal"
                             disabled={!!props.withdrawn?.(record)}
                             focusableWhenDisabled
                           >

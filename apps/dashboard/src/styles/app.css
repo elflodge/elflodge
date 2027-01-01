@@ -130,17 +130,33 @@
     @apply border-ring ring-ring/50;
   }
   /* The focus ring is a shadow, which forced colours do not draw: stefan-karger/solid-ui#325. Only
-     for controls: a dialog that takes the focus shows none, and a code block's frame has its own. */
+     for controls and a code block, whose frame would clip it: a dialog that takes the focus shows
+     none. And a chosen radio's dot, which they paint the colour of the circle it is on. */
   @media (forced-colors: active) {
     :is(input, textarea, select, button, .group\/button):focus-visible {
       outline-style: solid;
     }
+    [data-slot="code-block"]:has(> :focus-visible) {
+      outline: 2px solid;
+    }
+    [data-slot="radio-indicator"] > span {
+      background: CanvasText;
+      forced-color-adjust: none;
+    }
   }
 }
 
-/* UI SDK waits for transitions that start as the dialog closes. Even the Close
-   button's colour change can keep a one-time key on the page after focus returns. */
 @layer dashboard {
+  /* Solid UI's centred dialogs grow past a small screen, which cannot then scroll to their buttons. */
+  [data-slot="dialog-content"],
+  [data-slot="alert-dialog-content"] {
+    @apply max-h-[calc(100dvh-2rem)] overflow-auto;
+  }
+  /* UI SDK keeps a closing dialog until its content and backdrop have faded, and waits for
+     transitions that start meanwhile, even the Close button's colour change: a one-time key would
+     stay on the page after focus returns. */
+  [data-slot="dialog-backdrop"][data-ending-style],
+  [data-slot="dialog-content"][data-ending-style],
   [data-slot="dialog-content"][data-ending-style] * {
     transition: none !important;
     animation: none !important;
