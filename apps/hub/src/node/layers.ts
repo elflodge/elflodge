@@ -2,8 +2,10 @@ import { Context, Effect, Layer } from "effect";
 
 import { databaseAndAuthLayer } from "../auth/auth.ts";
 import type { Db } from "../db/database.ts";
+import { bucketStoreLayer } from "../file-store.ts";
 import { RunnerConnections } from "../platform.ts";
 import { authSettings, type HubSettings, jobLimitSettingsLayer } from "../settings.ts";
+import { folderStoreLayer } from "./folder-store.ts";
 import { RunnerSockets } from "./runner-sockets.ts";
 
 // The hub in Docker: one process, with one database pool for every request and every Runner's
@@ -14,7 +16,7 @@ export class NodeRunnerSockets extends Context.Service<NodeRunnerSockets, Runner
   "hub/NodeRunnerSockets",
 ) {}
 
-/** The Node platform's services: one database pool, and the process's Runner sockets. */
+/** The Node platform's services: one database pool, a folder or a bucket for files, and the process's Runner sockets. */
 export function nodeServices(settings: HubSettings, connectionString: string) {
   // One Better Auth instance serves every request: unlike on Workers, connections and promises may
   // outlive the request that made them.
@@ -47,6 +49,9 @@ export function nodeServices(settings: HubSettings, connectionString: string) {
     databaseAndAuth,
     socketsLayer,
     connections,
+    settings.fileStore.kind === "bucket"
+      ? bucketStoreLayer(settings.fileStore)
+      : folderStoreLayer(settings.fileStore.path),
     jobLimitSettingsLayer(settings),
   );
 }

@@ -1,9 +1,9 @@
 import { type Artifact, NotFound } from "contract";
-import { Data, Effect, Stream } from "effect";
+import { Data, Effect } from "effect";
 import { type Expression, expressionBuilder } from "kysely";
 import { jsonArrayFrom } from "kysely/helpers/postgres";
 
-import { digestText, readStoredFile, storeBlob } from "./blobs.ts";
+import { digestText, readUpload, storeBlob } from "./blobs.ts";
 import { Db } from "./db/database.ts";
 import {
   type ArtifactPath,
@@ -74,8 +74,8 @@ export function artifactsOf(jobId: Expression<JobId>, status: Expression<JobStat
 }
 
 /**
- * The succeeded job `jobId`'s artifact at `path`: its size, and its bytes, read a chunk at a time as
- * they are asked for; fails with `NOT_FOUND` when there is none, and with `GONE` once the job is
+ * The succeeded job `jobId`'s artifact at `path`: its size, and its bytes, read as they are asked
+ * for; fails with `NOT_FOUND` when there is none, and with `GONE` once the job is
  * pruned.
  */
 export function readArtifact(jobId: JobId, path: ArtifactPath) {
@@ -87,11 +87,7 @@ export function readArtifact(jobId: JobId, path: ArtifactPath) {
         .innerJoin("job", "job.id", "artifact.jobId")
         .innerJoin("blob", "blob.sha256", "artifact.sha256")
         .innerJoin("upload", "upload.sha256", "artifact.sha256")
-        .select([
-          "blob.originalSizeBytes as sizeBytes",
-          "upload.id as uploadId",
-          "upload.chunkBytes",
-        ])
+        .select(["blob.originalSizeBytes as sizeBytes", "upload.id as uploadId"])
         .where("artifact.jobId", "=", jobId)
         .where("artifact.path", "=", path)
         .where("job.status", "=", "succeeded")
@@ -101,7 +97,7 @@ export function readArtifact(jobId: JobId, path: ArtifactPath) {
     if (!file) return yield* missingFile(jobId);
     return {
       sizeBytes: file.sizeBytes,
-      body: readStoredFile(file).pipe(Stream.provideService(Db, database)),
+      body: yield* readUpload(file.uploadId),
     };
   });
 }

@@ -1,0 +1,50 @@
+import { type Kysely, sql } from "kysely";
+
+export async function up(db: Kysely<unknown>): Promise<void> {
+  const schema = db.schema.withSchema("elflodge");
+  // Files' bytes leave the database for a folder or a bucket (ADR 0059), and those stored here are
+  // not copied. A job that has not ended would run without the files it was given, so the upgrade
+  // stops while there is one.
+  const { rows } = await sql<{ count: number }>`
+    select count(*)::int as count from elflodge.job
+    where status not in ('succeeded', 'failed', 'cancelled')
+      and exists (select from elflodge."inputFile" where "inputFile"."jobId" = job.id)
+  `.execute(db);
+  const unfinished = rows[0]?.count ?? 0;
+  if (unfinished > 0) {
+    throw new Error(
+      `This release does not keep files uploaded before it, and ${unfinished} unfinished jobs have Input files. Start the previous release again and let them end, or cancel them, before upgrading`,
+    );
+  }
+  // An ended job that had files is pruned, as one is 30 days after it ends: it keeps its output, its
+  // files answer as gone, and it cannot be resumed without them.
+  await sql`
+    with lost as (
+      select id from elflodge.job
+      where "prunedAt" is null
+        and (exists (select from elflodge."inputFile" where "inputFile"."jobId" = job.id)
+          or exists (select from elflodge.artifact where artifact."jobId" = job.id))
+    ), events as (
+      delete from elflodge."jobEventChunk" using lost where "jobEventChunk"."jobId" = lost.id
+    ), activities as (
+      update elflodge."jobProgress" set activity = null from lost where "jobProgress"."jobId" = lost.id
+    )
+    update elflodge.job set input = null, "prunedAt" = now() from lost where job.id = lost.id
+  `.execute(db);
+  await sql`truncate elflodge."inputFile", elflodge."batchInputFile", elflodge.artifact,
+    elflodge."organizationBlob", elflodge."uploadChunk", elflodge.upload, elflodge.blob`.execute(
+    db,
+  );
+
+  await schema.dropTable("uploadChunk").execute();
+  // An upload's ID now names its file in the store. Its row outlasts its blob, as the sweep's record
+  // of a file still to delete: without a blob, the file goes once `expiresAt` passes.
+  await schema.alterTable("upload").dropColumn("chunkBytes").execute();
+  await schema.alterTable("upload").dropConstraint("upload_sha256_fkey").execute();
+  await schema
+    .alterTable("upload")
+    .addForeignKeyConstraint("upload_sha256_fkey", ["sha256"], "blob", ["sha256"], (constraint) =>
+      constraint.onDelete("set null"),
+    )
+    .execute();
+}

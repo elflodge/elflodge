@@ -122,6 +122,6 @@ test("a runner offering no protocol version the hub supports is refused, told wh
   expect(answer.status).toBe(400);
   expect(await answer.json()).toMatchObject({
     code: "protocolUnsupported",
-    supported: ["elflodge.v1"],
+    supported: ["elflodge.v2"],
   });
 });

@@ -25,7 +25,7 @@
       "id": "00000000000000000000000000000000",
     },
   ],
-  // The sweep of uploads and content nothing uses any longer, at the top of every hour in UTC, as
+  // The sweep of files and content nothing uses any longer, at the top of every hour in UTC, as
   // Cron Triggers run; the Node hub's `src/main.ts` sweeps on the same expression.
   "triggers": { "crons": ["0 * * * *"] },
   "vars": {
@@ -38,7 +38,15 @@
     // and whether cookies are `Secure`, and the address anything else gives out. It is not secret,
     // but Wrangler declares required settings only here, and a default would silently give wrong
     // links and cookies. Locally, see `.dev.vars.example`.
-    "required": ["BETTER_AUTH_SECRET", "HUB_URL"],
+    // `FILE_STORE` is the bucket the hub keeps files in, as `s3://<name>`, and the keys open it; the
+    // hub's README lists the settings of other stores than AWS S3 beside them.
+    "required": [
+      "BETTER_AUTH_SECRET",
+      "HUB_URL",
+      "FILE_STORE",
+      "S3_ACCESS_KEY_ID",
+      "S3_SECRET_ACCESS_KEY",
+    ],
   },
   "observability": {
     "enabled": true,

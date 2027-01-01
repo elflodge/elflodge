@@ -1,19 +1,17 @@
 import { createHash } from "node:crypto";
+import { open } from "node:fs/promises";
 import path from "node:path";
-import { zstdDecompressSync } from "node:zlib";
 
 import type { ListedInputFile } from "contract";
-import { Data, Duration, Effect, type FileSystem } from "effect";
+import { Data, Effect } from "effect";
 import ensureError from "ensure-error";
 
 import { type AgentSettings, type HubHttpClient, jobPaths } from "./agent.ts";
-import { requestHub } from "./hub-requests.ts";
+import { HubRequestFailed, requestHub, transferTimeout } from "./hub-requests.ts";
 
 // A job's Input files reach its Workspace apart from the hub's answers, which only name them: the
-// Runner downloads each a chunk at a time, one zstd frame per request, decompresses it, and checks
-// the whole file's size and SHA-256 before moving it into `inputs/`. Each request carries a whole
-// frame because Node's zstd decoder before 26.10 stops at the end of the first frame of a stream
-// that holds several, and the Runner supports Node 22. So neither side holds more than a chunk.
+// Runner downloads each, writing its bytes as they arrive, and checks the whole file's size and
+// SHA-256 before moving it into `inputs/`.
 
 /** A job's Input file that could not be downloaded, naming the file and why. */
 export class InputFileFailed extends Data.TaggedError("InputFileFailed")<{ message: string }> {}
@@ -47,7 +45,7 @@ export function downloadInputFiles(
       }
       // By position, as a path's folders do not exist in `downloads/`.
       const temporary = path.join(downloads, String(index));
-      yield* downloadFile(hubHttp, fileSystem, jobId, file, temporary).pipe(
+      yield* downloadFile(hubHttp, jobId, file, temporary).pipe(
         Effect.retry({ times: 1, while: (error) => error instanceof Mismatch }),
         Effect.catchTag("Mismatch", (mismatch) =>
           Effect.fail(new InputFileFailed({ message: inputFileMessage(file, mismatch.reason) })),
@@ -74,69 +72,58 @@ function inputFileMessage(file: ListedInputFile, reason: string): string {
 /** Bytes that were not those the hub listed, as the hub's checks or the transfer changed them. */
 class Mismatch extends Data.TaggedError("Mismatch")<{ reason: string }> {}
 
-/** Downloads `file` into `temporary`, chunk by chunk, checking its size and SHA-256. */
+/**
+ * Downloads `file` into `temporary`, from its start each time the hub is asked again, and checks its
+ * size and SHA-256.
+ */
 function downloadFile(
   hubHttp: HubHttpClient,
-  fileSystem: FileSystem.FileSystem,
   jobId: string,
   file: ListedInputFile,
   temporary: string,
 ) {
-  return Effect.scoped(
-    Effect.gen(function* () {
-      const out = yield* fileSystem.open(temporary, { flag: "w" });
+  return requestHub(
+    async (signal) => {
+      const { body } = await hubHttp.downloadInputFile({ id: jobId, path: file.path }, { signal });
       const hash = createHash("sha256");
-      let written = 0;
-      for (let index = 0; written < file.originalSizeBytes; index++) {
-        const frame = yield* fetchChunk(hubHttp, jobId, file.path, index).pipe(
-          Effect.catchTag("HubRequestFailed", ({ reason }) =>
-            Effect.fail(
-              new InputFileFailed({ message: inputFileMessage(file, `chunk ${index}: ${reason}`) }),
-            ),
-          ),
-        );
-        // A chunk holds at most the listed `chunkBytes`, and the file no more than it was listed
-        // with: decompressing stops there rather than writing more.
-        const expected = Math.min(file.chunkBytes, file.originalSizeBytes - written);
-        const bytes = yield* Effect.try({
-          try: () => zstdDecompressSync(frame, { maxOutputLength: expected }),
-          catch: (error) =>
-            new Mismatch({
-              reason: `chunk ${index} did not decompress: ${ensureError(error).message}`,
-            }),
-        });
-        // A chunk short of its share means the file is shorter than listed; asking for the next
-        // chunk would only report it missing.
-        if (bytes.length < expected) {
-          yield* Effect.fail(
-            new Mismatch({ reason: `chunk ${index} holds fewer bytes than the file's size needs` }),
-          );
-        }
+      let sizeBytes = 0;
+      await using out = await open(temporary, "w").catch(unwritable);
+      for await (const bytes of body instanceof Blob ? body.stream() : body) {
+        sizeBytes += bytes.byteLength;
+        // Rather than filling the disk with more than was listed.
+        if (sizeBytes > file.originalSizeBytes) break;
         hash.update(bytes);
-        written += bytes.length;
-        yield* out.writeAll(bytes);
+        await out.writeFile(bytes).catch(unwritable);
       }
-      const digest = `sha256:${hash.digest("hex")}`;
-      if (digest !== file.digest) {
-        yield* Effect.fail(
-          new Mismatch({ reason: `its digest is ${digest}, not ${file.digest} as listed` }),
-        );
-      }
-    }),
+      return { sizeBytes, digest: `sha256:${hash.digest("hex")}` };
+    },
+    {
+      timeout: transferTimeout(file.originalSizeBytes),
+      notFound: "it is not on the hub, or the job is no longer placed on this Runner",
+    },
+  ).pipe(
+    Effect.catchTag("HubRequestFailed", ({ reason }) =>
+      Effect.fail(new InputFileFailed({ message: inputFileMessage(file, reason) })),
+    ),
+    Effect.filterOrFail(
+      (received) =>
+        received.sizeBytes === file.originalSizeBytes && received.digest === file.digest,
+      (received) =>
+        new Mismatch({
+          reason:
+            received.sizeBytes === file.originalSizeBytes
+              ? `its digest is ${received.digest}, not ${file.digest} as listed`
+              : `it does not hold the ${file.originalSizeBytes} bytes listed`,
+        }),
+    ),
   );
 }
 
-/** How long one request for a chunk may take. */
-const CHUNK_TIMEOUT = Duration.seconds(60);
-
-/** Chunk `index` of the job's Input file at `path`, as one zstd frame, asked for again while it may come. */
-function fetchChunk(hubHttp: HubHttpClient, jobId: string, filePath: string, index: number) {
-  return requestHub(
-    async (signal) =>
-      (await hubHttp.getInputFileChunk({ id: jobId, path: filePath, index }, { signal })).bytes(),
-    {
-      timeout: CHUNK_TIMEOUT,
-      notFound: "it is not on the hub, or the job is no longer placed on this Runner",
-    },
-  );
+/** A file that could not be written here, which asking the hub again cannot change. */
+function unwritable(cause: unknown): never {
+  throw new HubRequestFailed({
+    reason: `it could not be written: ${ensureError(cause).message}`,
+    transient: false,
+    cause,
+  });
 }

@@ -1,19 +1,12 @@
 import { Buffer } from "node:buffer";
 import { createHash, randomUUID } from "node:crypto";
-import { zstdCompressSync, zstdDecompressSync } from "node:zlib";
 
-import { chunkFromAsync } from "chunk-data";
-import { Cause, Effect, Stream } from "effect";
+import { Effect } from "effect";
 import { type Expression, type ExpressionBuilder, expressionBuilder, type Kysely } from "kysely";
 
 import { Db, greatest } from "./db/database.ts";
-import {
-  BlobSha256,
-  type Database,
-  type OrganizationId,
-  UploadChunkIndex,
-  UploadId,
-} from "./db/types.ts";
+import { BlobSha256, type Database, type OrganizationId, UploadId } from "./db/types.ts";
+import { FileStore } from "./file-store.ts";
 import { InvalidInput } from "./invalid-input.ts";
 
 // Blobs, uploaded before the jobs that name them (ADR 0035): a check tells a caller which of its
@@ -23,23 +16,6 @@ import { InvalidInput } from "./invalid-input.ts";
 // it, only while it holds it: while its upload is under seven days old, or while a job or Batch of
 // its own uses it. A Blob nothing holds or uses is deleted by the sweep.
 
-/**
- * The original bytes in each chunk of a new blob but its last. Each request for a chunk costs CPU
- * for one chunk's frame, so this bounds the CPU of a request on any plan; a blob already stored
- * keeps the size it was stored with.
- */
-const CHUNK_BYTES = 1024 * 1024;
-
-// Eight chunks use 24 parameters and at most about 8.04 MiB with zstd's compression bound.
-// pg's binary serializer allocates about 16.45 MiB for that group, leaving room for the hub within
-// Workers' 128 MB. Postgres allows 65,535 parameters and messages just under 1 GiB; Hyperdrive
-// documents a 60-second query limit, no query or parameter byte limit.
-// https://www.postgresql.org/docs/current/limits.html
-// https://github.com/postgres/postgres/blob/REL_18_STABLE/src/include/libpq/libpq.h
-// https://developers.cloudflare.com/hyperdrive/platform/limits/
-// https://developers.cloudflare.com/workers/platform/limits/#memory
-const CHUNKS_PER_INSERT = 8;
-
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Until when an upload made now holds its Blob for the Organization, though no job uses it. */
@@ -48,14 +24,14 @@ function holdUntil() {
 }
 
 /**
- * Until when an upload started now keeps its chunks if it is not published: one request writes
- * it, so an older one failed or was cut off.
+ * Until when an upload started now keeps its file if it is not published: one request writes it, so
+ * an older one failed or was cut off.
  */
 function unpublishedUntil() {
   return new Date(Date.now() + DAY_MS);
 }
 
-/** How many unused blobs the sweep deletes in each of its transactions. */
+/** How many unused blobs the sweep deletes in each of its transactions, and how many files at a time. */
 const SWEEP_BATCH = 1000;
 
 /** The blob address a digest names: the SHA-256 after its `sha256:`. */
@@ -147,8 +123,8 @@ export function inUse(eb: ExpressionBuilder<Database, "blob">) {
 }
 
 /**
- * Deletes the blobs at `addresses`, locked by the caller, that nothing uses any longer, with their
- * uploads and chunks, and answers how many it deleted. A statement of its own after whatever stopped
+ * Deletes the blobs at `addresses`, locked by the caller, that nothing uses any longer, and answers
+ * how many it deleted. Their uploads stay for the sweep, which deletes the files. A statement of its own after whatever stopped
  * using them: it must see that done, and a statement sees only what statements before it did.
  */
 export async function deleteUnusedBlobs(
@@ -254,11 +230,12 @@ export function uploadBlob(
 /**
  * Stores the file of `sizeBytes` bytes that `body` carries, and answers with its digest; fails with
  * a problem when its size, or its digest where `digest` gives it, differs, storing nothing. The
- * bytes are hashed and compressed a chunk at a time as they arrive, and written in statements of
- * their own, so no transaction waits on the caller. One transaction at the end, `publish`, calls
- * `publishBlob`, which publishes them as the blob, or, when the blob is stored already, drops them
- * and keeps the blob, and records what uses it, without which the sweep deletes it. What `publish`
- * throws is a defect, except what `refusal` picks out.
+ * bytes are hashed as they pass to the file store, so the hub never holds a file, and no transaction
+ * waits on the caller. One transaction at the end, `publish`, calls `publishBlob`, which publishes
+ * them as the blob, or keeps the blob when it is stored already, and records what uses it, without
+ * which the sweep deletes it. What `publish` throws is a defect, except what `refusal` picks out.
+ *
+ * The upload's row is written first, so that the sweep finds the file of one that fails later.
  */
 export function storeBlob<E = never>(
   sizeBytes: number,
@@ -279,6 +256,7 @@ export function storeBlob<E = never>(
 ) {
   return Effect.gen(function* () {
     const database = yield* Db;
+    const files = yield* FileStore;
     const uploadId = UploadId(randomUUID());
     yield* database.query((db) =>
       db
@@ -286,58 +264,55 @@ export function storeBlob<E = never>(
         .values({
           id: uploadId,
           sha256: null,
-          chunkBytes: CHUNK_BYTES,
           expiresAt: unpublishedUntil(),
         })
         .execute(),
     );
-    return yield* Effect.gen(function* () {
-      const written = yield* writeChunks(uploadId, body);
-      const sha256 = BlobSha256(written.sha256);
-      const problems = [
-        ...(written.sizeBytes === sizeBytes
-          ? []
-          : [{ message: `Must be ${sizeBytes} bytes, as given`, path: ["body"] }]),
-        ...(digest === undefined || digestOf(sha256) === digest
-          ? []
-          : [
-              {
-                message: `Must be the digest of the bytes, which is ${digestOf(sha256)}`,
-                path: ["params", "digest"],
-              },
-            ]),
-      ];
-      if (problems.length > 0) return yield* Effect.fail(new InvalidInput({ problems }));
-      // Uninterruptible, as a transaction under way runs to its end anyway: the cleanup below then
-      // starts once it has committed or rolled back.
-      yield* Effect.uninterruptible(
-        database.query(
-          (db) =>
-            db.transaction().execute(async (trx) => {
-              await publish(trx, sha256, () => publishUpload(trx, uploadId, sha256, sizeBytes));
-            }),
-          refusal,
-        ),
-      );
-      return { digest: digestOf(sha256), sizeBytes };
-    }).pipe(
-      // Only while unpublished: a published upload holds a blob's bytes.
-      Effect.onError(() =>
-        database
-          .query((db) =>
-            db
-              .deleteFrom("upload")
-              .where("id", "=", uploadId)
-              .where("sha256", "is", null)
-              .execute(),
-          )
-          .pipe(Effect.ignoreCause),
-      ),
+    const hash = createHash("sha256");
+    let received = 0;
+    const hashing = new TransformStream<Uint8Array, Uint8Array>({
+      transform(bytes, controller) {
+        hash.update(bytes);
+        received += bytes.byteLength;
+        controller.enqueue(bytes);
+      },
+    });
+    yield* files.put(fileKey(uploadId), sizeBytes, body.pipeThrough(hashing));
+    const sha256 = BlobSha256(hash.digest());
+    const problems = [
+      ...(received === sizeBytes
+        ? []
+        : [{ message: `Must be ${sizeBytes} bytes, as given`, path: ["body"] }]),
+      ...(digest === undefined || digestOf(sha256) === digest
+        ? []
+        : [
+            {
+              message: `Must be the digest of the bytes, which is ${digestOf(sha256)}`,
+              path: ["params", "digest"],
+            },
+          ]),
+    ];
+    if (problems.length > 0) return yield* Effect.fail(new InvalidInput({ problems }));
+    yield* database.query(
+      (db) =>
+        db.transaction().execute(async (trx) => {
+          await publish(trx, sha256, () => publishUpload(trx, uploadId, sha256, sizeBytes));
+        }),
+      refusal,
     );
+    return { digest: digestOf(sha256), sizeBytes };
   });
 }
 
-/** Publishes the upload `uploadId` as the blob at `sha256`, or drops it when that is stored already. */
+/** Where the file store keeps the bytes of the upload `uploadId`. */
+function fileKey(uploadId: UploadId) {
+  return `blobs/${uploadId}`;
+}
+
+/**
+ * Publishes the upload `uploadId` as the blob at `sha256`, or leaves it to the next sweep when that is
+ * stored already. Nothing writes its file any longer, so once without a blob it has expired.
+ */
 async function publishUpload(
   trx: Kysely<Database>,
   uploadId: UploadId,
@@ -358,101 +333,26 @@ async function publishUpload(
     )
     .returning("sha256")
     .executeTakeFirst();
-  if (inserted) {
-    await trx
-      .updateTable("upload")
-      .set({ sha256 })
-      .where("id", "=", uploadId)
-      .executeTakeFirstOrThrow();
-  } else {
-    await trx.deleteFrom("upload").where("id", "=", uploadId).execute();
-  }
+  await trx
+    .updateTable("upload")
+    .set({ sha256: inserted ? sha256 : null, expiresAt: new Date() })
+    .where("id", "=", uploadId)
+    .executeTakeFirstOrThrow();
 }
 
-/** The original bytes of chunk `index` of the published upload `uploadId`. */
-function readChunk(uploadId: UploadId, index: UploadChunkIndex) {
-  return Db.use((database) =>
-    database.query((db) =>
-      db
-        .selectFrom("uploadChunk")
-        // A bytea crosses from Postgres as hex text, twice its size; base64 is a third larger.
-        .select((eb) => eb.fn<string>("encode", ["bytes", eb.val("base64")]).as("bytes"))
-        .where("uploadId", "=", uploadId)
-        .where("index", "=", index)
-        .executeTakeFirstOrThrow(),
-    ),
-  ).pipe(Effect.map(({ bytes }) => zstdDecompressSync(Buffer.from(bytes, "base64"))));
-}
-
-/** Where a stored file's bytes are, and how many. */
-export interface StoredFile {
-  uploadId: UploadId;
-  chunkBytes: number;
-  sizeBytes: number;
-}
-
-/** The original bytes of `file`, read a chunk at a time as they are asked for. */
-export function readStoredFile({ uploadId, chunkBytes, sizeBytes }: StoredFile) {
-  return Stream.range(0, Math.ceil(sizeBytes / chunkBytes) - 1).pipe(
-    Stream.mapEffect((index) => readChunk(uploadId, UploadChunkIndex(index))),
-  );
+/** The bytes of the published upload `uploadId`, read as they are asked for. */
+export function readUpload(uploadId: UploadId) {
+  return FileStore.use((files) => files.get(fileKey(uploadId)));
 }
 
 /**
- * Writes the bytes `body` carries as chunks of the upload `uploadId`, each `CHUNK_BYTES` original
- * bytes compressed as one zstd frame, a few chunks per statement, each in its own transaction, so
- * none waits on the caller. Answers how many bytes it read and their SHA-256. Stopping it cancels
- * the body once a read under way ends, as an async iterator's `return` waits for its `next`.
- */
-function writeChunks(uploadId: UploadId, body: ReadableStream<Uint8Array>) {
-  return Effect.gen(function* () {
-    const database = yield* Db;
-    const hash = createHash("sha256");
-    let sizeBytes = 0;
-    yield* Stream.fromAsyncIterable(
-      chunkFromAsync(body, CHUNK_BYTES),
-      (error) => new Cause.UnknownError(error),
-    ).pipe(
-      // No refusal describes a body that fails partway, mostly as its caller went away.
-      Stream.orDie,
-      Stream.map((bytes) => {
-        hash.update(bytes);
-        sizeBytes += bytes.byteLength;
-        return zstdCompressSync(bytes);
-      }),
-      Stream.zipWithIndex,
-      Stream.grouped(CHUNKS_PER_INSERT),
-      Stream.runForEach((group) =>
-        database.query((db) =>
-          db
-            .insertInto("uploadChunk")
-            .values(
-              // pg sends a Buffer parameter as binary, so the bytes cross as they are.
-              group.map(([bytes, index]) => ({ uploadId, index: UploadChunkIndex(index), bytes })),
-            )
-            .execute(),
-        ),
-      ),
-    );
-    return { sizeBytes, sha256: hash.digest() };
-  });
-}
-
-/**
- * Deletes what no longer needs keeping: Organizations' expired holds of Blobs, uploads never
- * published, the artifacts of jobs the hub ended itself, as when it cancels a paused one, where a
+ * Deletes what no longer needs keeping: Organizations' expired holds of Blobs, the artifacts of jobs the hub ended itself, as when it cancels a paused one, where a
  * Runner's report of an end deletes them at once, and blobs nothing uses, a few at a time, skipping any a submission or deletion holds.
- * Run every hour by the platform's scheduler.
  */
-export const sweepUnusedBlobs = Db.use((database) =>
+const sweepBlobRows = Db.use((database) =>
   database.query(async (db) => {
     const now = new Date();
     await db.deleteFrom("organizationBlob").where("expiresAt", "<=", now).execute();
-    await db
-      .deleteFrom("upload")
-      .where("sha256", "is", null)
-      .where("expiresAt", "<=", now)
-      .execute();
     await db
       // Locked first, so a job resumed meanwhile is either left out, or waits and then uploads anew.
       .with("ended", (qb) =>
@@ -492,3 +392,39 @@ export const sweepUnusedBlobs = Db.use((database) =>
     }
   }),
 );
+
+/**
+ * Deletes the files of uploads without a blob that have expired: those never published, and those
+ * whose blob was deleted. Each row goes after its file, so a store that fails leaves the rest for the
+ * next sweep.
+ */
+const sweepFiles = Effect.gen(function* () {
+  const database = yield* Db;
+  const files = yield* FileStore;
+  for (;;) {
+    const expired = yield* database.query((db) =>
+      db
+        .selectFrom("upload")
+        .select("id")
+        .where("sha256", "is", null)
+        .where("expiresAt", "<=", new Date())
+        .limit(SWEEP_BATCH)
+        .execute(),
+    );
+    // Six at a time, as Workers hold any further connection of an invocation back.
+    yield* Effect.forEach(expired, ({ id }) => files.delete(fileKey(id)), {
+      concurrency: 6,
+      discard: true,
+    });
+    yield* database.query((db) =>
+      db
+        .deleteFrom("upload")
+        .where("id", "=", (eb) => eb.fn.any(eb.val(expired.map(({ id }) => id))))
+        .execute(),
+    );
+    if (expired.length < SWEEP_BATCH) return;
+  }
+});
+
+/** Deletes the blobs nothing uses, and then files without one. Run every hour by the platform's scheduler. */
+export const sweepUnusedBlobs = Effect.andThen(sweepBlobRows, sweepFiles);

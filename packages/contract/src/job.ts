@@ -207,6 +207,12 @@ export const uploadRequestShape = {
   ),
 };
 
+/** A file as its download answers it: its bytes, whatever they are, and its headers. */
+export const fileDownloadSchema = z.object({
+  headers: z.record(z.string(), z.string()),
+  body: uploadRequestShape.body,
+});
+
 /**
  * A reader of a list's texts at the member `key`: of each item that has one, the text with the
  * item's index, in the list's order. Its schema is built once, here, as a check reads every list.
@@ -287,17 +293,13 @@ export const inputFilesSchema = z.array(inputFileSchema).check(
 );
 
 /**
- * An Input file as the hub lists it to a Runner: its path, the digest and size of its original
- * bytes, which the Runner checks what it downloads against, and how many original bytes each of its
- * chunks holds but the last, which holds the rest. The hub compresses each chunk as one zstd frame,
- * and the Runner downloads a file a chunk at a time, so chunk `n` starts at byte `n * chunkBytes`.
- * The hub stores each file with the chunk size it chose then, so it can choose another for new files.
+ * An Input file as the hub lists it to a Runner: its path, and the digest and size of its
+ * bytes, which the Runner checks what it downloads against.
  */
 export const listedInputFileSchema = z.object({
   path: filePathSchema,
   digest: digestSchema,
   originalSizeBytes: z.int().check(z.nonnegative()),
-  chunkBytes: z.int32().check(z.positive()),
 });
 export type ListedInputFile = z.infer<typeof listedInputFileSchema>;
 

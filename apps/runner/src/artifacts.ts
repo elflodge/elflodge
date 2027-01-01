@@ -1,11 +1,11 @@
 import type { Context } from "@earendil-works/chord/context";
 import type { BinaryReader, ExecutionEnv, FileInfo } from "@earendil-works/pi-durable/env";
 import { type Artifact, artifactPathSchema, MAX_ARTIFACTS, MAX_ARTIFACTS_BYTES } from "contract";
-import { Duration, Effect, Stream } from "effect";
+import { Effect, Stream } from "effect";
 import * as z from "zod/mini";
 
 import type { HubHttpClient } from "./agent.ts";
-import { HubRequestFailed, requestHub } from "./hub-requests.ts";
+import { HubRequestFailed, requestHub, transferTimeout } from "./hub-requests.ts";
 
 // The files a job's agent leaves for the caller, in its Workspace's `artifacts` folder. They are
 // uploaded before its output is accepted, so a job that succeeds has delivered them, and an agent
@@ -47,12 +47,6 @@ export async function uploadArtifacts(
   );
   return await Effect.runPromise(upload, { signal: context.abortSignal });
 }
-
-/**
- * The slowest an upload may go before it counts as stalled: a judgement, not a measurement, about
- * half a megabit a second. 100 MiB then takes 27 minutes, within what the Node hub allows a request.
- */
-const SLOWEST_BYTES_PER_SECOND = 64 * 1024;
 
 /** A file in the `artifacts` folder: its path there, and its size and time when it was listed. */
 interface ListedFile {
@@ -164,10 +158,7 @@ function uploadFile(
       }
     },
     {
-      timeout: Duration.sum(
-        Duration.minutes(1),
-        Duration.seconds(sizeBytes / SLOWEST_BYTES_PER_SECOND),
-      ),
+      timeout: transferTimeout(sizeBytes),
       notFound: "the job no longer runs on this Runner",
     },
   );

@@ -19,7 +19,7 @@ import {
   runnerHttpContract,
   selectProtocolVersion,
 } from "contract";
-import { Cause, type Context, Effect, Stream, Struct } from "effect";
+import { Cause, type Context, Effect, Struct } from "effect";
 import { type Context as HonoContext, Hono } from "hono";
 import { problemDetails, problemDetailsHandler } from "hono-problem-details";
 import { except } from "hono/combine";
@@ -54,16 +54,8 @@ import {
 import { checkBlobs, uploadBlob } from "./blobs.ts";
 import { DASHBOARD_ASSETS, DASHBOARD_BASE } from "./dashboard.ts";
 import { Db } from "./db/database.ts";
-import {
-  ArtifactPath,
-  EventId,
-  InputFilePath,
-  InvitationId,
-  JobId,
-  RunnerId,
-  UploadChunkIndex,
-} from "./db/types.ts";
-import { readInputFile, readInputFileChunk, readJobInputs } from "./input-files.ts";
+import { ArtifactPath, EventId, InputFilePath, InvitationId, JobId, RunnerId } from "./db/types.ts";
+import { readInputFile, readPlacedInputFile, readJobInputs } from "./input-files.ts";
 import { InvalidInput, invalidInput } from "./invalid-input.ts";
 import { listInvitations, previewInvitation } from "./invitations.ts";
 import {
@@ -148,7 +140,7 @@ function hintRunnersForNewJobs({ jobs }: Pick<AddedJobs, "jobs">) {
 function fileDownload(
   path: string,
   sizeBytes: number,
-  body: Stream.Stream<Uint8Array>,
+  body: ReadableStream<Uint8Array>,
   inlineMediaType?: string,
 ) {
   return {
@@ -161,7 +153,7 @@ function fileDownload(
       "content-length": String(sizeBytes),
       "cache-control": "private, no-store",
     },
-    body: Stream.toReadableStream(body),
+    body,
   };
 }
 
@@ -470,20 +462,17 @@ const router = implement<typeof hubContract, ApiContext>(hubContract)
         const key = yield* callerKey(context.caller);
         return yield* registerRunner(key.referenceId, input.name);
       }),
-      getInputFileChunk: os.runnerProtocol.getInputFileChunk.effect(function* ({ input, context }) {
+      downloadInputFile: os.runnerProtocol.downloadInputFile.effect(function* ({ input, context }) {
         const key = yield* callerKey(context.caller);
         const runnerId = yield* findRunnerByKey(key.id);
+        if (!runnerId) return yield* Effect.fail(new NotFound());
         // The IDs and the path enter the hub here.
-        const chunk =
-          runnerId &&
-          (yield* readInputFileChunk(
-            runnerId,
-            JobId(input.id),
-            InputFilePath(input.path),
-            UploadChunkIndex(input.index),
-          ));
-        if (!chunk) return yield* Effect.fail(new NotFound());
-        return new File([chunk], `${input.index}.zst`, { type: "application/zstd" });
+        const { sizeBytes, body } = yield* readPlacedInputFile(
+          runnerId,
+          JobId(input.id),
+          InputFilePath(input.path),
+        );
+        return fileDownload(input.path, sizeBytes, body);
       }),
       uploadArtifact: os.runnerProtocol.uploadArtifact.effect(function* ({
         input,
@@ -715,33 +704,18 @@ export function createApp<Bindings extends object>(platform: HubPlatform<Binding
   const serve = (c: HonoContext<{ Bindings: Bindings }>, handler: typeof api) =>
     platform.run(c.env, answer(c, handler));
 
-  /**
-   * As `serve`, for an answer whose body reads the database while it is sent: on Workers the
-   * platform's services, and the database connection with them, last only while `run`'s effect does,
-   * so it runs until the body is sent or its caller is gone.
-   */
-  const serveDownload = (c: HonoContext<{ Bindings: Bindings }>) =>
-    new Promise<Response>((resolve, reject) => {
-      const sending = answer(c, api).pipe(
-        Effect.flatMap((response) =>
-          Effect.promise(async () => {
-            if (!response.body) {
-              resolve(response);
-              return;
-            }
-            const sizeBytes = response.headers.get("content-length");
-            const { readable, writable } =
-              (sizeBytes === null ? undefined : platform.fixedLengthStream?.(Number(sizeBytes))) ??
-              new TransformStream<Uint8Array, Uint8Array>();
-            const sent = response.body.pipeTo(writable);
-            resolve(new Response(readable, response));
-            // A failed read breaks off the response itself, which tells its caller.
-            await sent.catch((error: unknown) => console.error("A download stopped:", error));
-          }),
-        ),
-      );
-      platform.run(c.env, sending).catch(reject);
-    });
+  /** As `serve`, for a file, which on Workers goes through a stream that sends its length. */
+  const serveDownload = async (c: HonoContext<{ Bindings: Bindings }>) => {
+    const response = await serve(c, api);
+    const sizeBytes = response.headers.get("content-length");
+    const sized = sizeBytes === null ? undefined : platform.fixedLengthStream?.(Number(sizeBytes));
+    if (!response.body || !sized) return response;
+    // A failed read breaks off the response itself, which tells its caller.
+    response.body
+      .pipeTo(sized.writable)
+      .catch((error: unknown) => console.error("A download stopped:", error));
+    return new Response(sized.readable, response);
+  };
 
   // Both spellings oRPC matches, so a trailing `/` keeps the upload's limit.
   app.on("PUT", ["/blobs/:digest", "/blobs/:digest/", "/jobs/:id/artifacts/*"], (c) =>

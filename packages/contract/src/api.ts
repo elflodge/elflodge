@@ -11,6 +11,7 @@ import {
   customIdSchema,
   digestSchema,
   fileBodySchema,
+  fileDownloadSchema,
   filePathSchema,
   inputFilesSchema,
   inputSchema,
@@ -468,14 +469,8 @@ const batchAgentSchema = z
   .register(z.globalRegistry, { id: "BatchAgent" });
 export type BatchAgent = z.infer<typeof batchAgentSchema>;
 
-/** An artifact as its download answers it: its bytes, whatever they are, and its headers. */
-const artifactDownloadSchema = z.object({
-  headers: z.record(z.string(), z.string()),
-  body: uploadRequestShape.body,
-});
-
 /** An Input file as its download answers it, whose media type its headers say. */
-const inputFileDownloadSchema = z.extend(artifactDownloadSchema, {
+const inputFileDownloadSchema = z.extend(fileDownloadSchema, {
   body: fileBodySchema,
 });
 
@@ -1521,7 +1516,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           path: artifactPathSchema.check(z.describe("The artifact's path, its `/` unencoded.")),
         }),
       )
-      .output(artifactDownloadSchema),
+      .output(fileDownloadSchema),
     pause: forMembers
       .errors({ [NotFound.code]: NotFound, [ControlRefused.code]: ControlRefused })
       .meta(

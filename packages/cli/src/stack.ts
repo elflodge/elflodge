@@ -269,7 +269,9 @@ function composeFile(state: State, version: string) {
           BETTER_AUTH_SECRET: literal(state.betterAuthSecret),
           ADMIN_EMAIL: OWNER_EMAIL,
           ADMIN_PASSWORD: literal(state.ownerPassword),
+          FILE_STORE: "/data",
         },
+        volumes: ["files:/data"],
         ports: [`127.0.0.1:${state.port}:8787`],
         restart: "unless-stopped",
       },
@@ -280,7 +282,7 @@ function composeFile(state: State, version: string) {
         },
       },
     },
-    volumes: { database: {}, "runner-data": {} },
+    volumes: { database: {}, files: {}, "runner-data": {} },
   };
 }
 
