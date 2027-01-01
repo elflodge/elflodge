@@ -82,7 +82,7 @@ const BUCKET_URL = /^s3:\/\/(?<bucket>[^/]+)\/?$/;
 
 /**
  * Where files' bytes are kept. One setting names the place, without a default, and a folder beside a
- * bucket's keys is refused: a hub that lost its bucket's name would otherwise write to an empty folder.
+ * bucket's settings is refused: a hub that lost its bucket's name would otherwise write to an empty folder.
  */
 const fileStore = Config.all({
   place: Config.NonEmptyString("FILE_STORE").pipe(Config.option),
@@ -102,8 +102,15 @@ const fileStore = Config.all({
         );
       }
       if (!place.value.startsWith("s3:")) {
-        if (Option.isSome(accessKeyId)) {
-          return yield* refuseSetting("FILE_STORE", "Expected the bucket of S3_ACCESS_KEY_ID");
+        if (
+          [endpoint, region, accessKeyId, secretAccessKey].some((given) =>
+            Option.isSome<unknown>(given),
+          )
+        ) {
+          return yield* refuseSetting(
+            "FILE_STORE",
+            "Expected a bucket, as s3://<name>, beside the S3 settings",
+          );
         }
         return { kind: "folder" as const, path: place.value };
       }

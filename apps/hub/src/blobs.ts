@@ -31,7 +31,7 @@ function unpublishedUntil() {
   return new Date(Date.now() + DAY_MS);
 }
 
-/** How many unused blobs the sweep deletes in each of its transactions, and how many files at a time. */
+/** How many unused blobs the sweep deletes in each of its transactions. */
 const SWEEP_BATCH = 1000;
 
 /** The blob address a digest names: the SHA-256 after its `sha256:`. */
@@ -344,7 +344,8 @@ async function publishUpload(
     .updateTable("upload")
     .set({ sha256: inserted ? sha256 : null, expiresAt: new Date() })
     .where("id", "=", uploadId)
-    // Fails when a sweep took the row of an upload that lasted a day, and the file with it.
+    // Fails for an upload that lasted a day: a sweep may be deleting its file.
+    .where("expiresAt", ">", new Date())
     .returning("id")
     .executeTakeFirstOrThrow();
 }
@@ -405,40 +406,42 @@ const sweepBlobRows = Db.use((database) =>
 );
 
 /**
+ * How many files a sweep deletes at most. Each takes one of the 10,000 requests Cloudflare allows a
+ * run of the Cron Trigger.
+ */
+const SWEPT_FILES = 4000;
+
+/**
  * Deletes the files of uploads without a blob that have expired: those never published, and those
- * whose blob was deleted. Each row goes after its file, so a store that fails leaves the rest for the
- * next sweep.
+ * whose blob was deleted. Each row goes after its file, so a file that cannot be deleted is left for
+ * the next sweep, and holds up no other.
  */
 const sweepFiles = Effect.gen(function* () {
   const database = yield* Db;
   const files = yield* FileStore;
-  for (;;) {
-    const expired = yield* database.query((db) =>
-      db
-        .selectFrom("upload")
-        .select("id")
-        .where("sha256", "is", null)
-        .where("expiresAt", "<=", new Date())
-        .limit(SWEEP_BATCH)
-        .execute(),
-    );
-    // Six at a time, as Workers hold any further connection of an invocation back.
-    const [deleted, failures] = yield* Effect.partition(
-      expired,
-      ({ id }) => files.delete(fileKey(id)).pipe(Effect.sandbox, Effect.as(id)),
-      { concurrency: 6 },
-    );
-    yield* database.query((db) =>
-      db
-        .deleteFrom("upload")
-        .where("id", "=", (eb) => eb.fn.any(eb.val(deleted)))
-        .execute(),
-    );
-    // Once the others are gone, so that one file that cannot be deleted holds up no other.
-    const [failure] = failures;
-    if (failure) yield* Effect.failCause(failure);
-    if (expired.length < SWEEP_BATCH) return;
-  }
+  const expired = yield* database.query((db) =>
+    db
+      .selectFrom("upload")
+      .select("id")
+      .where("sha256", "is", null)
+      .where("expiresAt", "<=", new Date())
+      .limit(SWEPT_FILES)
+      .execute(),
+  );
+  // Six at a time, as Workers hold any further connection of an invocation back.
+  const [deleted, failures] = yield* Effect.partition(
+    expired,
+    ({ id }) => files.delete(fileKey(id)).pipe(Effect.sandbox, Effect.as(id)),
+    { concurrency: 6 },
+  );
+  yield* database.query((db) =>
+    db
+      .deleteFrom("upload")
+      .where("id", "=", (eb) => eb.fn.any(eb.val(deleted)))
+      .execute(),
+  );
+  const [failure] = failures;
+  if (failure) yield* Effect.failCause(failure);
 });
 
 /** Deletes the blobs nothing uses, and then files without one. Run every hour by the platform's scheduler. */

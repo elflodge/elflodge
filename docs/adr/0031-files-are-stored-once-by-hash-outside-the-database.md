@@ -10,11 +10,11 @@ The hub keeps the bytes of Input files and artifacts in a file store: a folder o
 
 ## How it works
 
-`FILE_STORE` names the place, a folder or `s3://<bucket>`. There is no default, and the hub does not start without it: a platform whose disk is lost with each deployment would lose files silently, and so would a hub that fell back to a folder when its bucket's settings went missing. For the same reason a folder beside a bucket's keys is refused. The image does not set it either, as only whoever starts the container knows whether `/data` is a volume.
+`FILE_STORE` names the place, a folder or `s3://<bucket>`. There is no default, and the hub does not start without it: a platform whose disk is lost with each deployment would lose files silently, and so would a hub that fell back to a folder when its bucket's settings went missing. For the same reason a folder beside any of a bucket's settings is refused. The image does not set it either, as only whoever starts the container knows whether `/data` is a volume.
 
 An upload's row is written first, then its file, then, in one transaction, the blob and what uses it. The bytes are hashed on their way to the store and are never held whole, which Workers' 128 MB of memory would not allow. A file's name is used once, so the file of a deleted blob can go at any time without touching a later upload of the same bytes.
 
-Deleting a job deletes, in the same transaction, the blobs nothing else uses: no other job or Batch, and no Organization's upload under seven days old. It locks them before deleting the job and deletes them in a later statement. Their uploads stay, without a blob, as the record of files still to delete: the hourly sweep deletes each file and then its row, and tries again at the next sweep when the store fails. The file of an upload that was cut off, or failed its check, is deleted at once, and by the sweep a day later if that failed.
+Deleting a job deletes, in the same transaction, the blobs nothing else uses: no other job or Batch, and no Organization's upload under seven days old. It locks them before deleting the job and deletes them in a later statement. Their uploads stay, without a blob, as the record of files still to delete: the hourly sweep deletes up to 4,000 files, each before its row, and leaves to the next sweep the rest and those the store could not delete. Cloudflare allows an hourly task 10,000 requests. The file of an upload that was cut off, or failed its check, is deleted at once, and by the sweep a day later if that failed.
 
 A submission locks the blobs it names with a key-share lock, in the order of their address as the deletion locks them, so a submission that waits for a deletion finds the blob gone and refuses the file, a deletion that waits for a submission keeps it, and submissions sharing a blob go on together. An upload's publication inserts the blob, or locks the one stored with an update's lock, so it waits for a deletion and stores the blob afresh.
 
@@ -37,7 +37,7 @@ An answer lists each of a job's files to its Runner by path, digest and size, ne
 - **Backups cover both stores.** A database restored to an earlier time can name files that were deleted since; those downloads fail.
 - **The store is on the path of every job with files.** While it is down, uploads and downloads fail. A Runner tries for five minutes, and then the job fails or its agent is told.
 - **A full folder stops uploads**, and events too where the database is on the same disk.
-- **Bytes outlast a deletion** by up to an hour.
+- **Bytes outlast a deletion** by up to an hour, or longer where thousands of files go at once.
 - Files the database held before are not moved. The migration prunes the finished jobs that had any (ADR 0058), cancels the Batches whose agent had some, and refuses to run while a job with files has not ended.
 - A file lost from the store stays lost while its blob has a row: uploading the same content again keeps the blob as it is.
 

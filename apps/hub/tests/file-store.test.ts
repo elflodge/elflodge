@@ -50,8 +50,10 @@ test("the hub refuses a bucket without what it takes to reach it", () => {
   expect(() => fileStoreSettings({ ...bucket, FILE_STORE: "s3://files/folder" })).toThrow(
     "s3://<name>",
   );
-  // A folder beside a bucket's keys: the bucket's name was lost.
-  expect(() => fileStoreSettings({ FILE_STORE: "/data", ...keys })).toThrow("FILE_STORE");
+  // A folder beside any of a bucket's settings: the bucket's name was lost.
+  for (const [name, value] of Object.entries({ ...keys, S3_ENDPOINT: "http://localhost:9000" })) {
+    expect(() => fileStoreSettings({ FILE_STORE: "/data", [name]: value })).toThrow("FILE_STORE");
+  }
   // AWS's own needs no endpoint, and another store's no region.
   expect(fileStoreSettings({ ...bucket, S3_REGION: "eu-west-1" })).toMatchObject({
     region: "eu-west-1",
