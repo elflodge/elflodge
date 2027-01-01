@@ -6,6 +6,7 @@ import type { Brand } from "effect";
 import type { ColumnType, Selectable, Insertable, Updateable } from "kysely";
 
 import type { BatchUid } from "./Batch.js";
+import type { BlobSha256 } from "./Blob.js";
 import type { default as JobControl } from "./JobControl.js";
 import type { default as JobFailureReason } from "./JobFailureReason.js";
 import type { default as JobStatus } from "./JobStatus.js";
@@ -88,6 +89,10 @@ export default interface JobTable {
   >;
 
   prunedAt: ColumnType<Date | null, Date | string | null, Date | string | null>;
+
+  archiveSha256: ColumnType<BlobSha256 | null, BlobSha256 | null, BlobSha256 | null>;
+
+  archivedInputBytes: ColumnType<number | null, number | null, number | null>;
 }
 
 export type Job = Selectable<JobTable>;

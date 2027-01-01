@@ -40,7 +40,7 @@ import * as z from "zod/mini";
 import { offlineAuthOptions } from "../src/auth/options.ts";
 import { Db, DB_SCHEMA, openDatabase } from "../src/db/database.ts";
 import { JobId, RunnerId } from "../src/db/types.ts";
-import type { FileStore } from "../src/file-store.ts";
+import { FileStore } from "../src/file-store.ts";
 import { fileStoreLayer } from "../src/node/layers.ts";
 import { GONE_AFTER_MS } from "../src/runners.ts";
 import { hubSettings, readConfig } from "../src/settings.ts";
@@ -265,6 +265,17 @@ export function withFiles<A, E>(effect: Effect.Effect<A, E, FileStore>) {
     ConfigProvider.fromEnv({ env: { ...HUB_SETTINGS, ...inject("fileStores")[inject("hub")] } }),
   );
   return Effect.runPromise(Effect.provide(effect, fileStoreLayer(fileStore)));
+}
+
+/** Whether the hub's file store has a file under `key`. */
+export function isStored(key: string) {
+  return withFiles(
+    FileStore.use((files) => files.get(key)).pipe(
+      Effect.flatMap((body) => Effect.promise(() => body.cancel())),
+      Effect.as(true),
+      Effect.catchCause(() => Effect.succeed(false)),
+    ),
+  );
 }
 
 /** The key in the file store of the content the hub stores as `digest`. */

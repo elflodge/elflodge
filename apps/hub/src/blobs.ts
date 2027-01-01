@@ -6,7 +6,7 @@ import { type Expression, type ExpressionBuilder, expressionBuilder, type Kysely
 
 import { Db, greatest } from "./db/database.ts";
 import { BlobSha256, type Database, type OrganizationId, UploadId } from "./db/types.ts";
-import { FileStore } from "./file-store.ts";
+import { type ByteRange, FileStore } from "./file-store.ts";
 import { InvalidInput } from "./invalid-input.ts";
 
 // Blobs, uploaded before the jobs that name them (ADR 0035): a check tells a caller which of its
@@ -90,7 +90,7 @@ export function heldBy(eb: ExpressionBuilder<Database, "blob">, organizationId: 
 
 /**
  * Whether anything keeps the blob in the row `eb` selects from: an Input file of a job or of a
- * Batch's agent, a job's artifact, or an Organization's upload that has not expired.
+ * Batch's agent, a job's artifact or archive, or an Organization's upload that has not expired.
  */
 export function inUse(eb: ExpressionBuilder<Database, "blob">) {
   return eb.or([
@@ -111,6 +111,9 @@ export function inUse(eb: ExpressionBuilder<Database, "blob">) {
         .selectFrom("artifact")
         .select("artifact.jobId")
         .whereRef("artifact.sha256", "=", "blob.sha256"),
+    ),
+    eb.exists(
+      eb.selectFrom("job").select("job.id").whereRef("job.archiveSha256", "=", "blob.sha256"),
     ),
     eb.exists(
       eb
@@ -350,6 +353,19 @@ async function publishUpload(
     .where("expiresAt", ">", new Date(Date.now() + DAY_MS / 24))
     .returning("id")
     .executeTakeFirstOrThrow();
+}
+
+/** The text in `range` of the stored blob `sha256`. */
+export function readBlobText(sha256: BlobSha256, range: ByteRange) {
+  return Effect.gen(function* () {
+    const database = yield* Db;
+    const files = yield* FileStore;
+    const { id } = yield* database.query((db) =>
+      db.selectFrom("upload").select("id").where("sha256", "=", sha256).executeTakeFirstOrThrow(),
+    );
+    const body = yield* files.get(fileKey(id), range);
+    return yield* Effect.promise(() => new Response(body).text());
+  });
 }
 
 /** The bytes of the published upload `uploadId`, read as they are asked for. */

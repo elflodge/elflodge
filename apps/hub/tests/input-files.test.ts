@@ -11,6 +11,7 @@ import { DB_SCHEMA, openDatabase } from "../src/db/database.ts";
 import { FileStore } from "../src/file-store.ts";
 import { requestProblemsFromIssues } from "../src/problem-details.ts";
 import {
+  isStored,
   problemResponse,
   blobRef,
   digestOf,
@@ -59,17 +60,6 @@ async function expireUploads() {
   await using db = openDatabase(inject("databaseUrl"));
   await sql`update ${sql.table(`${DB_SCHEMA}.organizationBlob`)} set "expiresAt" = now()`.execute(
     db,
-  );
-}
-
-/** Whether the hub's file store has a file under `key`. */
-function isStored(key: string) {
-  return withFiles(
-    FileStore.use((files) => files.get(key)).pipe(
-      Effect.flatMap((body) => Effect.promise(() => body.cancel())),
-      Effect.as(true),
-      Effect.catchCause(() => Effect.succeed(false)),
-    ),
   );
 }
 

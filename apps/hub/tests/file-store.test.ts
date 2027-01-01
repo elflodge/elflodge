@@ -32,6 +32,8 @@ describe.skipIf(inject("hub") !== "node").each([
     await withStore((files) => files.put(key, content.length, new Blob([content]).stream()));
     const body = await withStore((files) => files.get(key));
     expect(await new Response(body).bytes()).toEqual(content);
+    const part = await withStore((files) => files.get(key, { start: 100, end: 40_000 }));
+    expect(await new Response(part).bytes()).toEqual(content.slice(100, 40_000));
     await withStore((files) => files.delete(key));
     await withStore((files) => files.delete(key));
     await expect(withStore((files) => files.get(key))).rejects.toThrow();
