@@ -75,8 +75,8 @@ export function artifactsOf(jobId: Expression<JobId>, status: Expression<JobStat
 
 /**
  * The succeeded job `jobId`'s artifact at `path`: its size, and its bytes, read a chunk at a time as
- * they are asked for; fails with `NOT_FOUND` when there is none, and with `GONE` once the job's
- * details are deleted.
+ * they are asked for; fails with `NOT_FOUND` when there is none, and with `GONE` once the job is
+ * pruned.
  */
 export function readArtifact(jobId: JobId, path: ArtifactPath) {
   return Effect.gen(function* () {

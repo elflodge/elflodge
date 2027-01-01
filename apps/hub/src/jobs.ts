@@ -6,7 +6,7 @@ import {
   type Artifact,
   type BlockedBy,
   type ToolCalls,
-  DetailsDeleted,
+  JobPruned,
   ControlRefused,
   FINAL_JOB_STATUSES,
   KEY_SUBMITTER,
@@ -118,7 +118,7 @@ const JOB_COLUMNS = [
   "failureMessage",
   "pendingControl",
   "pendingControlRequestedAt",
-  "detailsDeletedAt",
+  "prunedAt",
   "customId",
   "labels",
   ...SUBMITTER_COLUMNS,
@@ -139,7 +139,7 @@ type SelectedJob = Pick<JobRow, (typeof JOB_COLUMNS)[number]> &
     runner: RunnerOfJob | null;
     artifacts: Artifact[] | null;
     resumableUntil: Date | null;
-    detailsExpireAt: Date | null;
+    pruneAfter: Date | null;
   };
 
 /**
@@ -167,8 +167,8 @@ function toApiJob(job: SelectedJob) {
     submitterName,
     artifacts,
     resumableUntil,
-    detailsExpireAt,
-    detailsDeletedAt,
+    pruneAfter,
+    prunedAt,
     ...rest
   } = job;
   const summary = {
@@ -190,8 +190,8 @@ function toApiJob(job: SelectedJob) {
       : {}),
     ...(blockedBy === null ? {} : { blockedBy }),
     ...(resumableUntil === null ? {} : { resumableUntil }),
-    ...(detailsExpireAt === null ? {} : { detailsExpireAt }),
-    ...(detailsDeletedAt === null ? {} : { detailsDeletedAt }),
+    ...(pruneAfter === null ? {} : { pruneAfter }),
+    ...(prunedAt === null ? {} : { prunedAt }),
   };
   return withOutcome(
     { ...rest, ...summary },
@@ -199,7 +199,7 @@ function toApiJob(job: SelectedJob) {
       status,
       output,
       // No artifacts would say the job left none.
-      artifacts: detailsDeletedAt === null ? (artifacts ?? undefined) : undefined,
+      artifacts: prunedAt === null ? (artifacts ?? undefined) : undefined,
       failureReason,
       failureMessage,
     },
@@ -447,23 +447,23 @@ function endRecordedAtOf(jobId: Expression<JobId>) {
 }
 
 /**
- * How long the hub keeps a finished job's details from its latest end (ADR 0058). Longer than a job
+ * How long after its latest end the hub prunes a finished job (ADR 0058). Longer than a job
  * can be resumed, so no job that can still run loses what it needs.
  */
-const DETAILS_KEPT_FOR = Duration.days(30);
+const PRUNE_DELAY = Duration.days(30);
 
 /**
- * From when the hub deletes the details of an ended job, by the sweep after it, or null when the job
- * has not ended or they are gone.
+ * From when the hub prunes an ended job, by the sweep after it, or null when the job has not ended or
+ * is pruned.
  */
-function detailsExpireAtOf(job: {
-  [Column in "id" | "status" | "detailsDeletedAt"]: Expression<JobRow[Column]>;
+function pruneAfterOf(job: {
+  [Column in "id" | "status" | "prunedAt"]: Expression<JobRow[Column]>;
 }) {
   const eb = expressionBuilder<Database>();
   return eb
     .case()
-    .when(eb.and([eb(job.status, "in", FINAL_STATUSES), eb(job.detailsDeletedAt, "is", null)]))
-    .then(plusDuration(endRecordedAtOf(job.id), DETAILS_KEPT_FOR))
+    .when(eb.and([eb(job.status, "in", FINAL_STATUSES), eb(job.prunedAt, "is", null)]))
+    .then(plusDuration(endRecordedAtOf(job.id), PRUNE_DELAY))
     .end();
 }
 
@@ -539,7 +539,7 @@ function selectJobs(db: Kysely<Database>, now = new Date()) {
       runnerOf(eb.ref("j.runnerId"), now).as("runner"),
       artifactsOf(eb.ref("j.id"), eb.ref("j.status")).as("artifacts"),
       resumableUntilOf(resumableJobOf(eb), now).as("resumableUntil"),
-      detailsExpireAtOf(endedJobOf(eb)).as("detailsExpireAt"),
+      pruneAfterOf(endedJobOf(eb)).as("pruneAfter"),
       statusUnknownOf(
         {
           status: eb.ref("j.status"),
@@ -552,12 +552,12 @@ function selectJobs(db: Kysely<Database>, now = new Date()) {
     ]);
 }
 
-/** What `detailsExpireAtOf` reads of the job `j`. */
+/** What `pruneAfterOf` reads of the job `j`. */
 function endedJobOf(eb: ExpressionBuilder<Database & { j: JobRow }, "j">) {
   return {
     id: eb.ref("j.id"),
     status: eb.ref("j.status"),
-    detailsDeletedAt: eb.ref("j.detailsDeletedAt"),
+    prunedAt: eb.ref("j.prunedAt"),
   };
 }
 
@@ -1570,21 +1570,21 @@ export const sweepRunnerFiles = Db.use((database) =>
 );
 
 /**
- * How many jobs one statement of `sweepJobDetails` takes: each may have hundreds of rows of events,
+ * How many jobs one statement of `pruneJobs` takes: each may have hundreds of rows of events,
  * and the statement must stay far below Hyperdrive's 60 seconds for a query.
  */
-const DETAILS_SWEEP_BATCH = 1000;
+const PRUNE_BATCH = 1000;
 
 /**
- * Deletes the details of jobs that ended `DETAILS_KEPT_FOR` ago (`detailsExpireAtOf`): their input,
+ * Prunes the jobs that ended `PRUNE_DELAY` ago (`pruneAfterOf`): deletes their input,
  * Input files, events and artifacts. The Blob sweep then deletes the files nothing else uses. The
  * job stays, with its output or failure message, so a repeated submission still finds it. A job
  * being changed meanwhile is left to the next sweep.
  */
-export const sweepJobDetails = Db.use((database) =>
+export const pruneJobs = Db.use((database) =>
   database.query(async (db) => {
     const now = new Date();
-    const cutoff = new Date(now.getTime() - Duration.toMillis(DETAILS_KEPT_FOR));
+    const cutoff = new Date(now.getTime() - Duration.toMillis(PRUNE_DELAY));
     for (;;) {
       const { numUpdatedRows } = await db
         .with("expired", (qb) =>
@@ -1592,9 +1592,9 @@ export const sweepJobDetails = Db.use((database) =>
             .selectFrom("job")
             .select("job.id")
             .where("job.status", "in", FINAL_STATUSES)
-            .where("job.detailsDeletedAt", "is", null)
+            .where("job.prunedAt", "is", null)
             .where((eb) => eb(endRecordedAtOf(eb.ref("job.id")), "<=", cutoff))
-            .limit(DETAILS_SWEEP_BATCH)
+            .limit(PRUNE_BATCH)
             .forUpdate()
             .skipLocked(),
         )
@@ -1625,10 +1625,10 @@ export const sweepJobDetails = Db.use((database) =>
         )
         .updateTable("job")
         .from("expired")
-        .set({ input: null, detailsDeletedAt: now })
+        .set({ input: null, prunedAt: now })
         .whereRef("job.id", "=", "expired.id")
         .executeTakeFirst();
-      if (numUpdatedRows < DETAILS_SWEEP_BATCH) return;
+      if (numUpdatedRows < PRUNE_BATCH) return;
     }
   }),
 );
@@ -1939,7 +1939,7 @@ export function listJobs(query: JobListQuery) {
           runnerOf(eb.ref("j.runnerId"), now).as("runner"),
           statusUnknownOf(listedJobOf(eb), now).as("statusUnknown"),
           resumableUntilOf(resumableJobOf(eb), now).as("resumableUntil"),
-          detailsExpireAtOf(endedJobOf(eb)).as("detailsExpireAt"),
+          pruneAfterOf(endedJobOf(eb)).as("pruneAfter"),
         ])
         .orderBy("page.id", "desc")
         .execute();
@@ -1972,7 +1972,7 @@ const LISTED_JOB_COLUMNS = [
   "failureReason",
   "pendingControl",
   "pendingControlRequestedAt",
-  "detailsDeletedAt",
+  "prunedAt",
   "customId",
   "labels",
   ...SUBMITTER_COLUMNS,
@@ -2039,7 +2039,7 @@ function hasJob(row: Nullable<SelectedJob>): row is SelectedJob {
 }
 
 /**
- * A page of a job's events, or a 404 if the job is missing and a 410 once its details are deleted.
+ * A page of a job's events, or a 404 if the job is missing and a 410 once it is pruned.
  * Each stored row holds one report. Split the selected rows into events and skip those at or before
  * the cursor in the requested order (IDs at or below it for ascending, at or above it for
  * descending). Zero starts the read.
@@ -2075,7 +2075,7 @@ export function readJobEvents(
         .select([
           "id",
           "status",
-          "detailsDeletedAt",
+          "prunedAt",
           chunks
             .select("lastId")
             .orderBy("lastId", descending ? "asc" : "desc")
@@ -2109,7 +2109,7 @@ export function readJobEvents(
           .select([
             "journal.endChunkId",
             "journal.status as pageStatus",
-            "journal.detailsDeletedAt as eventsDeletedAt",
+            "journal.prunedAt as eventsPrunedAt",
           ])
           .select((eb) => [
             jsonArrayFrom(eb.selectFrom("pageChunks").selectAll()).as("chunks"),
@@ -2130,8 +2130,8 @@ export function readJobEvents(
     });
     if (!row) return yield* Effect.fail(new NotFound());
 
-    const { chunks: stored, boundary, endChunkId, pageStatus, eventsDeletedAt, ...job } = row;
-    if (eventsDeletedAt !== null) return yield* Effect.fail(new DetailsDeleted());
+    const { chunks: stored, boundary, endChunkId, pageStatus, eventsPrunedAt, ...job } = row;
+    if (eventsPrunedAt !== null) return yield* Effect.fail(new JobPruned());
     const events: JobEvent[] = [];
     const page = (hasMore: boolean): JobEventsPage => ({
       events,

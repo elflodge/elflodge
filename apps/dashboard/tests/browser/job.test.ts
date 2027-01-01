@@ -84,7 +84,7 @@ test("a member opens a job's tool calls by name, and they stay open as a count g
   await expect.element(table).toBeVisible();
 });
 
-test("a job whose details the hub deleted says so, and keeps its Output and its Batch's instructions", async ({
+test("a job the hub pruned says so, and keeps its Output and its Batch's instructions", async ({
   hub,
   open,
 }) => {
@@ -92,7 +92,7 @@ test("a job whose details the hub deleted says so, and keeps its Output and its 
     status: "succeeded",
     ...STARTED,
     endedAt: NOW,
-    detailsDeletedAt: NOW,
+    prunedAt: NOW,
     output: { total: 12 },
   });
   hub.jobs.get.answers(job);

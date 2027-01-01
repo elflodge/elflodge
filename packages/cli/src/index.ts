@@ -563,15 +563,15 @@ function downloadCommand() {
           if (job.status !== "succeeded") {
             yield* Effect.fail(
               new Error(
-                `The job is ${job.status}; only a succeeded job has artifacts.${job.resumableUntil ? " Its files are on its Runner, and resuming the job can deliver them." : ""}${job.detailsDeletedAt ? "" : " --input-files downloads the files it was given."}`,
+                `The job is ${job.status}; only a succeeded job has artifacts.${job.resumableUntil ? " Its files are on its Runner, and resuming the job can deliver them." : ""}${job.prunedAt ? "" : " --input-files downloads the files it was given."}`,
               ),
             );
             return;
           }
-          if (job.detailsDeletedAt) {
+          if (job.prunedAt) {
             yield* Effect.fail(
               new Error(
-                `The hub deleted any artifacts of the job on ${job.detailsDeletedAt.toISOString().slice(0, 10)}`,
+                `The hub deleted any artifacts of the job on ${job.prunedAt.toISOString().slice(0, 10)}`,
               ),
             );
           }
@@ -1034,14 +1034,14 @@ const ARTIFACTS_DIR = "artifacts";
 function jobLine(customId: string, job: Job) {
   const { id, status } = job;
   if (status === "succeeded") {
-    const { output, artifacts = [], detailsDeletedAt } = job;
+    const { output, artifacts = [], prunedAt } = job;
     return {
       customId,
       id,
       status,
       output,
       ...(artifacts.length > 0 && { artifacts }),
-      ...(detailsDeletedAt && { detailsDeletedAt }),
+      ...(prunedAt && { prunedAt }),
     };
   }
   if (status === "failed") return { customId, id, status, failure: job.failure };
@@ -1187,11 +1187,11 @@ const saveJobLines = Effect.fnUntraced(function* (
       ),
     );
   }
-  const deleted = succeeded.filter(({ detailsDeletedAt }) => detailsDeletedAt).length;
+  const deleted = succeeded.filter(({ prunedAt }) => prunedAt).length;
   if (deleted > 0) {
     yield* Effect.sync(() =>
       process.stderr.write(
-        `The hub had already deleted any artifacts of ${deleted} of ${jobs.length} jobs, which have detailsDeletedAt in their line\n`,
+        `The hub had already deleted any artifacts of ${deleted} of ${jobs.length} jobs, which have prunedAt in their line\n`,
       ),
     );
   }

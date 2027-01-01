@@ -498,8 +498,8 @@ test("batches submit --wait keeps waiting while its jobs' status is unknown, and
 
 test("batches submit --wait --output-dir saves the output of a job whose artifacts the hub has deleted, and says so", async () => {
   const cwd = await folderWith({ "a.pdf": "a" });
-  const detailsDeletedAt = new Date("2026-12-01T00:00:00Z");
-  const hub = fakeHub(() => ({ status: "succeeded", output: "a", detailsDeletedAt }));
+  const prunedAt = new Date("2026-12-01T00:00:00Z");
+  const hub = fakeHub(() => ({ status: "succeeded", output: "a", prunedAt }));
   const args = ["--each", "a.pdf", "--wait", "--output-dir", "outputs"];
 
   const { exitCode, stderr } = await submit(hub.listener, cwd, args);
@@ -509,7 +509,7 @@ test("batches submit --wait --output-dir saves the output of a job whose artifac
   const line = await readFile(path.join(cwd, "outputs/output.jsonl"), "utf8");
   expect(JSON.parse(line)).toMatchObject({
     output: "a",
-    detailsDeletedAt: detailsDeletedAt.toISOString(),
+    prunedAt: prunedAt.toISOString(),
   });
 });
 

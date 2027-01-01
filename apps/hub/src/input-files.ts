@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer";
 
-import { DetailsDeleted, type JobSubmission, NotFound } from "contract";
+import { JobPruned, type JobSubmission, NotFound } from "contract";
 import { Array, Effect, Order, Stream } from "effect";
 import { getMimeType } from "hono/utils/mime";
 import type { Kysely } from "kysely";
@@ -143,14 +143,14 @@ export async function lockJobBlobs(trx: Kysely<Database>, jobId: JobId): Promise
   return rows.map((row) => row.sha256);
 }
 
-/** Why the job `jobId` has no file asked for: its details are deleted, or it never had it. */
+/** Why the job `jobId` has no file asked for: the job is pruned, or it never had it. */
 export function missingFile(jobId: JobId) {
   return Effect.gen(function* () {
     const database = yield* Db;
     const job = yield* database.query((db) =>
-      db.selectFrom("job").select("detailsDeletedAt").where("id", "=", jobId).executeTakeFirst(),
+      db.selectFrom("job").select("prunedAt").where("id", "=", jobId).executeTakeFirst(),
     );
-    return yield* Effect.fail(job?.detailsDeletedAt ? new DetailsDeleted() : new NotFound());
+    return yield* Effect.fail(job?.prunedAt ? new JobPruned() : new NotFound());
   });
 }
 
@@ -186,7 +186,7 @@ const SHOWN_MEDIA_TYPES: Record<string, string> = {
 
 /**
  * What the job `jobId` gave its Batch's agent; fails with `NOT_FOUND` when there is no such job, and
- * with `GONE` once its details are deleted.
+ * with `GONE` once it is pruned.
  */
 export function readJobInputs(jobId: JobId) {
   return Effect.gen(function* () {
@@ -196,7 +196,7 @@ export function readJobInputs(jobId: JobId) {
         .selectFrom("job")
         .select((eb) => [
           "job.input",
-          "job.detailsDeletedAt",
+          "job.prunedAt",
           jsonArrayFrom(
             eb
               .selectFrom("inputFile")
@@ -213,7 +213,7 @@ export function readJobInputs(jobId: JobId) {
         .executeTakeFirst(),
     );
     if (!inputs) return yield* Effect.fail(new NotFound());
-    if (inputs.detailsDeletedAt !== null) return yield* Effect.fail(new DetailsDeleted());
+    if (inputs.prunedAt !== null) return yield* Effect.fail(new JobPruned());
     return {
       input: inputs.input ?? undefined,
       files: Array.sortWith(inputs.files, ({ path }) => path, Order.String).map((file) => ({
@@ -227,7 +227,7 @@ export function readJobInputs(jobId: JobId) {
 /**
  * The job `jobId`'s Input file at `path`: its size, the media type a browser may show it as, and its
  * bytes, read a chunk at a time as they are asked for; fails with `NOT_FOUND` when there is none, and
- * with `GONE` once the job's details are deleted.
+ * with `GONE` once the job is pruned.
  */
 export function readInputFile(jobId: JobId, path: InputFilePath) {
   return Effect.gen(function* () {

@@ -295,7 +295,7 @@ function JobPage() {
                 : "lg:col-start-2 lg:row-[1/span_3]"),
           )}
         />
-        <Show when={!job().deletedAt && !job().detailsDeletedAt}>
+        <Show when={!job().deletedAt && !job().prunedAt}>
           <JobTimeline job={job()} running={running()} events={jobEvents} groups={groups()} />
         </Show>
       </div>

@@ -14,7 +14,7 @@ const system = startSystem();
 beforeAll(() => system.start());
 afterAll(() => system.stop());
 
-test("a finished job's details are deleted 30 days after its end, and the job keeps its output and answers a repeated add", async () => {
+test("a finished job is pruned 30 days after its end, and keeps its output and answers a repeated add", async () => {
   await system.startRunner();
   await using db = openDatabase(inject("databaseUrl"));
   /** Makes the job `id` as if it had happened `days` earlier, its upload holds too. */
@@ -61,8 +61,8 @@ test("a finished job's details are deleted 30 days after its end, and the job ke
     await runSweep();
     const kept = await client.jobs.get({ id });
     expect(kept).toMatchObject({ output: "Done.", artifacts: [{ path: "chart.txt" }] });
-    assert(kept.detailsExpireAt, "The job says no time at which its details go");
-    const daysLeft = (kept.detailsExpireAt.getTime() - Date.now()) / (24 * 60 * 60 * 1000);
+    assert(kept.pruneAfter, "The job does not say when it will be pruned");
+    const daysLeft = (kept.pruneAfter.getTime() - Date.now()) / (24 * 60 * 60 * 1000);
     expect(daysLeft).toBeGreaterThan(0.9);
     expect(daysLeft).toBeLessThanOrEqual(1);
 
@@ -75,9 +75,9 @@ test("a finished job's details are deleted 30 days after its end, and the job ke
       endedAt: kept.endedAt,
       usage: kept.usage,
       output: "Done.",
-      detailsDeletedAt: expect.any(Date),
+      prunedAt: expect.any(Date),
     });
-    for (const gone of ["artifacts", "detailsExpireAt"]) {
+    for (const gone of ["artifacts", "pruneAfter"]) {
       expect(expired).not.toHaveProperty(gone);
     }
     for (const read of [
