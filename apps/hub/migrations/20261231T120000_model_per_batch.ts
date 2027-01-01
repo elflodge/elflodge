@@ -56,7 +56,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     )
     .execute();
   // The models the Runner offers, each with its thinking levels, as
-  // `{ provider: { modelId: [level] } }`, replaced whole by each report of them. None until it reports some.
+  // `{ provider: { modelId: [level] } }`, replaced whole by each report of them. None
+  // until it reports some.
   await schema
     .alterTable("runner")
     .addColumn("availableModels", "jsonb", (col) => col.notNull().defaultTo(sql`'{}'::jsonb`))

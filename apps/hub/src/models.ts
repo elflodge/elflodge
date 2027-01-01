@@ -109,7 +109,8 @@ function defaultLevelOf(level: Expression<ThinkingLevel>) {
 
 /**
  * Whether no Runner connected at `now` that may take the queued job offers its Batch's model at its
- * level: any Runner may take a new job, and only the one that holds its journal a job that has started.
+ * level: any Runner may take a new job, and only the one that holds its journal a job that has
+ * started.
  */
 export function modelUnavailable(
   job: { batchUid: Expression<JobRow["batchUid"]>; runnerId: Expression<JobRow["runnerId"]> },

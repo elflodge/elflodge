@@ -133,7 +133,7 @@ _Avoid_: live view
 A hub, its Postgres and a Runner the CLI runs together on one machine.
 
 **Hub**:
-The single central service, the control plane, that every caller and runner connects to; it accepts jobs, keeps the record of every job and runner, decides where each job runs (among connected Runners that offer its model and have available capacity), and relays each job's events.
+The single central service, the control plane, that every caller and runner connects to; it accepts jobs, keeps the record of every job and runner, decides where each job runs (among connected Runners that offer its model at its thinking level and have available capacity), and relays each job's events.
 _Avoid_: coordinator
 
 **Runner**:
