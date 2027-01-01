@@ -278,22 +278,28 @@ export function storeBlob<E = never>(
         controller.enqueue(bytes);
       },
     });
-    yield* files.put(fileKey(uploadId), sizeBytes, body.pipeThrough(hashing));
-    const sha256 = BlobSha256(hash.digest());
-    const problems = [
-      ...(received === sizeBytes
-        ? []
-        : [{ message: `Must be ${sizeBytes} bytes, as given`, path: ["body"] }]),
-      ...(digest === undefined || digestOf(sha256) === digest
-        ? []
-        : [
-            {
-              message: `Must be the digest of the bytes, which is ${digestOf(sha256)}`,
-              path: ["params", "digest"],
-            },
-          ]),
-    ];
-    if (problems.length > 0) return yield* Effect.fail(new InvalidInput({ problems }));
+    const sha256 = yield* Effect.gen(function* () {
+      yield* files.put(fileKey(uploadId), sizeBytes, body.pipeThrough(hashing));
+      const actual = BlobSha256(hash.digest());
+      const problems = [
+        ...(received === sizeBytes
+          ? []
+          : [{ message: `Must be ${sizeBytes} bytes, as given`, path: ["body"] }]),
+        ...(digest === undefined || digestOf(actual) === digest
+          ? []
+          : [
+              {
+                message: `Must be the digest of the bytes, which is ${digestOf(actual)}`,
+                path: ["params", "digest"],
+              },
+            ]),
+      ];
+      if (problems.length > 0) return yield* Effect.fail(new InvalidInput({ problems }));
+      return actual;
+    }).pipe(
+      // Now, not at the sweep: a full disk must not stay full of the uploads it refused.
+      Effect.onError(() => Effect.ignoreCause(files.delete(fileKey(uploadId)))),
+    );
     yield* database.query(
       (db) =>
         db.transaction().execute(async (trx) => {
@@ -338,6 +344,8 @@ async function publishUpload(
     .updateTable("upload")
     .set({ sha256: inserted ? sha256 : null, expiresAt: new Date() })
     .where("id", "=", uploadId)
+    // Fails when a sweep took the row of an upload that lasted a day, and the file with it.
+    .returning("id")
     .executeTakeFirstOrThrow();
 }
 
@@ -415,16 +423,20 @@ const sweepFiles = Effect.gen(function* () {
         .execute(),
     );
     // Six at a time, as Workers hold any further connection of an invocation back.
-    yield* Effect.forEach(expired, ({ id }) => files.delete(fileKey(id)), {
-      concurrency: 6,
-      discard: true,
-    });
+    const [deleted, failures] = yield* Effect.partition(
+      expired,
+      ({ id }) => files.delete(fileKey(id)).pipe(Effect.sandbox, Effect.as(id)),
+      { concurrency: 6 },
+    );
     yield* database.query((db) =>
       db
         .deleteFrom("upload")
-        .where("id", "=", (eb) => eb.fn.any(eb.val(expired.map(({ id }) => id))))
+        .where("id", "=", (eb) => eb.fn.any(eb.val(deleted)))
         .execute(),
     );
+    // Once the others are gone, so that one file that cannot be deleted holds up no other.
+    const [failure] = failures;
+    if (failure) yield* Effect.failCause(failure);
     if (expired.length < SWEEP_BATCH) return;
   }
 });

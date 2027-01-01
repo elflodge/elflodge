@@ -98,7 +98,7 @@ For a predictable window, stop new submissions, pause Batches to block their que
 
 Plan for rollback before starting the upgrade. Pi 1.9 records a job's live state, and Pi 1.10 its tool calls, in versions Pi 1.8 cannot read, so a Runner rolled back to Pi 1.8 cannot finish a job that has run on a later version, even one it started on 1.8. Pi 1.8 upgrades a Runner's SQLite journal on open, even when checking an event. Pi 1.6.1 cannot reopen it. Pi 1.6 also writes task versions older Runners cannot finish. If you must recover unfinished jobs on rollback, back up the Runner job data and matching hub state together before upgrading. Restore both together. Otherwise the hub may have acknowledged events beyond the restored journal, or a Runner may be ahead of the restored hub.
 
-Stop the hub, leave Postgres running, and back up the database to a new file and the hub's files to a new folder. With the hub stopped, it cannot accept writes after the backup. Where files are in a bucket, leave out the second command: an upgrade does not change them.
+Stop the hub, leave Postgres running, and back up the database to a new file and the hub's files to a new folder. With the hub stopped, it cannot accept writes after the backup. Leave out the second command where files are in a bucket, which an upgrade does not change, and with a release up to 0.14, which kept them in the database.
 
 ```sh
 docker compose stop hub && docker compose exec -T database pg_dump -U elflodge -Fc elflodge > elflodge-pre-upgrade.dump
@@ -107,7 +107,7 @@ docker compose cp hub:/data elflodge-pre-upgrade-files
 
 Wait for the backup to succeed before starting the new release. Going back after migration requires this backup and the previous hub release.
 
-Releases up to 0.14 kept files in the database, so there the second command has nothing to copy. Later releases do not take those files over: the upgrade prunes finished jobs that had files, which keep their output, and does not start while a job that has not ended has Input files. Let those jobs end or cancel them first, and download any artifacts you need.
+Releases after 0.14 do not take over files from the database. An upgrade from 0.14 or earlier deletes every Input file and artifact, and, of each finished job that had one, its input text and events too; the job keeps its output and cannot be resumed. It cancels Batches whose agent has Input files, as jobs added later would run without them. Download what you need first. The upgrade does not start while a job that has files, its own or its Batch's agent's, has not ended: let those jobs end, or cancel them.
 
 Use [Docker Compose `up`](https://docs.docker.com/reference/cli/docker/compose/up/) to start just the new hub and wait for it to become healthy. It migrates before it listens.
 
@@ -131,7 +131,7 @@ Before migrating, carry your deployed Hyperdrive binding and other edits in `wra
 
 1. Run `vp exec wrangler whoami` and confirm you are signed in to the account that runs the hub.
 2. Take the ID of the `HYPERDRIVE` binding from the new configuration and run `vp exec wrangler hyperdrive get <id>`. Confirm it points to the hub's Postgres database with caching disabled, as in [the hub's Workers setup](../apps/hub/README.md).
-3. Compare the names from `vp exec wrangler secret list` with `secrets.required` in the new configuration. Set any missing secret with `vp exec wrangler secret put <name>` before setup. Wrangler checks that the Worker can inherit those secrets at upload, which a dry run skips.
+3. Compare the names from `vp exec wrangler secret list` with `secrets.required` in the new configuration. Set any missing secret with `vp exec wrangler secret put <name>` before setup, and for the bucket also `S3_ENDPOINT`, or `S3_REGION` on AWS. Wrangler checks that the Worker can inherit those secrets at upload, which a dry run skips.
 4. Run `vp run deploy --dry-run` to build the dashboard assets and check that Wrangler can bundle the Worker with them.
 
 Files are in [a bucket](../apps/hub/README.md#files), which an upgrade does not change. Releases up to 0.14 kept them in the database, and later ones do not take those over, as [for Compose](#upgrading-the-compose-hub).

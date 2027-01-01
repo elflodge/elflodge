@@ -284,7 +284,7 @@ test("a caller reads back what a job was given, and a browser is shown only file
   const key = await system.newJobsKey();
   const client = system.client({ "x-api-key": key });
   const page = "<script>alert(1)</script>";
-  // Bytes that are not UTF-8, in a file of more than two chunks.
+  // Bytes that are not UTF-8, in a file larger than one read from either store.
   const binary = new Uint8Array(2_500_000).map((_, index) => (index * 31) % 256);
   const contents = { "claims/façade #2.PDF": binary, "drawing.svg": page, "page.html": page };
   const { id, batchId } = await submitJob(client, {

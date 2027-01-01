@@ -1156,7 +1156,7 @@ export function stackCommands(version: string) {
     stop: os
       .meta({
         description:
-          "Stops the stack, keeping the database, Runner data and saved credentials for the next start.",
+          "Stops the stack, keeping the database, files, Runner data and saved credentials for the next start.",
       })
       // Without an input, trpc-cli offers a `--json` it cannot describe.
       .input(z.object({}))

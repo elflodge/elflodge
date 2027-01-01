@@ -111,6 +111,6 @@ Before a start creates or replaces the Runner, it checks that the new one would 
 
 `stack initial-password` prints the saved initial password for `owner@example.com` on the local dashboard at `http://localhost:8787/dashboard/` (or the port set with `--port`). After changing it in the dashboard, sign in with your chosen password.
 
-`stack stop` keeps the containers, database, Runner data and credentials. `stack delete` removes the database, file and Runner volumes, including saved logins, and the stack's saved configuration, without a prompt. `stack status` shows the hub URL, container state and health, image versions, and authentication source where available. `stack logs` prints logs; `--follow` keeps following them.
+`stack stop` keeps the containers, database, files, Runner data and credentials. `stack delete` removes the database, file and Runner volumes, including saved logins, and the stack's saved configuration, without a prompt. `stack status` shows the hub URL, container state and health, image versions, and authentication source where available. `stack logs` prints logs; `--follow` keeps following them.
 
 `stack env` prints the hub's address and jobs API key as shell exports. `ELFLODGE_VERSION` selects another image version. For the backup and upgrade procedure, see [the local stack deployment guide](deploy.md#one-machine-the-local-stack).

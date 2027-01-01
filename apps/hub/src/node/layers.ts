@@ -16,6 +16,11 @@ export class NodeRunnerSockets extends Context.Service<NodeRunnerSockets, Runner
   "hub/NodeRunnerSockets",
 ) {}
 
+/** The folder or the bucket that `settings` name. */
+export function fileStoreLayer(settings: HubSettings["fileStore"]) {
+  return settings.kind === "bucket" ? bucketStoreLayer(settings) : folderStoreLayer(settings.path);
+}
+
 /** The Node platform's services: one database pool, a folder or a bucket for files, and the process's Runner sockets. */
 export function nodeServices(settings: HubSettings, connectionString: string) {
   // One Better Auth instance serves every request: unlike on Workers, connections and promises may
@@ -49,9 +54,7 @@ export function nodeServices(settings: HubSettings, connectionString: string) {
     databaseAndAuth,
     socketsLayer,
     connections,
-    settings.fileStore.kind === "bucket"
-      ? bucketStoreLayer(settings.fileStore)
-      : folderStoreLayer(settings.fileStore.path),
+    fileStoreLayer(settings.fileStore),
     jobLimitSettingsLayer(settings),
   );
 }

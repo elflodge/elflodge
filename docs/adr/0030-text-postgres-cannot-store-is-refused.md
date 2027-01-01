@@ -12,7 +12,7 @@ In a UTF-8 database Postgres refuses two things in `text` and `jsonb`: NUL (U+00
 
 The hub checks an Output contract’s schema for lone surrogates during canonicalization and for NUL in the resulting JSON. This scan is cheap beside compiling the schema. The caller can correct the field before retrying, and the schema keeps its own nesting rules.
 
-Input files are outside the rule: they are uploaded as raw bytes (ADR 0035), their bytes stored as they are in `bytea` (ADR 0031), which holds NUL.
+Input files are outside the rule: they are uploaded as raw bytes (ADR 0035), their bytes stored as they are outside the database (ADR 0031).
 
 A refused report is refused for its job alone and logged by the hub and the Runner (ADR 0026). The Runner sends it again in each pass over every job, so the job's later events, its end included, never reach the hub, and it shows as running there.
 

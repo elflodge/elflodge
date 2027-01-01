@@ -39,6 +39,7 @@ export default async function setup(project: TestProject) {
   try {
     const [database, store] = await Promise.all([
       new PostgreSqlContainer("postgres:19-alpine").start().then((it) => resources.use(it)),
+      // An S3-compatible server in one small image that makes its bucket at start.
       new GenericContainer("ghcr.io/shyim/local-s3:0.2.0")
         .withEnvironment({ S3_BUCKETS: "files", S3_ACCOUNT_ADMIN: "test-key:test-secret" })
         .withExposedPorts(9000)

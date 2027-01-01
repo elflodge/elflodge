@@ -17,7 +17,8 @@ export class FileStore extends Context.Service<
   {
     /**
      * Keeps the `sizeBytes` bytes that `body` carries under `key`, reading them no faster than the
-     * store takes them. Once it succeeds, they outlast a crash.
+     * store takes them. Once it succeeds, they outlast a crash of the hub. One that fails can leave
+     * some of them, for `delete`.
      */
     readonly put: (
       key: string,
@@ -46,21 +47,15 @@ export function bucketStoreLayer(
     Effect.gen(function* () {
       const s3 = yield* S3;
       return {
-        put: (Key, sizeBytes, body) => {
-          const sized = fixedLengthStream?.(sizeBytes);
-          const put = s3.putObject({
-            Bucket,
-            Key,
-            Body: sized?.readable ?? body,
-            ContentLength: sizeBytes,
-          });
-          const filled =
-            sized && Effect.tryPromise((signal) => body.pipeTo(sized.writable, { signal }));
-          return Effect.all(filled ? [put, filled] : [put], {
-            concurrency: "unbounded",
-            discard: true,
-          }).pipe(Effect.orDie);
-        },
+        put: (Key, sizeBytes, body) =>
+          s3
+            .putObject({
+              Bucket,
+              Key,
+              Body: fixedLengthStream ? body.pipeThrough(fixedLengthStream(sizeBytes)) : body,
+              ContentLength: sizeBytes,
+            })
+            .pipe(Effect.asVoid, Effect.orDie),
         get: (Key) =>
           s3.getObject({ Bucket, Key }).pipe(
             Effect.map(({ Body }) => {

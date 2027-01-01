@@ -23,9 +23,8 @@ import {
 } from "./db/types.ts";
 
 // Jobs' Input files: each a path in the job's `inputs` folder and the blob it holds, uploaded
-// before the job (ADR 0035) and stored once however many jobs use it (ADR 0031). A Runner reads a
-// file a chunk at a time, so serving a file holds no more than a chunk on either side, and a sync's
-// answer names the files without their bytes.
+// before the job (ADR 0035) and stored once however many jobs use it (ADR 0031). A sync's
+// answer names a job's files without their bytes, which its Runner then downloads.
 //
 // A submission and a deletion lock their blobs in the same order, so whichever comes second sees
 // what the first did: a submission that waits for a deletion finds the blob gone and refuses the

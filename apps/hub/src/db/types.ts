@@ -61,4 +61,3 @@ export type BlobSha256 = BlobSha256Type;
 export const BlobSha256 = Brand.nominal<BlobSha256>();
 export type UploadId = UploadIdType;
 export const UploadId = Brand.nominal<UploadId>();
-/** A chunk's position in its file, from 0. */

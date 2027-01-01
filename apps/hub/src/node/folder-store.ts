@@ -20,16 +20,9 @@ export function folderStoreLayer(root: string): Layer.Layer<FileStore, Error> {
       Effect.tryPromise(async (signal) => {
         const file = fileAt(key);
         await mkdir(path.dirname(file), { recursive: true });
-        try {
-          // Written in place, as nothing reads a key before its upload is done.
-          // `flush` has the disk hold the bytes before the database names them.
-          const out = createWriteStream(file, { flags: "wx", flush: true });
-          await pipeline(body, out, { signal });
-        } catch (error) {
-          // Now, not at the sweep: a full disk must not stay full of the uploads it refused.
-          await rm(file, { force: true });
-          throw error;
-        }
+        // Written in place, as nothing reads a key before its upload is done.
+        // `flush` has the disk hold the bytes before the database names them.
+        await pipeline(body, createWriteStream(file, { flags: "wx", flush: true }), { signal });
       }).pipe(Effect.orDie),
     get: (key) =>
       // Opened before answering, so a missing file fails the request rather than its body.
