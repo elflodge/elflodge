@@ -1018,7 +1018,7 @@ export const AlreadySetUp = error("CONFLICT", { message: "The hub is already set
 export const ControlRefused = error("CONFLICT");
 /** Content of a job asked for after the hub deleted it, while the job's record stays. */
 export const ContentExpired = error("GONE", {
-  message: "The job's content was deleted, 30 days after the job ended; its record stays",
+  message: "The hub has deleted the job's content; its record stays",
 });
 /**
  * A Batch created under an ID, or jobs added under custom IDs, already used for one with other

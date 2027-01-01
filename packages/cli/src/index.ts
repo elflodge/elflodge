@@ -563,7 +563,7 @@ function downloadCommand() {
           if (job.status !== "succeeded") {
             yield* Effect.fail(
               new Error(
-                `The job is ${job.status}; only a succeeded job has artifacts.${job.resumableUntil ? " Its files are on its Runner, and resuming the job can deliver them." : ""} --input-files downloads the files it was given.`,
+                `The job is ${job.status}; only a succeeded job has artifacts.${job.resumableUntil ? " Its files are on its Runner, and resuming the job can deliver them." : ""}${job.contentExpiredAt ? "" : " --input-files downloads the files it was given."}`,
               ),
             );
             return;
@@ -571,7 +571,7 @@ function downloadCommand() {
           if (job.contentExpiredAt) {
             yield* Effect.fail(
               new Error(
-                `The hub deleted the job's artifacts on ${job.contentExpiredAt.toISOString().slice(0, 10)}, 30 days after it ended`,
+                `The hub deleted the job's artifacts on ${job.contentExpiredAt.toISOString().slice(0, 10)}`,
               ),
             );
           }
@@ -1028,18 +1028,18 @@ const ARTIFACTS_DIR = "artifacts";
 
 /**
  * The line `batches submit --wait --output-dir` saves for a job: its output, and its artifacts if it
- * left any, or why it failed, or when the hub deleted them. Its ID names its folder of artifacts, as
- * a custom ID may not be a file's name.
+ * left any, or why it failed; and when the hub deleted its content, which takes an output and
+ * artifacts with it. Its ID names its folder of artifacts, as a custom ID may not be a file's name.
  */
 function jobLine(customId: string, job: Job) {
   const { id, status, contentExpiredAt } = job;
-  if (contentExpiredAt) return { customId, id, status, contentExpiredAt };
-  if (status === "succeeded") {
+  const expired = contentExpiredAt && { contentExpiredAt };
+  if (status === "succeeded" && !expired) {
     const { output, artifacts = [] } = job;
     return { customId, id, status, output, ...(artifacts.length > 0 && { artifacts }) };
   }
-  if (status === "failed") return { customId, id, status, failure: job.failure };
-  return { customId, id, status };
+  if (status === "failed") return { customId, id, status, failure: job.failure, ...expired };
+  return { customId, id, status, ...expired };
 }
 type JobLine = ReturnType<typeof jobLine>;
 
@@ -1185,7 +1185,7 @@ const saveJobLines = Effect.fnUntraced(function* (
   if (expired > 0) {
     yield* Effect.fail(
       new Error(
-        `The hub had already deleted what ${expired} of ${jobs.length} jobs left, 30 days after they ended; error.jsonl lists them`,
+        `The hub had already deleted what ${expired} of ${jobs.length} jobs left; error.jsonl lists them with contentExpiredAt`,
       ),
     );
   }

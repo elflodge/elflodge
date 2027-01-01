@@ -4,9 +4,9 @@ Thirty days after a job ended, the hub deletes its content: its input, Input fil
 
 ## Why
 
-- **Postgres holds all of it, and it only grows.** A short extraction job leaves about 15 KB, and artifacts may add 100 MiB to one job. At 2,000 jobs a day with 1 MB of artifacts each, a 40 GB disk is full in under three weeks, and a full database stops every job. Until now content went only when somebody deleted jobs one at a time.
+- **Postgres holds all of it, and it only grew.** Content went only when somebody deleted jobs one at a time, and a full database stops every job. Deleted after 30 days, it levels off at a month's worth: 500 jobs a day with 1 MB of artifacts each settle at about 15 GB, where they would fill a 40 GB disk in 80 days.
 - **The record is small, and others depend on it.** A repeated submission is recognised by the job's custom ID and content hash: without the row, a retried `batches submit` would run a month-old Batch again and pay for it again. Lists, a Batch's counts and its cost read it too.
-- **Thirty days** covers a monthly routine, such as collecting results at the end of a month, and is far past the seven days in which a job can be resumed (ADR 0057), so no job that could still run loses what it needs.
+- **Thirty days** outlasts a holiday, as the hub may hold the only copy of results that cost money. Batch services keep theirs about as long: [Anthropic's](https://platform.claude.com/docs/en/build-with-claude/batch-processing) are available for 29 days, after which the batch can still be seen and its results cannot. It is far past the seven days in which a job can be resumed (ADR 0057), so no job that could still run loses what it needs.
 - **Counted from when the hub recorded the latest end**, as the seven days are. A resumed job starts afresh at its next end.
 
 ## How it is kept
@@ -22,12 +22,12 @@ Adding jobs checks the files of the new ones only. A job already in the Batch is
 - **Deleting the whole job.** Simpler, but a repeated submission would run it again.
 - **Keeping content until somebody deletes it.** The default decides for whoever never looks, and ends in a full disk.
 - **A setting for the period.** Nobody has needed another number yet, and a period can be added without changing what this does.
-- **Seven days, as on the Runner.** Enough to resume, too short to collect a month's results.
+- **Seven days, as on the Runner.** Enough to resume, shorter than a normal absence.
 - **No column**, telling deleted content by its absence or by the job's age. A job that never had an input would look expired, and a longer period would announce content that is already gone.
 
 ## Consequences
 
 - At the first sweep after the upgrade, the content of every job that ended more than 30 days ago goes. Operators who need it must save it first.
-- A very heavy user can still fill a disk within 30 days, and has only deletion by hand until the period can be set or content can live outside Postgres.
+- A very heavy user can still fill a disk within 30 days: at 2,000 such jobs a day, 40 GB fills in 20. Deleting jobs by hand is then the only relief.
 - `batches submit --wait --output-dir` saves results when the whole Batch has settled. In a Batch that stays open for over 30 days, the first results are gone by then: the command lists those jobs in `error.jsonl` and exits with 1.
 - A Batch's instructions and schema stay with the Batch.

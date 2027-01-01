@@ -33,13 +33,18 @@ type InputFile = JobInputs["files"][number];
  * What a job was given: its input and Input files, and its Batch's instructions. `children` is what
  * it answered, once it has an Output (`besideOutput`), for a reader to check against them.
  *
+ * Once the hub has deleted the job's content, the instructions alone are left: they are the Batch's.
+ *
  * It keeps its elements when the Output arrives, so a file the reader opened and a text they unfolded
  * stay open, and the browser can keep their place.
  */
 export function JobGiven(props: { job: Job; besideOutput: boolean; children: JSX.Element }) {
   // What the job was given never changes, so each part is read once and not again.
   const inputsRead = useQuery(() =>
-    orpc.jobs.inputs.queryOptions({ input: { id: props.job.id }, staleTime: "static" }),
+    orpc.jobs.inputs.queryOptions({
+      input: props.job.contentExpiredAt ? skipToken : { id: props.job.id },
+      staleTime: "static",
+    }),
   );
   const agentRead = useQuery(() => {
     const id = props.job.batchId;
@@ -84,34 +89,36 @@ export function JobGiven(props: { job: Job; besideOutput: boolean; children: JSX
           props.besideOutput && "lg:col-start-2 lg:row-[1/span_2]",
         )}
       >
-        <Show
-          when={inputs()}
-          keyed
-          fallback={
-            <GivenUnread
-              part="input"
-              read={inputsRead}
-              onRetry={async () => {
-                await inputsRead.refetch();
-                focusIfLost(givenPart);
-              }}
-            />
-          }
-        >
-          {(given) => (
-            <>
-              <Show when={given.input} keyed>
-                {(text) => <JobInput text={text} lines={lines} />}
-              </Show>
-              <Show when={given.files.length > 0}>
-                <JobInputFiles
-                  jobId={props.job.id}
-                  files={given.files}
-                  besideOutput={props.besideOutput}
-                />
-              </Show>
-            </>
-          )}
+        <Show when={!props.job.contentExpiredAt}>
+          <Show
+            when={inputs()}
+            keyed
+            fallback={
+              <GivenUnread
+                part="input"
+                read={inputsRead}
+                onRetry={async () => {
+                  await inputsRead.refetch();
+                  focusIfLost(givenPart);
+                }}
+              />
+            }
+          >
+            {(given) => (
+              <>
+                <Show when={given.input} keyed>
+                  {(text) => <JobInput text={text} lines={lines} />}
+                </Show>
+                <Show when={given.files.length > 0}>
+                  <JobInputFiles
+                    jobId={props.job.id}
+                    files={given.files}
+                    besideOutput={props.besideOutput}
+                  />
+                </Show>
+              </>
+            )}
+          </Show>
         </Show>
       </div>
       <Show when={props.job.batchId}>

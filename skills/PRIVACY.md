@@ -16,7 +16,7 @@ Setup downloads software and examples from npm, GitHub and container registries.
 
 ## Retention and deletion
 
-The deployment deletes what a job was given and what it left 30 days after the job ended, and keeps a record of the job: its IDs, labels, status, times and usage. Jobs can be deleted sooner. The deployment's operator decides how long everything else is kept and how it is deleted. Stopping the deployment's services does not delete what is stored.
+The deployment deletes a job's input, files, events and results 30 days after the job ended. It keeps a record of the job: its IDs and labels, the name of who submitted it, its status with the reason for a failure, its times and its usage. It also keeps the instructions and files shared by a whole Batch. Jobs can be deleted sooner. The deployment's operator decides how long everything else is kept and how it is deleted. Stopping the deployment's services does not delete what is stored.
 
 Model providers, search providers, websites and download sources process and retain what they receive under their own terms.
 

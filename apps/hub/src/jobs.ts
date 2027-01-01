@@ -1588,8 +1588,6 @@ export const sweepExpiredContent = Db.use((database) =>
             .select("job.id")
             .where("job.status", "in", FINAL_STATUSES)
             .where("job.contentExpiredAt", "is", null)
-            // No job ends before it is created, and the index holds only jobs with content by this.
-            .where("job.createdAt", "<", cutoff)
             .where((eb) => eb(endRecordedAtOf(eb.ref("job.id")), "<=", cutoff))
             .limit(CONTENT_SWEEP_BATCH)
             .forUpdate()
@@ -1609,6 +1607,15 @@ export const sweepExpiredContent = Db.use((database) =>
             .deleteFrom("jobEventChunk")
             .using("expired")
             .whereRef("jobEventChunk.jobId", "=", "expired.id"),
+        )
+        // What a run was doing when the hub ended its job, which can hold a provider's error text.
+        .with("activities", (qb) =>
+          qb
+            .updateTable("jobProgress")
+            .from("expired")
+            .set({ activity: null })
+            .whereRef("jobProgress.jobId", "=", "expired.id")
+            .where("jobProgress.activity", "is not", null),
         )
         .updateTable("job")
         .from("expired")

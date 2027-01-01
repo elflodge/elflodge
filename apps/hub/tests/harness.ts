@@ -235,6 +235,16 @@ export async function untilStatus(client: ApiClient, id: string, status: string,
   await expect.poll(async () => (await client.jobs.get({ id })).status, { timeout }).toBe(status);
 }
 
+/** Which of `contents` the hub stores, by digest; no API shows blobs. */
+export async function storedOf(contents: readonly string[]) {
+  const digests = contents.map(digestOf);
+  await using db = openDatabase(inject("databaseUrl"));
+  const { rows } = await sql<{ digest: string }>`
+    select 'sha256:' || encode(sha256, 'hex') as digest from ${sql.table(`${DB_SCHEMA}.blob`)}
+  `.execute(db);
+  return contents.filter((_, index) => rows.some((row) => row.digest === digests[index]));
+}
+
 /** Runs the hub's hourly sweep now, on the test run's database. */
 export async function runSweep() {
   await using db = openDatabase(inject("databaseUrl"));

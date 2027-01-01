@@ -1,10 +1,9 @@
 import { Duration } from "effect";
-import { sql } from "kysely";
 import { afterAll, assert, beforeAll, expect, inject, test } from "vite-plus/test";
 
 import { DB_SCHEMA, openDatabase, plusDuration } from "../src/db/database.ts";
 import { JobId } from "../src/db/types.ts";
-import { blobRef, digestOf, runSweep, startSystem, untilStatus, uploadContent } from "./harness.ts";
+import { blobRef, runSweep, startSystem, storedOf, untilStatus, uploadContent } from "./harness.ts";
 import { callTool } from "./scripted-model.ts";
 
 // The hub deletes what a finished job was given and left 30 days after it ended, and keeps its record.
@@ -35,13 +34,6 @@ test("a finished job's content is deleted 30 days after its end, and its record 
       .updateTable("organizationBlob")
       .set((eb) => ({ expiresAt: plusDuration(eb.ref("expiresAt"), ago) }))
       .execute();
-  };
-  const isStored = async (content: string) => {
-    const { rows } = await sql`
-      select from ${sql.table(`${DB_SCHEMA}.blob`)}
-      where 'sha256:' || encode(sha256, 'hex') = ${digestOf(content)}
-    `.execute(db);
-    return rows.length === 1;
   };
   try {
     system.model.setResponses([
@@ -99,7 +91,7 @@ test("a finished job's content is deleted 30 days after its end, and its record 
     ]) {
       await expect(read()).rejects.toMatchObject({ code: "GONE" });
     }
-    expect([await isStored(given), await isStored("Drawn.")]).toEqual([false, false]);
+    expect(await storedOf([given, "Drawn."])).toEqual([]);
 
     // Its file is gone from the hub too, which a new job would be refused for.
     expect((await client.batches.addJobs(add)).jobs).toMatchObject([

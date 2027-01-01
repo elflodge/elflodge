@@ -43,7 +43,7 @@ A running job carrying on from its journal after its Runner stopped and started 
 A job reaching a final status. A job resumed after it ended can end again. Each job end writes one Usage record.
 
 **Usage record**:
-The small, lasting record of a job end and its usage (labels, Batch, status, Runner, its submitter, tokens, cost, times), kept after the job's content is deleted. It counts what the job used since its previous end, and what that use went to, by model and by tool.
+The small, lasting record of a job end and its usage (labels, Batch, status, Runner, its submitter, tokens, cost, times), kept after the job is deleted. It counts what the job used since its previous end, and what that use went to, by model and by tool.
 _Avoid_: billing record, receipt
 
 **Spend limit**:
@@ -114,7 +114,7 @@ A file a job's agent leaves for the caller beside its output, at its path in the
 _Avoid_: output file, attachment
 
 **Content**:
-What a finished job was given and left: its input, Input files, events, failure message, output and artifacts. The hub deletes it 30 days after the job ended, or with the job, while the job's record stays: its IDs, labels, status, times and usage.
+What a finished job was given and left: its input, Input files, events, failure message, output and artifacts. The hub deletes it 30 days after the job ended and keeps the job itself, with its IDs, labels, status, times and usage. Deleting the job takes both.
 _Avoid_: data, payload
 
 **Output contract**:
@@ -126,7 +126,7 @@ The JSON Schema in an Output contract that a job's output must match.
 _Avoid_: response schema
 
 **Event**:
-One item of what a job did: a message, tool call or tool result from the job's agent, or something the Runner records about the job, such as its start, recovery or end; a job's events are kept in order, across its runs and after it ends.
+One item of what a job did: a message, tool call or tool result from the job's agent, or something the Runner records about the job, such as its start, recovery or end; a job's events are kept in order, across its runs, with its other Content.
 _Avoid_: log line
 
 **Current activity**:

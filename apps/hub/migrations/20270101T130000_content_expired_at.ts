@@ -6,20 +6,13 @@ export async function up(db: Kysely<unknown>): Promise<void> {
   // and artifacts. By the hub's clock. Null while the content is there. The previous release, while
   // it still runs against this schema, deletes none and reads such a job as one that had none.
   await schema.alterTable("job").addColumn("contentExpiredAt", "timestamptz").execute();
+  // Only a finished job has lost its content. The previous release can resume a job however long ago
+  // it ended: this refuses that once the job has nothing left to run on.
   await schema
     .alterTable("job")
     .addCheckConstraint(
       "job_contentExpiredAt_check",
       sql`"contentExpiredAt" is null or ("status" in ('succeeded', 'failed', 'cancelled') and num_nonnulls("input", "output", "failureMessage") = 0)`,
     )
-    .execute();
-  // The hourly sweep finds the finished jobs old enough to have ended a while ago, without reading
-  // those whose content is gone already, which only grow.
-  await schema
-    .createIndex("job_createdAt_content_idx")
-    .on("job")
-    .column("createdAt")
-    .where(sql.ref("contentExpiredAt"), "is", null)
-    .where(sql.ref("status"), "in", ["succeeded", "failed", "cancelled"])
     .execute();
 }

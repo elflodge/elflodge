@@ -227,8 +227,8 @@ export function JobControls(props: {
         </Show>
         <Show when={props.job.contentExpiredAt}>
           <p class="control-note">
-            What it was given, its Events and its results were deleted on{" "}
-            <Instant value={props.job.contentExpiredAt} />, 30 days after it ended.
+            The hub deleted its input, Input files, Events and results on{" "}
+            <Instant value={props.job.contentExpiredAt} />. Its record stays.
           </p>
         </Show>
         <Show when={props.resumeOffered && props.job.resumableUntil}>
@@ -392,7 +392,9 @@ export function JobControls(props: {
             <p>{cancelConsequence(props.job)}</p>
           ) : (
             <p>
-              Its input, Input files, Events, Output and Artifacts go from the hub now
+              {props.job.contentExpiredAt
+                ? "Its record goes from the hub now, so adding it again would run it again"
+                : "Its input, Input files, Events, Output and Artifacts go from the hub now"}
               <Show when={!!props.job.runner}>
                 {props.job.runner?.name
                   ? `, and any files left on ${props.job.runner.name} once that Runner has deleted them`

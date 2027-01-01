@@ -84,24 +84,31 @@ test("a member opens a job's tool calls by name, and they stay open as a count g
   await expect.element(table).toBeVisible();
 });
 
-test("a job whose content the hub deleted says so and keeps its record", async ({ hub, open }) => {
+test("a job whose content the hub deleted says so, and keeps its record and its Batch's instructions", async ({
+  hub,
+  open,
+}) => {
   const job = aJob("old-invoices", {
     status: "succeeded",
     ...STARTED,
     endedAt: NOW,
     contentExpiredAt: NOW,
   });
+  hub.jobs.get.answers(job);
   hub.jobs.inputs.refuses("GONE");
-  const page = await openJob(hub, open, { job, events: [] });
+  hub.jobs.events.refuses("GONE");
+  const page = await open(`jobs/${job.id}`);
   await expect
     .element(page.getByRole("status").filter({ hasText: "Succeeded" }))
-    .toMatchTextContent(/its results were deleted on/);
+    .toMatchTextContent(/The hub deleted its input, Input files, Events and results on/);
   await expect.element(page.getByRole("region", { name: "Limits and usage" })).toBeVisible();
-  // Nothing asks for what is gone, so nothing says it could not be read.
+  await expect.element(page.getByRole("region", { name: "Instructions" })).toBeVisible();
   await expect
     .element(page.getByRole("region", { name: "Input", exact: true }))
     .not.toBeInTheDocument();
+  // A refused read of what is gone is no failure to report.
   await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+  await expect.element(page.getByRole("button", { name: "Try again" })).not.toBeInTheDocument();
 });
 
 test("a member confirms deletion and sees when the job has gone", async ({ hub, open }) => {
