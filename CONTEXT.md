@@ -110,8 +110,12 @@ The value a job's agent submits and its Output contract accepts, which makes the
 _Avoid_: result, answer
 
 **Artifact**:
-A file a job's agent leaves for the caller beside its output, at its path in the Workspace's `artifacts` folder; the hub keeps it until the job is deleted. Only a succeeded job has artifacts.
+A file a job's agent leaves for the caller beside its output, at its path in the Workspace's `artifacts` folder; the hub keeps it until the job is pruned. Only a succeeded job has artifacts.
 _Avoid_: output file, attachment
+
+**Pruning**:
+The hub's permanent deletion, 30 days after a job ended, of the job's bulky data: its input, Input files, events and artifacts. The job itself stays, with its output or failure message, until somebody deletes it.
+_Avoid_: expiry, archiving (the data is gone, not moved), deletion (of the whole job)
 
 **Output contract**:
 What a job's output must satisfy before the job counts as succeeded: its Output schema. It governs the output only.
@@ -122,7 +126,7 @@ The JSON Schema in an Output contract that a job's output must match.
 _Avoid_: response schema
 
 **Event**:
-One item of what a job did: a message, tool call or tool result from the job's agent, or something the Runner records about the job, such as its start, recovery or end; a job's events are kept in order, across its runs and after it ends.
+One item of what a job did: a message, tool call or tool result from the job's agent, or something the Runner records about the job, such as its start, recovery or end; a job's events are kept in order, across its runs, until the job is pruned.
 _Avoid_: log line
 
 **Current activity**:

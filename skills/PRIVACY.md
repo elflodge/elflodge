@@ -16,7 +16,7 @@ Setup downloads software and examples from npm, GitHub and container registries.
 
 ## Retention and deletion
 
-The deployment's operator decides how long its stored data is kept and how it is deleted. Stopping the deployment's services does not delete what is stored.
+The deployment's hub deletes a job's input, files and events 30 days after the job ended. Copies on the machine that ran the job go sooner, or when that machine next connects. Once its Runner has been removed from the hub, the operator deletes what is left there. The hub keeps the job itself until somebody deletes it: its output or failure message, its IDs and labels, the name of who submitted it, its status, times and usage. It also keeps the instructions and output schema of each Batch. The deployment's operator decides how long everything else is kept and how it is deleted. Stopping the deployment's services does not delete what is stored.
 
 Model providers, search providers, websites and download sources process and retain what they receive under their own terms.
 

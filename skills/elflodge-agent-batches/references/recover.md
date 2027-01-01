@@ -13,6 +13,8 @@ For a Batch that already exists, or a wait that ended with an exit code other th
 
 ## Collect the results
 
+Within 30 days of each job's end, download the files its agent returned: the hub then deletes them with the job's input and events, and the job shows `prunedAt`. Outputs stay.
+
 **With the original command and its files at hand**, repeat the command exactly: the same ID, inputs, instructions, schema and limits, with `--wait` and a fresh `--output-dir`. With `--each`, give the same paths too: a job's `customId` is its path, so the same file at another path is submitted as a new job. A directory that already holds `output.jsonl`, `error.jsonl` or `artifacts` is refused, including after a partial save; keep those files as evidence.
 
 **Without them, or with a key that can only read**, read the jobs from the hub. Do not rebuild the submission: the hub refuses other content for a job it has, and with `--each`, a file at a new path becomes a new job.

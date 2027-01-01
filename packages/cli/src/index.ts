@@ -563,10 +563,17 @@ function downloadCommand() {
           if (job.status !== "succeeded") {
             yield* Effect.fail(
               new Error(
-                `The job is ${job.status}; only a succeeded job has artifacts.${job.resumableUntil ? " Its files are on its Runner, and resuming the job can deliver them." : ""} --input-files downloads the files it was given.`,
+                `The job is ${job.status}; only a succeeded job has artifacts.${job.resumableUntil ? " Its files are on its Runner, and resuming the job can deliver them." : ""}${job.prunedAt ? "" : " --input-files downloads the files it was given."}`,
               ),
             );
             return;
+          }
+          if (job.prunedAt) {
+            yield* Effect.fail(
+              new Error(
+                `The hub deleted any artifacts of the job on ${job.prunedAt.toISOString().slice(0, 10)}`,
+              ),
+            );
           }
           const artifacts = job.artifacts ?? [];
           yield* saveArtifacts(client, id, artifacts, outputDir);
@@ -1021,14 +1028,21 @@ const ARTIFACTS_DIR = "artifacts";
 
 /**
  * The line `batches submit --wait --output-dir` saves for a job: its output, and its artifacts if it
- * left any, or why it failed. Its ID names its folder of artifacts, as a custom ID may not be a
- * file's name.
+ * left any, with when the hub deleted them, or why it failed. Its ID names its folder of artifacts,
+ * as a custom ID may not be a file's name.
  */
 function jobLine(customId: string, job: Job) {
   const { id, status } = job;
   if (status === "succeeded") {
-    const { output, artifacts = [] } = job;
-    return { customId, id, status, output, ...(artifacts.length > 0 && { artifacts }) };
+    const { output, artifacts = [], prunedAt } = job;
+    return {
+      customId,
+      id,
+      status,
+      output,
+      ...(artifacts.length > 0 && { artifacts }),
+      ...(prunedAt && { prunedAt }),
+    };
   }
   if (status === "failed") return { customId, id, status, failure: job.failure };
   return { customId, id, status };
@@ -1117,7 +1131,8 @@ const prepareOutputDir = Effect.fnUntraced(function* (dir: string) {
  * Reads the line of each of `jobs`, by its custom ID and job ID, and saves them, in order, in
  * `dir`: those that succeeded in `output.jsonl`, the rest in `error.jsonl`, leaving out a file
  * that would hold none, as openai-cli does, then downloads the artifacts of those that left any.
- * Where a person watches, stderr says what it saved.
+ * Where a person watches, stderr says what it saved. It always says when the hub had deleted any
+ * artifacts of a job that succeeded; whether there were any, nobody can tell any more.
  */
 const saveJobLines = Effect.fnUntraced(function* (
   client: ApiClient,
@@ -1169,6 +1184,14 @@ const saveJobLines = Effect.fnUntraced(function* (
     yield* Effect.sync(() =>
       process.stderr.write(
         `Saved ${files} ${files === 1 ? "file" : "files"} in "${artifactsDir}"\n`,
+      ),
+    );
+  }
+  const deleted = succeeded.filter(({ prunedAt }) => prunedAt).length;
+  if (deleted > 0) {
+    yield* Effect.sync(() =>
+      process.stderr.write(
+        `The hub had already deleted any artifacts of ${deleted} of ${jobs.length} jobs, which have prunedAt in their line\n`,
       ),
     );
   }

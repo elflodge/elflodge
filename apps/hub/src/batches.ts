@@ -687,7 +687,8 @@ async function addJobsInTransaction(
   submitter: Submitter,
 ) {
   // Each job with its content as a later add under the same custom ID must repeat it.
-  const given = jobs.map((job) => ({
+  const given = jobs.map((job, index) => ({
+    index,
     job,
     contentHash: contentHashOf({
       input: job.input,
@@ -714,15 +715,6 @@ async function addJobsInTransaction(
     .orderBy("id")
     .forKeyShare()
     .execute();
-  // Its files' blobs, locked against deletion before any job names them; a Blob the
-  // Organization does not hold is invalid input, refused before a cancel.
-  const held = await lockHeldBlobs(
-    trx,
-    locked.organizationId,
-    jobs.flatMap((job) => job.files),
-  );
-  const unheld = unheldFileProblems(jobs, held);
-  if (unheld.length > 0) throw new InvalidInput({ problems: unheld });
   const byCustomId = new Map(existing.map((row) => [row.customId, row]));
   const reused = given.flatMap(({ job, contentHash }, index) => {
     const found = byCustomId.get(job.customId);
@@ -751,6 +743,17 @@ async function addJobsInTransaction(
   });
   const fresh = entries.filter(({ created }) => created);
   if (fresh.length > 0) {
+    // Their files' blobs, locked against deletion before any job names them; a Blob the
+    // Organization does not hold is invalid input, refused before a cancel. Only the new jobs', as
+    // a job already there is repeated by its content hash, after its files are deleted too.
+    const files = fresh.map(({ index, job }) => ({ index, files: job.files }));
+    const held = await lockHeldBlobs(
+      trx,
+      locked.organizationId,
+      files.flatMap((each) => each.files),
+    );
+    const unheld = unheldFileProblems(files, held);
+    if (unheld.length > 0) throw new InvalidInput({ problems: unheld });
     // A new runnable job would undo the cancel unseen. An exact retry only reads held jobs.
     if (locked.cancelledAt !== null) {
       throw new ControlRefused({ message: "The Batch is cancelled, so it takes no new jobs" });

@@ -84,6 +84,34 @@ test("a member opens a job's tool calls by name, and they stay open as a count g
   await expect.element(table).toBeVisible();
 });
 
+test("a job the hub pruned says so, and keeps its Output and its Batch's instructions", async ({
+  hub,
+  open,
+}) => {
+  const job = aJob("old-invoices", {
+    status: "succeeded",
+    ...STARTED,
+    endedAt: NOW,
+    prunedAt: NOW,
+    output: { total: 12 },
+  });
+  hub.jobs.get.answers(job);
+  hub.jobs.inputs.refuses("GONE");
+  hub.jobs.events.refuses("GONE");
+  const page = await open(`jobs/${job.id}`);
+  await expect
+    .element(page.getByRole("status").filter({ hasText: "Succeeded" }))
+    .toMatchTextContent(/The hub deleted its input, Input files, Events and any Artifacts on/);
+  await expect.element(output(page)).toMatchTextContent(/12/);
+  await expect.element(page.getByRole("region", { name: "Instructions" })).toBeVisible();
+  await expect
+    .element(page.getByRole("region", { name: "Input", exact: true }))
+    .not.toBeInTheDocument();
+  // A refused read of what is gone is no failure to report.
+  await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+  await expect.element(page.getByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+});
+
 test("a member confirms deletion and sees when the job has gone", async ({ hub, open }) => {
   const queued = aJob("withdrawn-invoices");
   const cancelled = aJob("withdrawn-invoices", { status: "cancelled", endedAt: NOW });

@@ -14,7 +14,7 @@ A job's journal and Workspace exist to carry the job on. Once nothing can, its R
 
 `job.runnerFilesStatus` is `removing` once the hub asks for the files to go and `removed` once the Runner confirms. The report of a success sets it, because successes fill the disk fastest. The hourly sweep sets it for every other finished job that cannot be resumed, by one rule, whatever ended the job or closed its Batch. It also finds the jobs that ended before the upgrade, and those the previous release ends on Workers while an upgrade spreads.
 
-It says nothing about the job's content at the hub, which goes at another time and in one transaction, with nobody to wait for.
+It says nothing about the job's data at the hub, which is pruned at another time and in one transaction, with nobody to wait for.
 
 ## Considered options
 

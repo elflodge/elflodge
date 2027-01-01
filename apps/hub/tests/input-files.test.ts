@@ -17,6 +17,7 @@ import {
   protocolClient,
   startSystem,
   runSweep,
+  storedOf,
   submitJob,
   uploadContent,
   untilStatus,
@@ -51,16 +52,6 @@ async function expireUploads() {
   await sql`update ${sql.table(`${DB_SCHEMA}.organizationBlob`)} set "expiresAt" = now()`.execute(
     db,
   );
-}
-
-/** Which of `contents` the hub stores, by digest; no API shows blobs. */
-async function storedOf(contents: readonly string[]) {
-  const digests = contents.map(digestOf);
-  await using db = openDatabase(inject("databaseUrl"));
-  const { rows } = await sql<{ digest: string }>`
-    select 'sha256:' || encode(sha256, 'hex') as digest from ${sql.table(`${DB_SCHEMA}.blob`)}
-  `.execute(db);
-  return contents.filter((_, index) => rows.some((row) => row.digest === digests[index]));
 }
 
 /** A Runner's side of the protocol on a socket the test opens itself. */

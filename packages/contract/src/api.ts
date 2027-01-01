@@ -335,6 +335,19 @@ const jobBaseSchema = z.object({
    */
   resumableUntil: z.optional(z.date()),
   /**
+   * When the hub prunes a finished job, to within about an hour: 30 days after it recorded the job's
+   * end, started afresh by a resume and its next end. Pruning deletes the job's bulky data for good:
+   * its input, Input files, events and artifacts. Absent while the job is not finished, and once it
+   * is pruned.
+   */
+  pruneAfter: z.optional(z.date()),
+  /**
+   * When the hub pruned the job, present only once it has. The job itself stays, with its output or
+   * failure message, and its `customId` stays taken: adding the job again answers with it. Reading
+   * what was pruned fails with `GONE`.
+   */
+  prunedAt: z.optional(z.date()),
+  /**
    * Present while the hub cannot confirm the job's `status`, which is then its recorded status:
    * for a job sent to a Runner and not yet ended, paused or cancelled, when the job has
    * not been reported, nor placed, within two minutes.
@@ -367,8 +380,8 @@ export const jobSchema = z
       output: z.optional(z.unknown()),
       /**
        * The files the job's agent left for the caller in its Workspace's `artifacts/` folder, by
-       * path; `GET /jobs/{id}/artifacts/{path}` downloads one. Absent once the job is deleted, as
-       * its content is.
+       * path; `GET /jobs/{id}/artifacts/{path}` downloads one. Absent once the job is pruned or
+       * deleted.
        */
       artifacts: z.optional(z.array(artifactSchema)),
     }),
@@ -1003,6 +1016,11 @@ export const AlreadySetUp = error("CONFLICT", { message: "The hub is already set
  * succeeded, or jobs added to a cancelled Batch; its message says why.
  */
 export const ControlRefused = error("CONFLICT");
+/** What the hub deleted when it pruned a job, asked for afterwards. The job itself stays. */
+export const JobPruned = error("GONE", {
+  message:
+    "The hub has pruned the job: its input, files and events are deleted, and the job itself stays",
+});
 /**
  * A Batch created under an ID, or jobs added under custom IDs, already used for one with other
  * content; its message names each.
@@ -1452,20 +1470,20 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
       .input(jobRefSchema)
       .output(jobSchema),
     inputs: forMembers
-      .errors({ [NotFound.code]: NotFound })
+      .errors({ [NotFound.code]: NotFound, [JobPruned.code]: JobPruned })
       .meta(
         openapi({
           method: "GET",
           path: "/jobs/{id}/inputs",
           description:
-            "Reads what a job gave its Batch's agent to work on, which never changes: its input text and the list of its Input files. Submitting one of the files again takes its `path`, `digest` and `sizeBytes`. `GET /batches/{id}/agent` reads what the agent was told. Not found once the job is deleted.",
+            "Reads what a job gave its Batch's agent to work on, which never changes: its input text and the list of its Input files. Submitting one of the files again takes its `path`, `digest` and `sizeBytes`. `GET /batches/{id}/agent` reads what the agent was told. Not found once the job is deleted, and gone once it is pruned, 30 days after it ended.",
         }),
         ...byKeyOrMember({ job: ["read"] }),
       )
       .input(jobRefSchema)
       .output(jobInputsSchema),
     downloadInputFile: forMembers
-      .errors({ [NotFound.code]: NotFound })
+      .errors({ [NotFound.code]: NotFound, [JobPruned.code]: JobPruned })
       .meta(
         openapi({
           method: "GET",
@@ -1473,7 +1491,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           outputStructure: "detailed",
           responseBodyHint: "octet-stream",
           description:
-            "Downloads one of a job's Input files, as it was uploaded, by its path in the job's `inputs`. A browser shows a file whose entry there has an `inlineMediaType`, text always as plain text, and saves any other. Not found once the job is deleted.",
+            "Downloads one of a job's Input files, as it was uploaded, by its path in the job's `inputs`. A browser shows a file whose entry there has an `inlineMediaType`, text always as plain text, and saves any other. Not found once the job is deleted, and gone once it is pruned, 30 days after it ended.",
         }),
         ...byKeyOrMember({ job: ["read"] }),
       )
@@ -1485,7 +1503,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
       )
       .output(inputFileDownloadSchema),
     downloadArtifact: forMembers
-      .errors({ [NotFound.code]: NotFound })
+      .errors({ [NotFound.code]: NotFound, [JobPruned.code]: JobPruned })
       .meta(
         openapi({
           method: "GET",
@@ -1493,7 +1511,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           outputStructure: "detailed",
           responseBodyHint: "octet-stream",
           description:
-            "Downloads one of a succeeded job's artifacts, the files its agent left for the caller, by its path in the job's `artifacts`, always as an attachment. Not found while the job has not succeeded: a failed or cancelled job's files stay on its Runner while it can be resumed, and resuming it can deliver them.",
+            "Downloads one of a succeeded job's artifacts, the files its agent left for the caller, by its path in the job's `artifacts`, always as an attachment. Not found while the job has not succeeded: a failed or cancelled job's files stay on its Runner while it can be resumed, and resuming it can deliver them. Gone once the job is pruned, 30 days after it ended.",
         }),
         ...byKeyOrMember({ job: ["read"] }),
       )
@@ -1578,13 +1596,13 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
       .input(jobRefSchema)
       .output(jobSchema),
     events: forMembers
-      .errors({ [NotFound.code]: NotFound })
+      .errors({ [NotFound.code]: NotFound, [JobPruned.code]: JobPruned })
       .meta(
         openapi({
           method: "GET",
           path: "/jobs/{id}/events",
           description:
-            "Reads a job's events, oldest first unless `order` is desc. With `order` desc and `limit` 2 returning IDs 98 and 93, pass `after` 93 in the same order for older events, and `after` 98 in ascending order to follow new ones, or `after` 0 if the first page was empty. `hasMore` says whether more events are stored in that order. When following, read again at once while `hasMore` is true, or after a few seconds otherwise, and stop when an ascending page has a final `status` and `hasMore` is false. The Events have a 1 MiB budget. The first eligible event is always included, even if it alone exceeds the budget. Events lost with a host may be missing.",
+            "Reads a job's events, oldest first unless `order` is desc. With `order` desc and `limit` 2 returning IDs 98 and 93, pass `after` 93 in the same order for older events, and `after` 98 in ascending order to follow new ones, or `after` 0 if the first page was empty. `hasMore` says whether more events are stored in that order. When following, read again at once while `hasMore` is true, or after a few seconds otherwise, and stop when an ascending page has a final `status` and `hasMore` is false. The Events have a 1 MiB budget. The first eligible event is always included, even if it alone exceeds the budget. Events lost with a host may be missing. Gone once the job is pruned, 30 days after it ended.",
         }),
         ...byKeyOrMember({ job: ["read"] }),
       )

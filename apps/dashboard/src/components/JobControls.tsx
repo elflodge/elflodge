@@ -225,6 +225,12 @@ export function JobControls(props: {
         <Show when={props.cannotResume} keyed>
           {(reason) => <p class="control-note">{reason}</p>}
         </Show>
+        <Show when={props.job.prunedAt}>
+          <p class="control-note">
+            The hub deleted its input, Input files, Events and any Artifacts on{" "}
+            <Instant value={props.job.prunedAt} />.
+          </p>
+        </Show>
         <Show when={props.resumeOffered && props.job.resumableUntil}>
           <p class="control-note">
             It can be resumed until <Instant value={props.job.resumableUntil} />.
@@ -386,7 +392,9 @@ export function JobControls(props: {
             <p>{cancelConsequence(props.job)}</p>
           ) : (
             <p>
-              Its input, Input files, Events, Output and Artifacts go from the hub now
+              {props.job.prunedAt
+                ? `The job goes from the hub now${props.job.status === "succeeded" ? ", with its Output" : ""}`
+                : "Its input, Input files, Events, Output and Artifacts go from the hub now"}
               <Show when={!!props.job.runner}>
                 {props.job.runner?.name
                   ? `, and any files left on ${props.job.runner.name} once that Runner has deleted them`
