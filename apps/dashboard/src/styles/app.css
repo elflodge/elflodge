@@ -126,9 +126,10 @@
   [aria-invalid="true"]:focus-visible {
     @apply border-ring ring-ring/50;
   }
-  /* The focus ring is a shadow, which forced colours do not draw: stefan-karger/solid-ui#325. */
+  /* The focus ring is a shadow, which forced colours do not draw: stefan-karger/solid-ui#325. Only
+     for controls: a dialog that takes the focus shows none, and a code block's frame has its own. */
   @media (forced-colors: active) {
-    :focus-visible {
+    :is(input, textarea, select, button):focus-visible {
       outline-style: solid;
     }
   }
