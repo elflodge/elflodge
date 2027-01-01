@@ -21,7 +21,7 @@ import {
   submitJob,
   uploadContent,
 } from "./harness.ts";
-import { callTool, SCRIPTED_MODEL, SCRIPTED_MODELS } from "./scripted-model.ts";
+import { reply, SCRIPTED_MODEL, SCRIPTED_MODELS } from "./scripted-model.ts";
 
 // A job's Input files reach its Runner apart from the hub's answers, which name them only: the
 // Runner the job is placed on downloads each a chunk at a time and puts it in the Workspace's
@@ -422,7 +422,8 @@ test("the sweep deletes uploads that were never published once they expire", asy
 });
 
 test("the Runner puts a job's Input files in its Workspace as they were submitted, at their paths, and the job needs no input", async () => {
-  system.model.setResponses([callTool("submit_output", { value: "done" })]);
+  // The job fails, as the Workspace of one that succeeds is removed.
+  system.model.setResponses([reply("Read them all.")]);
   const client = await system.clientWithNewJobsKey();
   // Bytes that are not UTF-8, at a path of folders and characters of several bytes.
   const binary = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x00, 0xff, 0xfe, 0x80]);
@@ -438,7 +439,7 @@ test("the Runner puts a job's Input files in its Workspace as they were submitte
     });
     await expect
       .poll(async () => (await client.jobs.get({ id })).status, { timeout: 15_000 })
-      .toBe("succeeded");
+      .toBe("failed");
 
     const inputs = path.join(system.workspace(id), "inputs");
     expect(await readFile(path.join(inputs, "report.txt"), "utf8")).toBe(LARGE);

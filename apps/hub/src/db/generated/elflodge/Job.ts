@@ -11,6 +11,7 @@ import type { default as JobFailureReason } from "./JobFailureReason.js";
 import type { default as JobStatus } from "./JobStatus.js";
 import type { OrganizationId } from "./Organization.js";
 import type { RunnerId } from "./Runner.js";
+import type { default as RunnerFilesStatus } from "./RunnerFilesStatus.js";
 import type { default as SubmitterKind } from "./SubmitterKind.js";
 
 /** Identifier type for elflodge.job */
@@ -79,6 +80,12 @@ export default interface JobTable {
   recordedUsage: ColumnType<JobUsage, JobUsage | undefined, JobUsage>;
 
   recordedToolCalls: ColumnType<ToolCalls, ToolCalls | undefined, ToolCalls>;
+
+  runnerFilesStatus: ColumnType<
+    RunnerFilesStatus | null,
+    RunnerFilesStatus | null,
+    RunnerFilesStatus | null
+  >;
 }
 
 export type Job = Selectable<JobTable>;

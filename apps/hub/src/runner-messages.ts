@@ -42,6 +42,7 @@ import {
   JobId,
   type JobFailureReason,
   type JobStatus,
+  type RunnerFilesStatus,
   type RunnerId,
 } from "./db/types.ts";
 import {
@@ -69,6 +70,12 @@ import { budgetLeft, exceedsLimitLeft, limitLeft } from "./spend-limit.ts";
 
 /** The statuses that close a run: the job's end, or its pause. */
 const CLOSING_STATUSES: JobStatus[] = [...FINAL_STATUSES, "paused"];
+
+/**
+ * How many jobs' files an answer asks the Runner to delete at most. A Runner that was away, or a
+ * hub just upgraded, may owe many thousands, and every answer lists them until they are confirmed.
+ */
+const DELETIONS_PER_ANSWER = 100;
 
 /** What a Runner's message is handled with. */
 export interface RunnerMessageContext {
@@ -364,6 +371,7 @@ function applyReportsStatement(
 ) {
   const jobStatus = sql.id(DB_SCHEMA, "jobStatus");
   const jobFailureReason = sql.id(DB_SCHEMA, "jobFailureReason");
+  const runnerFilesStatus = sql.id(DB_SCHEMA, "runnerFilesStatus");
   return insertUsageRecords(
     db
       .with("report", (qb) =>
@@ -605,6 +613,19 @@ function applyReportsStatement(
             const unlessNeverStarted = <T>(stored: Expression<T>) =>
               eb.case().when("r.neverStarted", "=", true).then(eb.lit(null)).else(stored).end();
             const ends = eb.or([eb("r.status", "in", FINAL_STATUSES), cancelledOnPause]);
+            // The transaction locks the job before this statement, and a Batch's cancel locks it
+            // too, so the cancel is seen here, or comes after this and sees the job's end.
+            const batchCancelled = eb.exists(
+              eb
+                .selectFrom("batch")
+                .select("batch.uid")
+                .whereRef("batch.uid", "=", "j.batchUid")
+                .where("batch.cancelledAt", "is not", null),
+            );
+            const closes = eb.or([
+              eb("r.status", "=", "succeeded"),
+              eb.and([ends, batchCancelled]),
+            ]);
             return {
               status: eb
                 .case()
@@ -628,6 +649,14 @@ function applyReportsStatement(
               // one, and a resume may place it anywhere.
               runnerId: unlessNeverStarted(eb.ref("j.runnerId")),
               placedAt: unlessNeverStarted(eb.ref("j.placedAt")),
+              // A job that can never be resumed needs its files on the Runner no more. The Runner
+              // is asked to remove them only now that its success, artifacts included, is stored.
+              runnerFilesStatus: eb
+                .case()
+                .when(eb.and([closes, eb("r.neverStarted", "is distinct from", true)]))
+                .then(eb.cast<RunnerFilesStatus>(eb.val("removing"), runnerFilesStatus))
+                .else(eb.ref("j.runnerFilesStatus"))
+                .end(),
               // An end's Usage record, below, counts the job's totals from here on.
               recordedTotalTokens: eb
                 .case()
@@ -723,22 +752,32 @@ function applyReportsStatement(
 }
 
 /**
- * Records the deletions of deleted jobs' files the Runner reports done: each goes from those
- * the Runner owes, and the job's latest Usage record keeps the outcome, `confirmed`, with its time.
- * A deletion reported again after that changes nothing.
+ * Records the deletions of jobs' files the Runner reports done. A deleted job's goes from those the
+ * Runner owes, and the job's latest Usage record keeps the outcome, `confirmed`, with its time; any
+ * other job's files are `removed`. A deletion reported again after that changes nothing.
  */
 function confirmDeletions(runnerId: RunnerId, deleted: string[]) {
   const now = new Date();
+  // The job IDs as one array parameter, however many the Runner reports.
+  const jobIds = deleted.map((id) => JobId(id));
   return Db.use((database) =>
     database.query((db) =>
       db
         .with("confirmed", (qb) =>
           qb
             .deleteFrom("jobDeletion")
-            // The job IDs as one array parameter, however many the Runner reports.
-            .where((eb) => eb("jobId", "=", eb.fn.any(eb.val(deleted.map((id) => JobId(id))))))
+            .where((eb) => eb("jobId", "=", eb.fn.any(eb.val(jobIds))))
             .where("runnerId", "=", runnerId)
             .returning("usageRecordId"),
+        )
+        // Runs though nothing reads it, as Postgres runs every data-modifying `WITH`.
+        .with("removed", (qb) =>
+          qb
+            .updateTable("job")
+            .set({ runnerFilesStatus: "removed" })
+            .where((eb) => eb("id", "=", eb.fn.any(eb.val(jobIds))))
+            .where("runnerId", "=", runnerId)
+            .where("runnerFilesStatus", "=", "removing"),
         )
         .updateTable("usageRecord as u")
         .from("confirmed as c")
@@ -787,7 +826,7 @@ function placeAndRead(runnerId: RunnerId, load: Load) {
 /**
  * Places queued jobs on the Runner's free slots and reads its desired state: every queued or running
  * job placed on it, under the intent its pending control gives, with the content of those the
- * Runner does not hold and is to run, and the deleted jobs whose files it owes the deletion of.
+ * Runner does not hold and is to run, and the jobs whose files it owes the deletion of.
  * One statement, so the jobs just placed come from the
  * placement's `RETURNING`, as Postgres runs a `WITH` clause on the statement's snapshot. Placement
  * takes the oldest queued jobs not yet sent to a Runner, new ones without a Runner and resumed ones
@@ -1077,9 +1116,28 @@ async function placeAndReadIn(
           // A job sent to a Runner has its run, minted when it was placed or resumed.
           .$narrowType<{ runId: string }>(),
       ).as("runs"),
-      // The deleted jobs whose files the Runner still owes the deletion of.
+      // The jobs whose files the Runner still owes the deletion of: deleted jobs, and those that can
+      // never be resumed. The oldest first, so the ones it is deleting stay listed until it
+      // confirms them, and the next take their place.
       jsonArrayFrom(
-        answer.selectFrom("jobDeletion").select("jobId").where("runnerId", "=", runnerId),
+        answer
+          .selectFrom((owed) =>
+            owed
+              .selectFrom("jobDeletion")
+              .select("jobId")
+              .where("runnerId", "=", runnerId)
+              .unionAll(
+                owed
+                  .selectFrom("job")
+                  .select("id as jobId")
+                  .where("runnerId", "=", runnerId)
+                  .where("runnerFilesStatus", "=", "removing"),
+              )
+              .orderBy("jobId")
+              .limit(DELETIONS_PER_ANSWER)
+              .as("owed"),
+          )
+          .select("jobId"),
       ).as("deletions"),
     ])
     .executeTakeFirstOrThrow();

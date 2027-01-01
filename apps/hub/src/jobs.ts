@@ -1317,8 +1317,8 @@ async function recordUsageOfEnd(trx: Transaction<Database>, jobId: JobId) {
  * row goes, and with it its Input files, events and progress, and the blobs of its Input files that
  * nothing else uses, no other job and no upload of them under seven days old; its latest Usage
  * record is marked deleted, as its tombstone; and the deletion of its files from its host is
- * recorded for its Runner, unless no Runner holds any of the job, as when none was sent it or none
- * started it. A repeat while that deletion waits returns the job again, as Kubernetes returns a pod
+ * recorded for its Runner, unless no Runner holds any of the job, as when none was sent it, none
+ * started it, or its Runner has removed the files already. A repeat while that deletion waits returns the job again, as Kubernetes returns a pod
  * already being deleted; once the deletion is done, the job is not found.
  */
 export function deleteJob(jobId: JobId) {
@@ -1331,8 +1331,15 @@ export function deleteJob(jobId: JobId) {
           .selectFrom("job")
           .select((eb) => [
             "job.status",
-            "job.runnerId",
-            // A removed Runner's host is beyond the hub's reach, so its files are abandoned at once.
+            // None once the Runner has removed the job's files.
+            eb
+              .case()
+              .when("job.runnerFilesStatus", "is distinct from", "removed")
+              .then(eb.ref("job.runnerId"))
+              .end()
+              .as("runnerId"),
+            // Whether its Runner is to delete them. A removed Runner's host is beyond the hub's
+            // reach, so its files are abandoned at once.
             // The Runner's row is locked while the deletion is recorded, so a removal of the
             // Runner sees it and abandons it in turn.
             eb
@@ -1341,6 +1348,7 @@ export function deleteJob(jobId: JobId) {
                   .selectFrom("runner")
                   .select("runner.id")
                   .whereRef("runner.id", "=", "job.runnerId")
+                  .where("job.runnerFilesStatus", "is distinct from", "removed")
                   .forKeyShare(),
               )
               // pg reads a boolean as one.
@@ -1574,12 +1582,13 @@ export function deleteRunnerWithItsWork(runnerId: RunnerId) {
           .set({ hostDeletionOutcome: "abandoned", hostDeletionOutcomeAt: now })
           .whereRef("u.id", "=", "a.usageRecordId")
           .execute();
-        // Its jobs not yet deleted, and its deleted jobs whose files were abandoned, here or by a
-        // delete that found the Runner gone.
+        // Its jobs not yet deleted whose files it has not confirmed removing, and its deleted jobs
+        // whose files were abandoned, here or by a delete that found the Runner gone.
         const withFilesLeft = await trx
           .selectFrom("job")
           .select("id as jobId")
           .where("runnerId", "=", runnerId)
+          .where("runnerFilesStatus", "is distinct from", "removed")
           .unionAll((eb) =>
             eb
               .selectFrom("usageRecord")

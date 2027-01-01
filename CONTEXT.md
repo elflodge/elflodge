@@ -33,7 +33,7 @@ _Avoid_: phase
 What a caller asks of a job besides submitting and reading it: to pause, resume, cancel or delete it. A pause holds a job whose work is still owed, so a caller's wait stays open; a cancel withdraws it, though a cancelled job that started can still be resumed unless its Batch was cancelled. One its Runner must carry out waits for it, shown beside the job's status until the Runner confirms it or the job ends first.
 
 **Journal**:
-A job's durable record on its Runner, one file per job: the agent's entries and conversation records, which are copied to the hub as the job's events, and pi's own task records, documents and submissions. The job is recovered from it after a restart, and it is deleted with the job's files. A journal that is missing, or lacks the last event the hub holds, is lost: the job is not carried on from it, but fails.
+A job's durable record on its Runner, one file per job: the agent's entries and conversation records, which are copied to the hub as the job's events, and pi's own task records, documents and submissions. The job is recovered from it after a restart, and it goes with the job's Workspace. A journal that is missing, or lacks the last event the hub holds, is lost: the job is not carried on from it, but fails.
 _Avoid_: checkpoint
 
 **Recovery**:
@@ -160,7 +160,7 @@ A Runner's sign-in to a model provider, used in place of the provider's key; a R
 _Avoid_: log in, OAuth token
 
 **Workspace**:
-A job's files and the place its commands run, provided by its execution environment and owned by the job's runner; it survives restarts. Not the OS sandbox its commands run in (ADR 0027).
+A job's files and the place its commands run, provided by its execution environment and owned by the job's runner; it survives restarts, and is removed once the job can never be resumed: when it succeeds, when its Batch is cancelled, or when it is deleted. Not the OS sandbox its commands run in (ADR 0027).
 _Avoid_: job directory
 
 **Execution environment**:
