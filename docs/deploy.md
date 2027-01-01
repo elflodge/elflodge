@@ -123,7 +123,7 @@ Once the local Runner's jobs have finished, upgrade it with `docker compose up -
 
 ## What an upgrade from 0.14 deletes
 
-Releases after 0.14 do not take over files from the database. An upgrade from 0.14 or earlier deletes every Input file and artifact, and, of each finished job that had one, its input text and events too; the job keeps its output and cannot be resumed. Download what you need first. The hub does not start while a job that has files has not ended: start the previous release again and let those jobs end, or cancel them.
+Releases after 0.14 do not take over files from the database. An upgrade from 0.14 or earlier deletes every Input file and artifact, and, of each finished job that had one, its input text and events too; the job keeps its output and cannot be resumed. Download what you need first. While a job that has files has not ended, the migration refuses and the new hub does not start: start the previous release again and let those jobs end, or cancel them.
 
 ## Upgrading on a rolling platform
 
@@ -138,7 +138,7 @@ Before migrating, carry your deployed Hyperdrive binding and other edits in `wra
 3. Compare the names from `vp exec wrangler secret list` with `secrets.required` in the new configuration. Set any missing secret with `vp exec wrangler secret put <name>` before setup, and for the bucket also `S3_ENDPOINT`, or `S3_REGION` on AWS. Wrangler checks that the Worker can inherit those secrets at upload, which a dry run skips.
 4. Run `vp run deploy --dry-run` to build the dashboard assets and check that Wrangler can bundle the Worker with them.
 
-Files are in [a bucket](../apps/hub/README.md#files), which an upgrade does not change. Releases up to 0.14 kept them in the database, and later ones do not take those over, as [for Compose](#upgrading-the-compose-hub).
+Files are in [a bucket](../apps/hub/README.md#files), which an upgrade does not change. Releases up to 0.14 kept them in the database: read [what an upgrade from 0.14 deletes](#what-an-upgrade-from-014-deletes) first.
 
 Back up the hub's Postgres database. With `DATABASE_URL` pointing directly to that database, run setup and deploy as soon as it succeeds:
 
