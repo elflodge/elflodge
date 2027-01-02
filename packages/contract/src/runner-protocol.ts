@@ -31,10 +31,11 @@ import { api, byKey, forOrganization, NotFound } from "./procedure.ts";
 
 /**
  * The protocol version, as the WebSocket subprotocol the Runner offers and the hub selects. Within
- * a version only fields are added, which a receiver ignores; a new method or a new value in a closed
- * set bumps it. Before 1.0 the hub supports one version at a time.
+ * a version only fields are added, which a receiver ignores; from 1.0, a new method or a new value in
+ * a closed set bumps it. Before 1.0 a release may change the protocol within its version, and the hub
+ * supports one version at a time.
  */
-export const RUNNER_PROTOCOL_VERSION = "elflodge.v2";
+export const RUNNER_PROTOCOL_VERSION = "elflodge.v1";
 /** The versions this hub supports, newest first. */
 export const RUNNER_PROTOCOL_VERSIONS = [RUNNER_PROTOCOL_VERSION] as const;
 
