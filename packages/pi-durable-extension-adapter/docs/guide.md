@@ -93,7 +93,7 @@ import { createMcpExtension } from "@earendil-works/pi-coding-agent";
 export default createMcpExtension({ loadConfig: () => ({ servers: [], errors: [] }) });
 ```
 
-The model calls their tools from pi-durable's code mode, so add that too (`npm install @earendil-works/pi-codemode`), installed the same way as `docs`:
+By default the model calls their tools from pi-durable's code mode, so add that too (`npm install @earendil-works/pi-codemode`), installed the same way as `docs`:
 
 ```ts
 import { CodemodeSandbox } from "@earendil-works/pi-codemode";
@@ -137,7 +137,7 @@ Anything not listed does nothing or throws an error.
 
 - **System prompt:** an extension that returns a `systemPrompt` can add to your app's prompt, but not replace it. A replacement is ignored and reported to `onError`.
 - **Tools changed in `before_agent_start`** are offered from the next request.
-- **`prepareArguments`** runs after the arguments are validated, so it can't supply a missing required field. A list or object sent as JSON text is repaired before that, unless it is nested in another.
+- **`prepareArguments`** runs after the arguments are validated, so it can't supply a missing required field. Lists and objects sent as JSON text are usually repaired before that.
 - **Module-level state** is shared by the conversations on a worker. Keep a conversation's state inside the extension's factory.
 - **`message_end`** runs for the model's responses only. What `message_end` and `turn_end` handlers return is ignored.
 - **`agent_settled`** runs after every run, even when more input is queued.

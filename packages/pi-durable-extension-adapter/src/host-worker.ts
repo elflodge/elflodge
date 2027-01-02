@@ -385,9 +385,9 @@ const functions: WorkerFunctions = {
     const started = await runner.emitBeforeAgentStart(trigger, {
       cwd,
       selectedTools,
-      // Handlers add to the prompt they are shown and return it whole. Pi takes an empty one as
-      // none and shows its own coding prompt, which would then replace the app's. Not as
-      // `forceSystemPrompt`, which extensions read as another one having replaced the prompt.
+      // Handlers add to the prompt they are shown and return it whole, see `addingToPrompt`. Pi takes
+      // an empty one as none and shows its own coding prompt instead. Not as `forceSystemPrompt`,
+      // which extensions read as another one having replaced the prompt.
       customPrompt: systemPrompt || "\n",
     });
     const options = started.systemPromptOptions;
@@ -399,24 +399,6 @@ const functions: WorkerFunctions = {
         message: `Invalid system prompt section name: ${name}`,
       }),
     );
-    const returned = options.forceSystemPrompt;
-    if (returned?.includes(systemPrompt)) {
-      // What is left of it without the parts the handler was shown: the app's prompt, the directory,
-      // which Pi adds to any prompt, and the sections, which the request carries anyway.
-      const shown = [systemPrompt, piSection("cwd", cwd), ...Object.values(sections)];
-      const added = shown.reduce((rest, part) => rest.replace(part, ""), returned).trim();
-      // A name no extension's section can have.
-      if (added) sections["pi-extensions-systemPrompt"] = added;
-    } else if (returned !== undefined) {
-      // Stricter than Pi, where someone watches the conversation: the app's prompt holds what the
-      // agent was asked to do, and an unattended run without it would go unnoticed.
-      void host.error(key, {
-        source: "before_agent_start",
-        event: "before_agent_start",
-        message:
-          "Ignored a returned systemPrompt that leaves out part of the app's own: extensions can add to the app's prompt, not replace it",
-      });
-    }
     await runner.emit({ type: "agent_start" });
     const edited = !isDeepStrictEqual(options.selectedTools, selectedTools);
     return {
@@ -651,9 +633,6 @@ function promptSnippet(text: string | undefined) {
 /** The section names Pi accepts, as `core/system-prompt.js` checks them. */
 const SECTION_NAME = /^[a-z][a-z0-9_-]*$/;
 
-/** A system prompt section as Pi renders it. */
-const piSection = (name: string, content: string) => `<${name}>\n${content}\n</${name}>`;
-
 /**
  * What `before_agent_start` handlers added to the system prompt, rendered as Pi renders those
  * parts in `buildSystemPromptSections` (pi-coding-agent's `core/system-prompt.js`): their
@@ -672,10 +651,10 @@ function promptSections(
   invalid: (name: string) => void,
 ): Record<string, string> {
   const sections: Record<string, string> = {};
-  // Keyed apart from pi-durable's own sections, which the same request carries: unprefixed, an
-  // extension's `rules` would replace pi-durable's.
+  // Rendered as Pi renders a section, and keyed apart from pi-durable's own sections, which the
+  // same request carries: unprefixed, an extension's `rules` would replace pi-durable's.
   const tagged = (name: string, content: string) => {
-    sections[`pi-extensions-${name}`] = piSection(name, content);
+    sections[`pi-extensions-${name}`] = `<${name}>\n${content}\n</${name}>`;
   };
   const guidelines = [
     ...new Set(options.promptGuidelines.map((each) => each.trim()).filter(Boolean)),

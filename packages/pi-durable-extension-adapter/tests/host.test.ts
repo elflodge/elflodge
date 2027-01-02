@@ -823,16 +823,15 @@ test("a system prompt an extension returns adds to the app's in every request of
   expect(errors).toEqual([]);
   await (await conversation.submit({ type: "input", content: "replace" }, context)).wait(context);
 
-  // The app's own prompt and what the extension adds, with nothing of Pi's coding prompt.
-  const instructions = "<instructions>\nYou keep a shop.\n</instructions>";
-  const rules = "<rules>\n- Be kind.\n</rules>";
-  const added = [instructions, rules, "The user likes milk."].join("\n\n");
-  expect(requests.map(getCurrentSystemPrompt)).toEqual([
-    added,
-    added,
-    [instructions, rules].join("\n\n"),
-  ]);
-  expect(errors).toEqual([expect.stringContaining("Ignored a returned systemPrompt")]);
+  // The app's own prompt and what the handlers add, with nothing of Pi's coding prompt. The
+  // replacement takes nothing away.
+  const prompt = [
+    "<instructions>\nYou keep a shop.\n</instructions>",
+    "<rules>\n- Be kind.\n</rules>",
+    "<addendum>\nThe user likes milk.\n\nThe shop opens at nine.\n</addendum>",
+  ].join("\n\n");
+  expect(requests.map(getCurrentSystemPrompt)).toEqual([prompt, prompt, prompt]);
+  expect(errors).toEqual([expect.stringContaining("Ignored the returned systemPrompt")]);
 });
 
 test("a run's prompt additions reach its later rounds after the host restarts", async () => {
