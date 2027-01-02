@@ -28,8 +28,8 @@ export class RunnerConnections extends Context.Service<
 
 /**
  * The services every platform provides to the hub: its database and Better Auth on it, built once in
- * Docker and per request on Workers, where files' bytes are, its Runners' connections, and the limits
- * it gives jobs.
+ * Docker and per request on Workers, where files' bytes are, its Runners' connections, the limits it
+ * gives jobs, and how long finished ones keep their data.
  */
 export type HubServices =
   | Db

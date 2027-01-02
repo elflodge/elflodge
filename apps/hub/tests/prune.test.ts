@@ -7,7 +7,7 @@ import { blobRef, runSweep, startSystem, storedOf, untilStatus, uploadContent } 
 import { callTool } from "./scripted-model.ts";
 
 // A hub that keeps files in a folder, as the suite's Node hub does, deletes a finished job's input,
-// files and events 30 days after it ended, and keeps the job with its output.
+// files and events 30 days after it ended by default, and keeps the job with its output.
 
 const system = startSystem();
 

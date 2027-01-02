@@ -186,7 +186,7 @@ Two postings you can watch. Five hundred you count. With five hundred, this happ
 2. After the Canary, if more than 10% of the jobs that have ended since it began failed, the Batch pauses. This is the failure breaker.
 3. `batches resume --id postings` carries on where it stopped; `batches pause`, `cancel` and `get` work the same way, as do single jobs, and ended jobs can be deleted.
 
-The hub records every job's events (what the agent did), activity, usage in tokens and cost, and output. The output stays until you delete the job. Its input, files and events go 30 days after it ends, or stay too when the hub keeps files in a bucket; `JOB_DATA_RETENTION_DAYS` changes [how long](apps/hub/README.md). Owners and admins can see job ends, tokens and cost by day, and by Batch or label, on the dashboard's Usage page or with `GET /usage`.
+The hub records every job's events (what the agent did), activity, usage in tokens and cost, and output. The output stays until you delete the job. Its input, files and events go 30 days after it ends, or stay too when the hub keeps files in a bucket; a hub you [deploy yourself](docs/deploy.md) can set how long with `JOB_DATA_RETENTION_DAYS`. Owners and admins can see job ends, tokens and cost by day, and by Batch or label, on the dashboard's Usage page or with `GET /usage`.
 
 Owners and admins can set a monthly spend limit on the dashboard's Usage page. Jobs that might go over it wait, and running ones finish. Costs are estimates from list prices, so set a limit at your provider too.
 

@@ -471,7 +471,7 @@ function pruneAfterOf(
 /**
  * How long a failed or cancelled job can be resumed. Meanwhile its Runner keeps its files, which
  * nothing else bounds: a week covers a weekend and the days to notice, and is how long an unused
- * upload is held too.
+ * upload is held too. The least `JOB_DATA_RETENTION_DAYS` must stay above it.
  */
 const RESUMABLE_FOR = Duration.days(7);
 
@@ -2229,6 +2229,7 @@ export const archiveJobs = Effect.gen(function* () {
       .select(["j.id", "j.runId"])
       .where("j.status", "in", FINAL_STATUSES)
       .where("j.archiveSha256", "is", null)
+      .where("j.prunedAt", "is", null)
       // An hour after the deadline, as the instance that allows a resume may have a slower clock.
       .where((eb) => eb(resumableUntilOf(resumableJobOf(eb), hourAgo()), "is", null))
       .where((eb) =>

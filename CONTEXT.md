@@ -114,7 +114,7 @@ A file a job's agent leaves for the caller beside its output, at its path in the
 _Avoid_: output file, attachment
 
 **Pruning**:
-The permanent deletion, some days after a job ended, of the job's bulky data: its input, Input files, events and artifacts. The hub's `JOB_DATA_RETENTION_DAYS` says how many, or that it never happens. The job itself stays, with its output or failure message, until somebody deletes it.
+The permanent deletion of a finished job's bulky data, its input, Input files, events and artifacts, as many days after its end as the hub's operator chose, if ever. The job itself stays, with its output or failure message, until somebody deletes it.
 _Avoid_: expiry, archiving (the data is gone, not moved), deletion (of the whole job)
 
 **Archive**:

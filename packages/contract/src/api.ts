@@ -337,7 +337,7 @@ const jobBaseSchema = z.object({
   resumableUntil: z.optional(z.date()),
   /**
    * When the hub prunes a finished job, to within about an hour: as many days after it recorded the
-   * job's end as its operator set, started afresh by a resume and its next end. Pruning deletes the
+   * job's end as the hub is set to, started afresh by a resume and its next end. Pruning deletes the
    * job's bulky data for good: its input, Input files, events and artifacts. Absent while the job is
    * not finished, once it is pruned, and where the hub keeps finished jobs whole.
    */

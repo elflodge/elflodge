@@ -137,7 +137,8 @@ export type S3Settings = Extract<Config.Success<typeof fileStore>, { kind: "buck
 
 /**
  * How many days after its end a finished job keeps its input, files and events, 0 for as long as the
- * job. At least 8: a job can be resumed for 7, and needs them for that.
+ * job. At least 8: a job can be resumed for 7 (`RESUMABLE_FOR`), and needs them for that. A century at
+ * most, as a date too far back cannot be written.
  */
 const jobDataRetentionDays = Config.Int("JOB_DATA_RETENTION_DAYS").pipe(
   Config.mapEffect((days) =>

@@ -24,6 +24,7 @@ export const sweep = Effect.validate(
     // the job then being archived stays as it was for the next sweep.
     archiveJobs,
   ],
+  // Typed, as inference takes the services of the first step for those of all.
   (step: Effect.Effect<void, unknown, Db | FileStore | JobDataRetention>) => Effect.sandbox(step),
   { discard: true },
 );
