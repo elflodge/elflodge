@@ -72,6 +72,7 @@ import {
   type HookApi,
   type HookRegistration,
   hookTask,
+  InboxDoc,
   LiveDoc,
   type LiveRun,
   type LiveState,
@@ -579,7 +580,9 @@ class Workers {
       if (message.type !== "read") {
         try {
           if (message.type === "registerProvider")
-            found.providers.register(message.name, message.config, message.customStream);
+            found.providers.register(message.name, message.config, message);
+          else if (message.type === "registerProviderObject")
+            found.providers.registerObject(message.provider);
           else found.providers.unregister(message.name);
           reply({ type: "value", value: undefined });
         } catch (error) {
@@ -1583,12 +1586,27 @@ class AttachedConversation {
     }
     await this.#awaitQueued(context);
     // A check can take minutes, such as a test run, and ends here with the run or the Harness.
-    const { entries, continues } = await awaitWithContext(
+    const { entries, continues, canContinue } = await awaitWithContext(
       this.#rpc.beforeSettle(this.#route),
       context,
     );
-    this.#continues = continues;
-    return { entries: entries.map(boundaryEntry), continues };
+    this.#continues = continues && canContinue;
+    if (continues && !canContinue && !(await this.#inputQueued(context))) {
+      // As Pi reports it, and ends the run.
+      this.#reportFailure(
+        "agent_before_settle",
+        new Error("agent_before_settle requested continuation without runnable model context"),
+      );
+    }
+    return { entries: entries.map(boundaryEntry), continues: this.#continues };
+  }
+
+  /** Whether an input waits for the run to end, such as a message its handlers sent, to start another. */
+  async #inputQueued(context: Context) {
+    await this.#writes;
+    const { harness, conversation } = this.#options;
+    const inbox = await harness.snapshot(InboxDoc, conversation.id, context);
+    return inbox?.items.some((item) => item.mode !== "write") ?? false;
   }
 
   /**

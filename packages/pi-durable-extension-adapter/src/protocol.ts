@@ -3,12 +3,20 @@ import type { MessagePort } from "node:worker_threads";
 import type { JsonValue } from "@earendil-works/chord/json";
 import type {
   Api,
+  ApiKeyCredential,
   AssistantMessage,
   AssistantMessageEvent,
+  AuthCheck,
+  AuthResult,
   Message,
   Model,
+  ModelAuth,
+  ModelsPublication,
+  OAuthAuth,
+  OAuthCredential,
   Provider,
-  SimpleStreamOptions,
+  RefreshModelsContext,
+  StreamOptions,
   TranscriptContext,
 } from "@earendil-works/pi-ai";
 import type {
@@ -140,8 +148,10 @@ export interface DispatchFunctions {
 export interface Settlement {
   /** What they add to the conversation. */
   readonly entries: readonly BoundaryEntry[];
-  /** Whether the run goes on instead of ending with its answer. */
+  /** Whether they ask for the run to go on instead of ending with its answer. */
   readonly continues: boolean;
+  /** Whether what they add gives the model something to answer. */
+  readonly canContinue: boolean;
 }
 
 /** What handlers may add at a run's end: Pi's also take a context edit or a compaction. */
@@ -201,20 +211,62 @@ export function toJson(value: unknown): JsonValue | undefined {
 /** Values for the flags extensions register, by name, as Pi's command line gives them. */
 export type Flags = Readonly<Record<string, boolean | string>>;
 
-/** Provider fields the adapter refuses: Pi calls their code on the host, but it lives in the worker. */
+/** Provider settings the adapter refuses: Pi calls their code on the host, but it lives in the worker. */
 export const unsupportedProviderFields = [
   "oauth",
   "images",
   "classifiers",
-  "refreshModels",
   "getDefaultModelId",
 ] as const;
 
 /** Pi composes these provider settings on the host. Executable implementations stay in the worker. */
 export type ProviderSettings = Omit<
   ProviderConfig,
-  "streamSimple" | (typeof unsupportedProviderFields)[number]
+  "streamSimple" | "refreshModels" | (typeof unsupportedProviderFields)[number]
 >;
+
+/** The models a provider object lists, which Pi reads synchronously, as it last gave them. */
+export interface ProviderModels {
+  readonly chat: ReturnType<Provider["getModels"]>;
+  /** Every type of model, when the object lists more than chat models. */
+  readonly all?: ReturnType<NonNullable<Provider["getAllModels"]>>;
+  readonly defaultId?: string;
+}
+
+/**
+ * Parts of a provider object that never run in the worker. A copy of the app's provider, as an
+ * extension makes to change how one of Pi's own streams, keeps the app's; another has none.
+ */
+export const hostProviderParts = [
+  "filterModels",
+  "filterAllModels",
+  "classify",
+  "classifierApis",
+  "generateImages",
+  "imageApis",
+  "fetchDeferred",
+  "cancelDeferred",
+] as const;
+
+/** A provider an extension registered as an object, as values: its functions stay in the worker. */
+export interface ProviderObject extends Pick<
+  Provider,
+  "id" | "name" | "baseUrl" | "headers" | "chatApis" | "refreshModelsAuth"
+> {
+  readonly models: ProviderModels;
+  readonly apiKey?: { readonly name: string; readonly check: boolean; readonly login: boolean };
+  readonly oauth?: Omit<OAuthAuth, "login" | "refresh" | "toAuth">;
+  /** Whether it can refresh its models. */
+  readonly refreshes: boolean;
+  /** The parts it has that stay on the host. */
+  readonly hostParts: readonly (typeof hostProviderParts)[number][];
+}
+
+/** What a refresh of a provider's models is given, without what the worker adds itself. */
+export type ModelsRefresh = Omit<RefreshModelsContext, "publish" | "signal">;
+
+/** The models a provider registered with settings lists after a refresh. */
+export type RefreshedSettings = Awaited<ReturnType<NonNullable<ProviderConfig["refreshModels"]>>>;
 
 type StreamHook = "onPayload" | "onResponse" | "onProviderStreamEvent";
 
@@ -223,7 +275,7 @@ type StreamHook = "onPayload" | "onResponse" | "onProviderStreamEvent";
  * (`cancelProvider`).
  */
 export type WorkerStreamOptions = Omit<
-  SimpleStreamOptions,
+  StreamOptions,
   StreamHook | "fetch" | "telemetry" | "signal"
 > &
   Partial<Record<StreamHook, boolean>>;
@@ -243,10 +295,49 @@ export interface WorkerFunctions extends DispatchFunctions {
     key: string,
     name: string,
     request: number,
+    kind: "stream" | "streamSimple",
     model: Model<Api>,
     context: TranscriptContext,
     options: WorkerStreamOptions,
   ): Promise<AssistantMessage>;
+  /**
+   * What Pi asks a provider object beside its streams. `request` names each as it does a model
+   * request, for `cancelProvider` and for what the object asks back (`providerEnv`,
+   * `providerFileExists`, `publishProviderModels`).
+   */
+  checkProviderKey(
+    key: string,
+    name: string,
+    request: number,
+    credential: ApiKeyCredential | undefined,
+  ): Promise<AuthCheck | undefined>;
+  resolveProviderKey(
+    key: string,
+    name: string,
+    request: number,
+    credential: ApiKeyCredential | undefined,
+  ): Promise<AuthResult | undefined>;
+  renewProviderSignIn(
+    key: string,
+    name: string,
+    request: number,
+    credential: OAuthCredential,
+  ): Promise<OAuthCredential>;
+  providerSignInAuth(key: string, name: string, credential: OAuthCredential): Promise<ModelAuth>;
+  /** Returns the models the object lists now, when it published any, as Pi has it do with new ones. */
+  refreshProviderObject(
+    key: string,
+    name: string,
+    request: number,
+    refresh: ModelsRefresh,
+  ): Promise<ProviderModels | undefined>;
+  /** `refreshModels` of a provider registered with settings. */
+  refreshProviderSettings(
+    key: string,
+    name: string,
+    request: number,
+    refresh: ModelsRefresh,
+  ): Promise<RefreshedSettings>;
   executeTool(key: string, callId: string, name: string, args: unknown): Promise<ToolResult>;
   cancelTool(key: string, callId: string): void;
   /** Aborts the signal a model request's provider was given; a request already done is ignored. */
@@ -294,16 +385,24 @@ export interface HostFunctions {
   providerEvent(request: number, event: AssistantMessageEvent): void;
   providerPayload(
     request: number,
-    ...args: Parameters<NonNullable<SimpleStreamOptions["onPayload"]>>
+    ...args: Parameters<NonNullable<StreamOptions["onPayload"]>>
   ): Promise<unknown>;
   providerResponse(
     request: number,
-    ...args: Parameters<NonNullable<SimpleStreamOptions["onResponse"]>>
+    ...args: Parameters<NonNullable<StreamOptions["onResponse"]>>
   ): Promise<void>;
   providerStreamEvent(
     request: number,
-    ...args: Parameters<NonNullable<SimpleStreamOptions["onProviderStreamEvent"]>>
+    ...args: Parameters<NonNullable<StreamOptions["onProviderStreamEvent"]>>
   ): Promise<void>;
+  /** The environment and files as the app's models see them, for a provider object's keys. */
+  providerEnv(request: number, name: string): Promise<string | undefined>;
+  providerFileExists(request: number, path: string): Promise<boolean>;
+  /** Stores a refreshed catalog; whether the refresh is still the latest, so its models count. */
+  publishProviderModels(
+    request: number,
+    publication: Omit<ModelsPublication, "update">,
+  ): Promise<boolean>;
   setModel(key: string, model: Model<Api>): Promise<boolean>;
   /**
    * `pi.exec`; `id` names the command for `cancelExec`. An `AbortSignal` stays in its thread, so
@@ -374,6 +473,13 @@ export type JournalMessage =
       readonly name: string;
       readonly config: ProviderSettings;
       readonly customStream: boolean;
+      /** The settings have `refreshModels`, which the worker serves. */
+      readonly refreshes: boolean;
+    }
+  | {
+      readonly type: "registerProviderObject";
+      readonly key: string;
+      readonly provider: ProviderObject;
     }
   | { readonly type: "unregisterProvider"; readonly key: string; readonly name: string }
   | { readonly type: "act"; readonly key: string; readonly action: Action }

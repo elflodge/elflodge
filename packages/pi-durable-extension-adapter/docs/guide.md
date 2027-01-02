@@ -40,9 +40,15 @@ import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 const models = await ModelRuntime.create();
 ```
 
+Some extensions fetch their list of models. They do when your app asks for it, once they are attached:
+
+```ts
+await models.refresh({ allowNetwork: true });
+```
+
 Conversations on one `ModelRuntime` share its providers, with their URLs and credentials. To keep them apart, give each conversation its own Harness and `ModelRuntime`.
 
-If requests must always go through a gateway, set it up in your app, not in an extension. When an extension that set one up crashes, requests use your app's own settings for that provider until it is back.
+If requests must always go through a gateway, set it up in your app, not in an extension. When an extension that set one up crashes, requests use your app's own settings for that provider until it is back. An extension that brings a whole provider object can't replace a provider your app registered: `attach` reports it in `errors`.
 
 ## Use MCP servers
 
@@ -140,7 +146,7 @@ Anything not listed does nothing or throws an error.
 - **Runs:** `before_agent_start`, which can add messages and system prompt text, and `input`, `agent_start`, `turn_start`, `message_end`, `turn_end`, `agent_end`, `agent_settled`, and `agent_before_settle`, which can send the agent back to work
 - **Sessions:** `session_start`, `session_shutdown`, `session_before_compact`, `session_compact`, `session_compact_failed`
 - **State and messages:** `appendEntry`, `sendMessage`, `sendUserMessage`, and everything `ctx.sessionManager` reads, for a session without a file, name or labels
-- **Models:** `registerProvider(name, config)`, `unregisterProvider`, `ctx.model`, `ctx.thinkingLevel`, `setModel`, `getThinkingLevel`, `setThinkingLevel`, `model_select`, `thinking_level_select`, and `ctx.modelRegistry` to look up models and credentials, but not to call models
+- **Models:** `registerProvider` with settings or a provider object, `refreshModels`, `unregisterProvider`, `ctx.model`, `ctx.thinkingLevel`, `setModel`, `getThinkingLevel`, `setThinkingLevel`, `model_select`, `thinking_level_select`, and `ctx.modelRegistry` to look up models and credentials, but not to call models
 - **The rest:** `exec`, `events`, `registerFlag`, `getFlag`, `ctx.cwd`, `ctx.compact()`, `ctx.abort()`, `ctx.isIdle()`, `ctx.getContextUsage()`
 
 ### What differs from Pi
@@ -159,4 +165,4 @@ Anything not listed does nothing or throws an error.
 - Commands, shortcuts, dialogs and other UI
 - Session names, labels and `ctx.shutdown()`
 - `appendUsage`
-- Provider objects, virtual models, provider sign-in, image generation and model discovery (`refreshModels`)
+- Virtual models, image generation, and signing in to a provider an extension adds

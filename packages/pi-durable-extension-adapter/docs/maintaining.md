@@ -10,6 +10,7 @@ The adapter uses files of `pi-coding-agent` that Pi doesn't export, so it pins o
 2. Read the release notes of `pi-coding-agent` and `pi-durable` for:
    - new extension events, methods and tool fields, to support or list as unsupported in the docs
    - new provider fields that hold functions: add those to `unsupportedProviderFields` in `src/protocol.ts`, as a function can't be sent from the worker
+   - new members of pi-ai's `Provider`: serve them in `src/worker-providers.ts`, or add them to `hostProviderParts`, which leaves them to the app's provider
    - anything a workaround was waiting for, which the last paragraph of ADR 0038 lists
 3. Run `vp check` and `vp test` here. They catch a moved file or a changed type.
 4. Compare by hand what they can miss:

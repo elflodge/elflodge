@@ -4,7 +4,6 @@ import { workerData as startData } from "node:worker_threads";
 
 import type {
   ExecOptions,
-  ProviderConfig,
   SessionBeforeCompactEvent,
   SessionBoundaryDraft,
   SessionHeader,
@@ -39,6 +38,7 @@ import type {
   ModelRegistryFacade,
   ReadonlySessionManager,
 } from "./runtime.ts";
+import { describeProvider, InstanceProviders } from "./worker-providers.ts";
 
 // An extension worker: one instance of every extension per conversation it hosts, keyed by the
 // host's route for that opening. Modules load once per worker; factories run per instance.
@@ -65,9 +65,6 @@ interface Opened extends Instance {
   readonly sessionId: string;
   /** Aborted at close, after which the instance's writes are dropped. */
   readonly life: AbortController;
-  readonly providerStreams: Map<string, NonNullable<ProviderConfig["streamSimple"]>>;
-  /** Model requests the host can still cancel, by the host's request ID. */
-  readonly providerRequests: Map<number, AbortController>;
   readonly running: Map<string, AbortController>;
   /** Calls whose `tool_execution_start` was emitted, with the arguments it gave. */
   readonly started: Map<string, unknown>;
@@ -78,6 +75,8 @@ interface Opened extends Instance {
 }
 
 const instances = new Map<string, Opened>();
+/** What each instance's extensions registered as model providers, from the start of its opening. */
+const providers = new Map<string, InstanceProviders>();
 /**
  * The instance that releases each session's resources at its close, by session ID: the latest one
  * whose opening started. An earlier instance of the same conversation can still be open here, its
@@ -133,6 +132,12 @@ function instanceFor(key: string): Opened {
   return found;
 }
 
+function providersFor(key: string): InstanceProviders {
+  const found = providers.get(key);
+  if (!found) throw new Error(`No extensions are open for conversation ${key}`);
+  return found;
+}
+
 function runnerFor(key: string) {
   return instanceFor(key).runner;
 }
@@ -169,38 +174,48 @@ const functions: WorkerFunctions = {
       if (!life.signal.aborted) act(key, action);
     };
     const prompts = new Set<Promise<void>>();
-    const providerStreams: Opened["providerStreams"] = new Map();
+    const registered = new InstanceProviders(host);
+    providers.set(key, registered);
     const opening = runtime.createInstance(extensions, {
       cwd,
       flags,
       registerProvider(name, config) {
         life.signal.throwIfAborted();
-        // Refused before anything registers. refreshModels in particular: Pi calls it right after each
-        // registration and when the app refreshes, and the adapter does not bridge those calls to the
-        // worker, so dropping it silently would leave a provider that discovers its models with none.
+        // Refused before anything registers, as dropping one silently would leave a provider that
+        // does not do what its extension relies on.
         for (const field of unsupportedProviderFields) {
           if (config[field] !== undefined)
             throw new Error(
               `registerProvider: ${field} is not supported by pi-durable-extension-adapter`,
             );
         }
-        const { streamSimple, ...settings } = config;
-        if (streamSimple !== undefined && typeof streamSimple !== "function")
+        if (config.streamSimple !== undefined && typeof config.streamSimple !== "function")
           throw new TypeError("registerProvider: streamSimple must be a function");
+        // Its functions stay here; Pi takes a field that is undefined as left out.
+        const settings = { ...config, streamSimple: undefined, refreshModels: undefined };
         journalRequest({
           type: "registerProvider",
           key,
           name,
           config: settings,
-          customStream: !!streamSimple,
+          customStream: config.streamSimple !== undefined,
+          refreshes: config.refreshModels !== undefined,
         });
-        // Pi merges defined fields on re-registration. A settings-only change keeps the handler.
-        if (streamSimple) providerStreams.set(name, streamSimple);
+        registered.setSettings(name, config);
+      },
+      registerNativeProvider(provider) {
+        life.signal.throwIfAborted();
+        journalRequest({
+          type: "registerProviderObject",
+          key,
+          provider: describeProvider(provider),
+        });
+        registered.setObject(provider);
       },
       unregisterProvider(name) {
         life.signal.throwIfAborted();
         journalRequest({ type: "unregisterProvider", key, name });
-        providerStreams.delete(name);
+        registered.delete(name);
       },
       actions: {
         sendMessage: (...args) => send({ type: "sendMessage", args }),
@@ -279,6 +294,7 @@ const functions: WorkerFunctions = {
     // An opening that fails releases the session now: an earlier instance still here is one the
     // host let go of, whose close passed its time limit and may never end.
     void opening.catch(() => {
+      providers.delete(key);
       for (const failure of releaseSessionResources(key, sessionId)) void host.error(key, failure);
     });
     const instance = await opening;
@@ -286,8 +302,6 @@ const functions: WorkerFunctions = {
       ...instance,
       sessionId,
       life,
-      providerStreams,
-      providerRequests: new Map(),
       running: new Map(),
       started: new Map(),
       durations: new Map(),
@@ -300,39 +314,13 @@ const functions: WorkerFunctions = {
     };
   },
   registrations: (key) => registrations(instanceFor(key)),
-  async streamProvider(key, name, request, model, context, options) {
-    const { providerStreams, providerRequests } = instanceFor(key);
-    // Before anything that waits, so a cancel the host sends after this call finds it.
-    const controller = new AbortController();
-    providerRequests.set(request, controller);
-    let waiting = false;
-    try {
-      const streamSimple = providerStreams.get(name);
-      if (!streamSimple)
-        throw new Error(`No stream handler registered for provider ${name} in this conversation`);
-      const { onPayload, onResponse, onProviderStreamEvent, ...settings } = options;
-      const stream = streamSimple(model, context, {
-        ...settings,
-        signal: controller.signal,
-        ...(onPayload && {
-          onPayload: (...args) => host.providerPayload(request, ...args),
-        }),
-        ...(onResponse && {
-          onResponse: (...args) => host.providerResponse(request, ...args),
-        }),
-        ...(onProviderStreamEvent && {
-          onProviderStreamEvent: (...args) => host.providerStreamEvent(request, ...args),
-        }),
-      });
-      for await (const event of stream) await host.providerEvent(request, event);
-      const message = await stream.result();
-      // Its provider may keep its query open for the tools' results, as pi-claude-bridge does.
-      waiting = message.stopReason === "toolUse";
-      return message;
-    } finally {
-      if (!waiting) providerRequests.delete(request);
-    }
-  },
+  streamProvider: (key, ...request) => providersFor(key).stream(...request),
+  checkProviderKey: (key, ...request) => providersFor(key).checkKey(...request),
+  resolveProviderKey: (key, ...request) => providersFor(key).resolveKey(...request),
+  renewProviderSignIn: (key, ...request) => providersFor(key).renewSignIn(...request),
+  providerSignInAuth: (key, ...request) => providersFor(key).signInAuth(...request),
+  refreshProviderObject: (key, ...request) => providersFor(key).refreshObject(...request),
+  refreshProviderSettings: (key, ...request) => providersFor(key).refreshSettings(...request),
   emit: (key, event) => runnerFor(key).emit(event),
   // In Pi's order: `tool_execution_start` with the arguments as the model sent them, before
   // `tool_call`, as a copy that `tool_call` handlers' edits leave alone; `tool_execution_end` with the result `tool_result` handlers made.
@@ -458,17 +446,10 @@ const functions: WorkerFunctions = {
       { type: "agent_before_settle", outcome: "completed" },
       preview,
     );
-    if (settled.continue && !settled.context.canContinue) {
-      // As Pi reports it, and ends the run.
-      void host.error(key, {
-        source: "<boundary>",
-        event: "agent_before_settle",
-        message: "agent_before_settle requested continuation without runnable model context",
-      });
-    }
     return {
       entries: settled.entries.map(supportedEntry),
-      continues: settled.continue && settled.context.canContinue,
+      continues: settled.continue,
+      canContinue: settled.context.canContinue,
     };
   },
   async beforeCompact(key, compaction) {
@@ -574,13 +555,7 @@ const functions: WorkerFunctions = {
   },
   cancelProvider(request, reason) {
     // The host numbers requests across the worker, so one instance at most has this one.
-    for (const { providerRequests } of instances.values()) {
-      const controller = providerRequests.get(request);
-      if (!controller) continue;
-      providerRequests.delete(request);
-      controller.abort(deserializeError(reason));
-      return;
-    }
+    for (const each of providers.values()) if (each.cancel(request, reason)) return;
   },
   async close(key) {
     const found = instances.get(key);
@@ -596,8 +571,8 @@ const functions: WorkerFunctions = {
     } finally {
       instances.delete(key);
       found.life.abort();
-      for (const controller of found.providerRequests.values()) controller.abort();
-      found.providerRequests.clear();
+      providers.get(key)?.close();
+      providers.delete(key);
       for (const failure of releaseSessionResources(key, found.sessionId)) {
         void host.error(key, failure);
       }
