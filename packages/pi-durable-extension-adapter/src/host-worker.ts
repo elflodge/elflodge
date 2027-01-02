@@ -379,10 +379,16 @@ const functions: WorkerFunctions = {
     runtime.convertToLlm(await runnerFor(key).emitContext(messages)),
   providerRequest: (key, payload) => runnerFor(key).emitBeforeProviderRequest(payload),
   input: (key, ...args) => runnerFor(key).emitInput(...args),
-  async agentStart(key, trigger, cwd, activeTools) {
+  async agentStart(key, trigger, cwd, activeTools, systemPrompt) {
     const runner = runnerFor(key);
     const selectedTools = [...activeTools];
-    const started = await runner.emitBeforeAgentStart(trigger, { cwd, selectedTools });
+    const started = await runner.emitBeforeAgentStart(trigger, {
+      cwd,
+      selectedTools,
+      // Handlers add to the prompt they are shown and return it whole. Pi takes an empty one as
+      // none and shows its own coding prompt, which would then replace the app's.
+      customPrompt: systemPrompt || "\n",
+    });
     const options = started.systemPromptOptions;
     const sections = promptSections(options, (name) =>
       // Pi fails the run before `agent_start`; a request's hook cannot, so the section is left out.
@@ -397,6 +403,7 @@ const functions: WorkerFunctions = {
     return {
       messages: started.messages,
       sections,
+      ...(options.forceSystemPrompt !== undefined && { systemPrompt: options.forceSystemPrompt }),
       // With the tools as they are now, which a handler may have just registered.
       ...(edited && {
         selection: { names: options.selectedTools, registrations: registrations(instanceFor(key)) },

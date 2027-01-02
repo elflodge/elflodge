@@ -44,6 +44,52 @@ Conversations on one `ModelRuntime` share its providers, with their URLs and cre
 
 If requests must always go through a gateway, set it up in your app, not in an extension. When an extension that set one up crashes, requests use your app's own settings for that provider until it is back.
 
+## Use MCP servers
+
+Connect your app's own MCP servers to pi-durable directly, with Pi's MCP client (`npm install @earendil-works/pi-mcp`). One connection then serves every conversation:
+
+```ts
+import { defineExtension, defineTool } from "@earendil-works/pi-durable";
+import {
+  createMcpToolName,
+  McpClient,
+  normalizeMcpInputSchema,
+  StreamableHttpTransport,
+  toMcpModelContent,
+} from "@earendil-works/pi-mcp";
+
+const client = new McpClient({ name: "my-app", version: "1.0.0" });
+await client.connect(new StreamableHttpTransport({ url: "https://example.com/mcp" }));
+
+const tools = (await client.listTools()).map((tool) =>
+  defineTool({
+    name: createMcpToolName("docs", tool.name),
+    description: tool.description ?? tool.name,
+    parameters: normalizeMcpInputSchema(tool.inputSchema),
+    execute: async (args: Record<string, unknown>, _api, context) => {
+      const result = await client.callTool(tool.name, args, { signal: context.abortSignal });
+      return { output: await toMcpModelContent("docs", result), isError: result.isError === true };
+    },
+  }),
+);
+const docs = defineExtension({ name: "docs", tools });
+```
+
+Install it with `registry.install(docs)`, and open your Harness with `settings: { extensions: [docs] }`. For a server that runs as a local program, use `StdioTransport` instead. If the connection closes, calls fail until you connect a new client.
+
+### Servers that extensions bring
+
+An extension that calls `registerMcpServer` needs Pi's own MCP extension beside it. Save this as `mcp.ts` and add `"./mcp.ts"` to `sources`:
+
+```ts
+import { createMcpExtension } from "@earendil-works/pi-coding-agent";
+
+// Only the servers extensions register, not those in your own mcp.json.
+export default createMcpExtension({ loadConfig: () => ({ servers: [], errors: [] }) });
+```
+
+The model finds these tools through pi-durable's tool search or code mode, so install `createToolSearchExtension()` or `createCodemodeExtension()` as you did `docs`. Each conversation opens its own connections and starts its own copy of a local server. Servers that need you to sign in with `/mcp login`, such as Postman's, offer no tools, since commands don't run here.
+
 ## Use subagents
 
 A subagent is also offered its parent's extension tools, but those only work once you attach it too. To run it without extensions instead:
@@ -64,7 +110,7 @@ Anything not listed does nothing or throws an error.
 
 ### What works
 
-- **Tools:** `registerTool`, `getActiveTools`, `setActiveTools`, `getAllTools`
+- **Tools:** `registerTool`, `getActiveTools`, `setActiveTools`, `getAllTools`, and `registerMcpServer` with [Pi's MCP extension](#servers-that-extensions-bring)
 - **Tool events:** `tool_call` and `tool_result`, which can block or change any tool call, your app's own included, and `tool_execution_start`, `tool_execution_update`, `tool_execution_end`
 - **Requests:** `context`, `context_with_system`, `before_provider_request`
 - **Runs:** `input`, `before_agent_start`, `agent_start`, `turn_start`, `message_end`, `turn_end`, `agent_end`, `agent_settled`
@@ -75,9 +121,8 @@ Anything not listed does nothing or throws an error.
 
 ### What differs from Pi
 
-- **System prompt:** pi-durable builds it, so a `systemPrompt` returned from `before_agent_start` is ignored. Add to it with `sections`, `appendSystemPrompt` or `promptGuidelines`.
 - **Tools changed in `before_agent_start`** are offered from the next request.
-- **Arguments** are validated before `prepareArguments` runs, so it can't repair a call that doesn't match the schema.
+- **`prepareArguments`** runs after the arguments are validated, so it can't rename or fill in fields. Lists and objects sent as JSON text are repaired before that.
 - **Module-level state** is shared by the conversations on a worker. Keep a conversation's state inside the extension's factory.
 - **`message_end`** runs for the model's responses only. What `message_end` and `turn_end` handlers return is ignored.
 - **`agent_settled`** runs after every run, even when more input is queued.
@@ -87,5 +132,5 @@ Anything not listed does nothing or throws an error.
 
 - Commands, shortcuts, dialogs and other UI
 - Session names, labels and `ctx.shutdown()`
-- `appendUsage` and `registerMcpServer`
+- `appendUsage`
 - Provider objects, virtual models, provider sign-in, image generation and model discovery (`refreshModels`)

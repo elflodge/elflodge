@@ -8,7 +8,7 @@ import {
   BACKGROUND_CONTEXT as context,
   withAbortSignal,
 } from "@earendil-works/chord/context";
-import { createModels, type Message } from "@earendil-works/pi-ai";
+import { createModels, getCurrentSystemPrompt, type Message } from "@earendil-works/pi-ai";
 import {
   fauxAssistantMessage,
   fauxProvider,
@@ -765,6 +765,62 @@ test("closing a conversation's extensions releases what providers keep for its s
   const provider = await harness.snapshot(ProviderDoc, closed.conversation.id, context);
   const released = await readFile(log, "utf8").catch(() => "");
   expect(released.split("\n").filter(Boolean)).toEqual([provider?.sessionId]);
+});
+
+test("a system prompt an extension returns replaces the app's in every request of the run, and keeps its tools", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "pi-durable-extension-adapter-"));
+  onTestFinished(() => rm(dir, { recursive: true, force: true }));
+  const host = startExtensionHost({ prepared: preparedWith("system-prompt.ts") });
+  onTestFinished(() => host.close());
+
+  const faux = fauxProvider();
+  const models = createModels();
+  models.setProvider(faux.provider);
+  const model = faux.getModel();
+  const requests: (readonly Message[])[] = [];
+  faux.setResponses([
+    (request) => {
+      requests.push(request.messages);
+      return fauxAssistantMessage([fauxToolCall("stock", {})], { stopReason: "toolUse" });
+    },
+    (request) => {
+      requests.push(request.messages);
+      return fauxAssistantMessage([fauxText("Done.")]);
+    },
+  ]);
+  const stock = defineTool({
+    name: "stock",
+    description: "List the stock",
+    parameters: { type: "object", properties: {} },
+    execute: async () => ({ output: [{ type: "text", text: "milk" }] }),
+  });
+  const registry = createRegistry();
+  const app = defineExtension({ name: "app", tools: [stock] });
+  registry.install(app);
+  const harness = await Harness.open(
+    new MemoryStorage(),
+    { models, registry, settings: { extensions: [app] } },
+    context,
+  );
+  onTestFinished(() => harness.close(context));
+  const conversation = await harness.root(context, {
+    agent: {
+      model: { provider: model.provider, modelId: model.id },
+      instructions: "You keep a shop.",
+    },
+  });
+  await host.attach({ harness, conversation, registry, models, cwd: dir }, context);
+
+  await (await conversation.submit({ type: "input", content: "hi" }, context)).wait(context);
+
+  expect(requests).toHaveLength(2);
+  for (const messages of requests) {
+    const prompt = getCurrentSystemPrompt(messages);
+    // The handler was shown the app's own prompt, not the one Pi's coding agent would build.
+    expect(prompt).toMatch(/^<instructions>\nYou keep a shop\.\n<\/instructions>/);
+    expect(prompt).toMatch(/The user likes milk\.$/);
+    expect(offeredTools(messages)).toEqual(["stock"]);
+  }
 });
 
 test("a run's prompt additions reach its later rounds after the host restarts", async () => {
