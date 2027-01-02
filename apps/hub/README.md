@@ -36,7 +36,7 @@ The hub keeps Input files and artifacts in a bucket when `S3_BUCKET` names one, 
 **A bucket**, in Docker or on Workers: its name, in any S3-compatible store. The hub then moves a finished job's input and events from the database to the bucket too. Keep the bucket private and give the hub one of its own, without versioning: a store that keeps old versions keeps deleted files. With it, set:
 
 - `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` (required): keys that may read, write and delete the bucket's objects.
-- `S3_ENDPOINT`: the store's URL; leave it out for AWS S3.
+- `S3_ENDPOINT`: the store's URL; leave it out for AWS S3, except in its China regions: `https://s3.cn-north-1.amazonaws.com.cn`.
 - `S3_REGION`: required for AWS S3; `auto` by default elsewhere, as R2 takes it.
 - `S3_FORCE_PATH_STYLE`: whether the bucket's name goes in the URL's path, `true` by default. Set `false` for a store that takes it only in the host name, such as Railway's.
 

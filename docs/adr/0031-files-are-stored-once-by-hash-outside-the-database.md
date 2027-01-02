@@ -28,7 +28,7 @@ An answer lists each of a job's files to its Runner by path, digest and size, ne
 - **A bucket only**, with an S3 server in the local stack. One store to test, but another service for everyone to run, secure and upgrade.
 - **R2's binding on Workers.** No keys to set, but a second adapter beside the S3 one that Docker needs anyway.
 - **A file store library**, as FlyDrive, Flystorage or Files SDK. The first two do not run on Workers, and the last holds a whole upload in memory. The hub needs three calls, and makes them with `fetch`, signed by `aws4fetch`.
-- **AWS's own client.** It brings about 50 packages and 20 MB of memory for the three calls, and on Node needs another request handler to take a web stream.
+- **AWS's own client.** With what it needs on Node it brings 29 packages and about 20 MB of memory for the three calls: its own request handler there takes no web stream.
 - **Signed URLs, so that bytes pass the hub by.** The hub checks the SHA-256 of what it stores, and a store on a private network is not reachable by callers.
 - **Compressing files.** Text would take a fraction of the space, but the files could not be read with the store's own tools, and many are compressed already.
 - **Naming files by their hash.** A delete that is late, or tried again, could then remove the file of a later upload.
