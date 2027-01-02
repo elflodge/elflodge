@@ -410,7 +410,7 @@ const functions: WorkerFunctions = {
           // Trimmed of the line break Pi was given for an empty prompt.
           systemPrompt ? returned : returned.trimStart(),
           // Pi shows handlers the other sections, but leaves guidelines out of a custom prompt.
-          sections["pi-extensions-rules"],
+          options.sections["rules"] ? undefined : sections["pi-extensions-rules"],
         ]
           .filter(Boolean)
           .join("\n\n"),
