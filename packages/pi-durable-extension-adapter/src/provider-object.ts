@@ -1,44 +1,37 @@
 import type {
-  Api,
-  ApiKeyCredential,
-  AssistantMessageEventStream,
-  AuthCheck,
   AuthContext,
-  AuthResult,
-  Model,
-  ModelAuth,
-  OAuthCredential,
   Provider,
   RefreshModelsContext,
-  StreamOptions,
-  TranscriptContext,
+  StreamFunction,
 } from "@earendil-works/pi-ai";
+import type { BirpcReturn } from "birpc";
 
-import type { ProviderModels, ProviderObject } from "./protocol.ts";
+import {
+  type hostProviderParts,
+  type HostFunctions,
+  type ModelsRefresh,
+  type ProviderModels,
+  type ProviderObject,
+  type WorkerFunctions,
+} from "./protocol.ts";
 
-/** How a stand-in reaches the provider object in the worker. */
-export interface ProviderObjectCalls {
-  check(
-    credential: ApiKeyCredential | undefined,
-    ctx: AuthContext,
-    signal: AbortSignal,
-  ): Promise<AuthCheck | undefined>;
-  resolve(
-    credential: ApiKeyCredential | undefined,
-    ctx: AuthContext,
-    signal: AbortSignal,
-  ): Promise<AuthResult | undefined>;
-  renew(credential: OAuthCredential, signal: AbortSignal): Promise<OAuthCredential>;
-  signInAuth(credential: OAuthCredential): Promise<ModelAuth>;
-  refresh(context: RefreshModelsContext): Promise<ProviderModels | undefined>;
-  stream(
-    kind: "stream" | "streamSimple",
-  ): (
-    model: Model<Api>,
-    context: TranscriptContext,
-    options?: StreamOptions,
-  ) => AssistantMessageEventStream;
+/** What a provider can ask back while the worker answers a call for it. */
+export interface ProviderCall {
+  readonly ctx?: AuthContext;
+  readonly refresh?: RefreshModelsContext;
+  /** Takes the models the provider lists from now on. */
+  readonly list?: (models: ProviderModels) => void;
+  /** Ends the call. */
+  readonly signal?: AbortSignal;
+  /** Whether it is left to end by itself when the conversation closes. */
+  readonly outlives?: boolean;
 }
+
+/** Calls the worker for a provider; `id` names the call there. */
+export type CallWorker = <T>(
+  ask: (rpc: BirpcReturn<WorkerFunctions, HostFunctions>, route: string, id: number) => Promise<T>,
+  call?: ProviderCall,
+) => Promise<T>;
 
 /**
  * The provider Pi holds for an extension's provider object: its models as the object last listed
@@ -49,14 +42,17 @@ export interface ProviderObjectCalls {
 export function providerStandIn(
   object: ProviderObject,
   replaced: Provider | undefined,
-  calls: ProviderObjectCalls,
+  call: CallWorker,
+  stream: (kind: "stream" | "streamSimple") => StreamFunction,
 ): Provider {
   const { id, name, baseUrl, headers, chatApis, apiKey, oauth } = object;
   let { models } = object;
   const own = replaced?.auth;
-  const kept = <Part extends (typeof object.hostParts)[number]>(part: Part) =>
-    object.hostParts.includes(part) ? replaced?.[part] : undefined;
+  const kept: Partial<Pick<Provider, (typeof hostProviderParts)[number]>> = Object.fromEntries(
+    object.hostParts.map((part) => [part, replaced?.[part]]),
+  );
   return {
+    ...kept,
     id,
     name,
     baseUrl,
@@ -68,9 +64,17 @@ export function providerStandIn(
           name: apiKey.name,
           ...(apiKey.login && own?.apiKey?.login && { login: own.apiKey.login.bind(own.apiKey) }),
           ...(apiKey.check && {
-            check: ({ ctx, credential, signal }) => calls.check(credential, ctx, signal),
+            check: ({ ctx, credential, signal }) =>
+              call((rpc, route, request) => rpc.checkProviderKey(route, id, request, credential), {
+                ctx,
+                signal,
+              }),
           }),
-          resolve: ({ ctx, credential, signal }) => calls.resolve(credential, ctx, signal),
+          resolve: ({ ctx, credential, signal }) =>
+            call((rpc, route, request) => rpc.resolveProviderKey(route, id, request, credential), {
+              ctx,
+              signal,
+            }),
         },
       }),
       ...(oauth && {
@@ -84,8 +88,14 @@ export function providerStandIn(
                   `Signing in to "${name}" is not supported by pi-durable-extension-adapter`,
                 ),
               )),
-          refresh: (credential, signal) => calls.renew(credential, signal),
-          toAuth: (credential) => calls.signInAuth(credential),
+          // Pi lets a renewal it started end, and stores it: the token it replaces may be spent.
+          refresh: (credential, signal) =>
+            call((rpc, route, request) => rpc.renewProviderSignIn(route, id, request, credential), {
+              signal,
+              outlives: true,
+            }),
+          toAuth: (credential) =>
+            call((rpc, route) => rpc.providerSignInAuth(route, id, credential)),
         },
       }),
     },
@@ -94,19 +104,29 @@ export function providerStandIn(
     getDefaultModelId: () => models.defaultId,
     ...(object.refreshes && {
       refreshModelsAuth: object.refreshModelsAuth,
-      refreshModels: async (context) => {
-        models = (await calls.refresh(context)) ?? models;
-      },
+      refreshModels: (refresh) =>
+        call(
+          (rpc, route, request) =>
+            rpc.refreshProviderObject(route, id, request, refreshValues(refresh)),
+          { refresh, signal: refresh.signal, list: (listed) => void (models = listed) },
+        ),
     }),
-    filterModels: kept("filterModels"),
-    filterAllModels: kept("filterAllModels"),
-    classify: kept("classify"),
-    classifierApis: kept("classifierApis"),
-    generateImages: kept("generateImages"),
-    imageApis: kept("imageApis"),
-    fetchDeferred: kept("fetchDeferred"),
-    cancelDeferred: kept("cancelDeferred"),
-    stream: calls.stream("stream"),
-    streamSimple: calls.stream("streamSimple"),
+    stream: stream("stream"),
+    streamSimple: stream("streamSimple"),
+  };
+}
+
+/** What of a refresh crosses to the worker. */
+export function refreshValues(context: RefreshModelsContext): ModelsRefresh {
+  const { credential, stored, allowNetwork, force, baseUrl } = context;
+  return { credential, stored, allowNetwork, force, baseUrl };
+}
+
+/** What `provider` lists. */
+export function modelsOf(provider: Provider): ProviderModels {
+  return {
+    chat: provider.getModels(),
+    all: provider.getAllModels?.(),
+    defaultId: provider.getDefaultModelId?.(),
   };
 }

@@ -12,10 +12,10 @@ import {
   hostProviderParts,
   type HostFunctions,
   type ModelsRefresh,
-  type ProviderModels,
   type ProviderObject,
   type WorkerFunctions,
 } from "./protocol.ts";
+import { modelsOf } from "./provider-object.ts";
 
 type Serves<Method extends keyof WorkerFunctions> =
   Parameters<WorkerFunctions[Method]> extends [string, ...infer Rest] ? Rest : never;
@@ -34,6 +34,7 @@ type Host = Pick<
   | "providerEnv"
   | "providerFileExists"
   | "publishProviderModels"
+  | "providerModels"
 >;
 
 /** What one registration left in the worker: the object, or the functions beside the settings. */
@@ -157,14 +158,12 @@ export class InstanceProviders {
     return this.#serve(request, async (signal) => {
       const object = this.#object(name);
       const given = this.#refreshContext(request, refresh, signal);
-      let published = false;
       const publish = async (publication: ModelsPublication) => {
         const current = await given.publish(publication);
-        published ||= current;
+        if (current) await this.#host.providerModels(request, modelsOf(object));
         return current;
       };
       await object.refreshModels?.({ ...given, publish });
-      return published ? modelsOf(object) : undefined;
     });
   }
 
@@ -245,13 +244,5 @@ export function describeProvider(provider: Provider): ProviderObject {
     },
     refreshes: provider.refreshModels !== undefined,
     hostParts: hostProviderParts.filter((part) => provider[part] !== undefined),
-  };
-}
-
-function modelsOf(provider: Provider): ProviderModels {
-  return {
-    chat: provider.getModels(),
-    all: provider.getAllModels?.(),
-    defaultId: provider.getDefaultModelId?.(),
   };
 }

@@ -1,4 +1,4 @@
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -6,7 +6,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 // Sends the agent back once for an answer that does not say the tests passed, as extensions that
 // check unattended work do: it decides at `agent_end` and acts at `agent_before_settle`. Asked to
 // compact there, it returns an entry the adapter does not take. While a `hold` file is in its
-// directory, its check does not end. At the end of the session it saves
+// directory, its check does not end, and an `exit` file there ends its worker once. At the end of the session it saves
 // the events it saw and how the session shows its message.
 export default function extension(pi: ExtensionAPI) {
   const seen: string[] = [];
@@ -22,6 +22,12 @@ export default function extension(pi: ExtensionAPI) {
     if (existsSync(path.join(cwd, "hold"))) {
       writeFileSync(path.join(cwd, "checking"), "");
       await new Promise(() => {});
+    }
+    const exit = path.join(cwd, "exit");
+    if (existsSync(exit)) {
+      rmSync(exit);
+      writeFileSync(path.join(cwd, "checking"), "");
+      process.exit(1);
     }
     seen.push(`settle: ${outcome}, ${context.llmMessages.at(-1)?.role}`);
     if (JSON.stringify(context.llmMessages).includes("compact")) {

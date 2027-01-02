@@ -40,7 +40,7 @@ import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 const models = await ModelRuntime.create();
 ```
 
-Some extensions fetch their list of models. They do when your app asks for it, once they are attached:
+Some extensions fetch their list of models. Ask for it after `attach`, and again after a [crash](#when-an-extension-crashes):
 
 ```ts
 await models.refresh({ allowNetwork: true });
@@ -156,8 +156,8 @@ Anything not listed does nothing or throws an error.
 - **`prepareArguments`** runs after the arguments are validated, so it can't supply a missing required field.
 - **Module-level state** is shared by the conversations on a worker. Keep a conversation's state inside the extension's factory.
 - **`message_end`** runs for the model's responses only. What `message_end` and `turn_end` handlers return is ignored.
-- **`agent_before_settle`** runs when the agent answers, not when a run fails or is aborted, and can add messages but not compact or edit the context. pi-durable's `maxTurns` starts over each time it continues, so set a budget of your own.
-- **`agent_settled`** runs after every run, even when more input is queued.
+- **`agent_before_settle`** isn't called when a run fails or is aborted, and can add messages but not compact or edit the context. pi-durable's `maxTurns` starts over each time it continues, so set a budget of your own.
+- **`agent_before_settle`** and **`agent_settled`** run at the end of each run, and each queued input gets a run of its own. Pi works through the queue first.
 - **`ctx.compact()`** never calls `onComplete` or `onError`. Use `session_compact` and `session_compact_failed` instead.
 
 ### What doesn't work
@@ -165,4 +165,5 @@ Anything not listed does nothing or throws an error.
 - Commands, shortcuts, dialogs and other UI
 - Session names, labels and `ctx.shutdown()`
 - `appendUsage`
-- Virtual models, image generation, and signing in to a provider an extension adds
+- Virtual models
+- Signing in to a provider an extension adds, and its own image generation, classifiers, model filters or deferred responses. A copy of one of Pi's providers keeps Pi's.

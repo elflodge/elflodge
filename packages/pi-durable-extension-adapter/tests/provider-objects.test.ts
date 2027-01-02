@@ -123,10 +123,11 @@ test.each([
   },
 );
 
-test("a provider registered with settings lists the models its refreshModels fetched", async () => {
+test("a provider registered with settings lists the models its refreshModels fetched, also once another conversation attaches", async () => {
   const { models, attach } = await setup();
   const alice = await attach("alice");
   await models.refresh({ allowNetwork: true, providers: ["listed"] });
+  await attach("bob");
   expect(await alice.ask("listed", "fetched")).toMatchObject(
     saying("alice settings unused: hello"),
   );

@@ -235,7 +235,7 @@ export interface ProviderModels {
 
 /**
  * Parts of a provider object that never run in the worker. A copy of the app's provider, as an
- * extension makes to change how one of Pi's own streams, keeps the app's; another has none.
+ * extension makes to change how one of Pi's own streams, keeps the app's; another is refused.
  */
 export const hostProviderParts = [
   "filterModels",
@@ -324,13 +324,13 @@ export interface WorkerFunctions extends DispatchFunctions {
     credential: OAuthCredential,
   ): Promise<OAuthCredential>;
   providerSignInAuth(key: string, name: string, credential: OAuthCredential): Promise<ModelAuth>;
-  /** Returns the models the object lists now, when it published any, as Pi has it do with new ones. */
+  /** Its new models reach the host as it publishes them (`providerModels`). */
   refreshProviderObject(
     key: string,
     name: string,
     request: number,
     refresh: ModelsRefresh,
-  ): Promise<ProviderModels | undefined>;
+  ): Promise<void>;
   /** `refreshModels` of a provider registered with settings. */
   refreshProviderSettings(
     key: string,
@@ -403,6 +403,8 @@ export interface HostFunctions {
     request: number,
     publication: Omit<ModelsPublication, "update">,
   ): Promise<boolean>;
+  /** The models a provider object lists once it has published others. */
+  providerModels(request: number, models: ProviderModels): Promise<void>;
   setModel(key: string, model: Model<Api>): Promise<boolean>;
   /**
    * `pi.exec`; `id` names the command for `cancelExec`. An `AbortSignal` stays in its thread, so
@@ -436,7 +438,6 @@ export interface HostFunctions {
  * history as `ctx.sessionManager` gives it, and its current agent and models.
  */
 export interface Reads {
-  getBranch(fromId?: string): SessionEntry[];
   getEntries(): SessionEntry[];
   getEntry(id: string): SessionEntry | undefined;
   getLeafId(): string | null;

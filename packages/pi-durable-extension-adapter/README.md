@@ -56,7 +56,7 @@ Next: [let extensions run commands](https://github.com/elflodge/elflodge/blob/ma
 
 ## Will my extension work?
 
-Tools, event handlers and saved state work, with [a few exceptions](https://github.com/elflodge/elflodge/blob/main/packages/pi-durable-extension-adapter/docs/guide.md#what-doesnt-work). Tested so far:
+Tools, event handlers, model providers and saved state work, with [a few exceptions](https://github.com/elflodge/elflodge/blob/main/packages/pi-durable-extension-adapter/docs/guide.md#what-doesnt-work). Tested so far:
 
 - **Web:** [`pi-web-access`](https://www.npmjs.com/package/pi-web-access), [`pi-web-search`](https://www.npmjs.com/package/pi-web-search)
 - **MCP:** [`pi-mcp-adapter`](https://www.npmjs.com/package/pi-mcp-adapter), [`pi-mcp-extension`](https://www.npmjs.com/package/pi-mcp-extension)

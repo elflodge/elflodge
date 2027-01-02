@@ -9,12 +9,10 @@ import type {
   Api,
   AssistantMessage,
   AssistantMessageEvent,
-  AssistantMessageEventStream,
-  AuthContext,
   Model,
   Models,
   Provider,
-  RefreshModelsContext,
+  StreamFunction,
   StreamOptions,
   TranscriptContext,
 } from "@earendil-works/pi-ai";
@@ -36,37 +34,32 @@ import ensureError from "ensure-error";
 import {
   serializedFailure,
   type HostFunctions,
-  type ModelsRefresh,
   type ProviderObject,
   type ProviderSettings,
   type WorkerFunctions,
 } from "./protocol.ts";
-import { providerStandIn } from "./provider-object.ts";
+import {
+  modelsOf,
+  providerStandIn,
+  refreshValues,
+  type CallWorker,
+  type ProviderCall,
+} from "./provider-object.ts";
 
-type ProviderRuntime = Pick<
-  ModelRuntime,
-  | "registerProvider"
-  | "registerNativeProvider"
-  | "unregisterProvider"
-  | "getRegisteredProviderConfig"
-  | "getRegisteredNativeProvider"
->;
+const runtimeMethods = [
+  "registerProvider",
+  "registerNativeProvider",
+  "unregisterProvider",
+  "getRegisteredProviderConfig",
+  "getRegisteredNativeProvider",
+  "getAvailableSnapshot",
+] as const;
+type ProviderRuntime = Pick<ModelRuntime, (typeof runtimeMethods)[number]>;
 
 // Duck-typed, not `instanceof ModelRuntime`: the app's ModelRuntime comes from its own copy of the
 // coding agent, which can differ from the exact version this package pins.
 function supportsProviders(models: Models): models is Models & ProviderRuntime {
-  return (
-    "registerProvider" in models &&
-    typeof models.registerProvider === "function" &&
-    "registerNativeProvider" in models &&
-    typeof models.registerNativeProvider === "function" &&
-    "unregisterProvider" in models &&
-    typeof models.unregisterProvider === "function" &&
-    "getRegisteredProviderConfig" in models &&
-    typeof models.getRegisteredProviderConfig === "function" &&
-    "getRegisteredNativeProvider" in models &&
-    typeof models.getRegisteredNativeProvider === "function"
-  );
+  return runtimeMethods.every((name) => typeof Reflect.get(models, name) === "function");
 }
 
 type WorkerRpc = BirpcReturn<WorkerFunctions, HostFunctions>;
@@ -74,8 +67,6 @@ type PendingRequest = {
   event(event: AssistantMessageEvent): void;
   options: StreamOptions;
 };
-/** What a provider object can ask back while it answers the host. */
-type PendingCall = { ctx?: AuthContext; refresh?: RefreshModelsContext };
 
 /**
  * One worker's model requests, by an ID unique on that worker, which its reverse calls and the
@@ -83,7 +74,7 @@ type PendingCall = { ctx?: AuthContext; refresh?: RefreshModelsContext };
  */
 export class ProviderRequests {
   readonly #pending = new Map<number, PendingRequest>();
-  readonly #calls = new Map<number, PendingCall>();
+  readonly #calls = new Map<number, ProviderCall>();
   #next = 0;
 
   readonly callbacks: Pick<
@@ -95,6 +86,7 @@ export class ProviderRequests {
     | "providerEnv"
     | "providerFileExists"
     | "publishProviderModels"
+    | "providerModels"
   > = {
     providerEvent: (id, event) => this.#pending.get(id)?.event(event),
     providerPayload: async (id, payload, model) =>
@@ -108,6 +100,7 @@ export class ProviderRequests {
       (await this.#calls.get(id)?.ctx?.fileExists(path)) ?? false,
     publishProviderModels: async (id, publication) =>
       (await this.#calls.get(id)?.refresh?.publish(publication)) ?? false,
+    providerModels: async (id, models) => this.#calls.get(id)?.list?.(models),
   };
 
   add(request: PendingRequest) {
@@ -116,7 +109,7 @@ export class ProviderRequests {
     return id;
   }
 
-  addCall(call: PendingCall) {
+  addCall(call: ProviderCall) {
     const id = ++this.#next;
     this.#calls.set(id, call);
     return id;
@@ -160,16 +153,10 @@ interface InstalledProvider {
   /** The conversations that registered the provider. */
   readonly sessions: Map<ConversationProviders, Registration>;
   /** Streams a request through the worker of the conversation it is for. */
-  readonly dispatch: (kind: "stream" | "streamSimple") => ProviderStream;
-  readonly streamSimple: ProviderStream;
+  readonly dispatch: (kind: "stream" | "streamSimple") => StreamFunction;
+  readonly streamSimple: StreamFunction;
   readonly refreshModels: NonNullable<ProviderConfig["refreshModels"]>;
 }
-
-type ProviderStream = (
-  model: Model<Api>,
-  context: TranscriptContext,
-  options?: StreamOptions,
-) => AssistantMessageEventStream;
 
 /** The requests a run's provider queries hold open across its tool rounds, cancelled together. */
 interface Parking {
@@ -200,6 +187,8 @@ export class ConversationProviders {
   #worker: ProviderWorker | undefined;
   /** Why the last worker went, for the requests that find none. */
   #gone: Error | undefined;
+  /** The sign-in renewals under way. */
+  readonly #renewals = new Set<Promise<unknown>>();
   readonly #parked = new Map<SubmissionId, Parking>();
   /**
    * Requests of callers other than pi-durable that asked for tools, open until their caller aborts
@@ -289,10 +278,15 @@ export class ConversationProviders {
       throw new Error(
         `Provider "${name}" already serves another conversation without this provider object`,
       );
-    const registration = { stream: true, refreshes: object.refreshes, object };
+    // Dropping one silently would leave a provider that does not do what its extension relies on.
+    const unserved = object.hostParts.filter((part) => entry.replaced?.[part] === undefined);
+    if (unserved.length)
+      throw new Error(
+        `Provider "${name}": ${unserved.join(", ")} not supported by pi-durable-extension-adapter`,
+      );
     if (!entry.object || entry.object.owner === this)
       this.#installObject(runtime, name, entry, object);
-    entry.sessions.set(this, registration);
+    entry.sessions.set(this, { stream: true, refreshes: object.refreshes, object });
     this.#catalog.set(name, entry);
   }
 
@@ -313,50 +307,20 @@ export class ConversationProviders {
     entry: InstalledProvider,
     object: ProviderObject,
   ) {
-    const standIn = providerStandIn(object, entry.replaced, {
-      check: (credential, ctx, signal) =>
-        this.#call(
-          ({ rpc, route }, id) => rpc.checkProviderKey(route, name, id, credential),
-          { ctx },
-          signal,
-        ),
-      resolve: (credential, ctx, signal) =>
-        this.#call(
-          ({ rpc, route }, id) => rpc.resolveProviderKey(route, name, id, credential),
-          { ctx },
-          signal,
-        ),
-      renew: (credential, signal) =>
-        this.#call(
-          ({ rpc, route }, id) => rpc.renewProviderSignIn(route, name, id, credential),
-          {},
-          signal,
-        ),
-      signInAuth: (credential) =>
-        this.#call(({ rpc, route }) => rpc.providerSignInAuth(route, name, credential)),
-      refresh: (refresh) =>
-        this.#call(
-          ({ rpc, route }, id) =>
-            rpc.refreshProviderObject(route, name, id, refreshValues(refresh)),
-          { refresh },
-          refresh.signal,
-        ),
-      stream: entry.dispatch,
-    });
+    const standIn = providerStandIn(object, entry.replaced, this.#call, entry.dispatch);
     runtime.registerNativeProvider(standIn);
     entry.object = { standIn, owner: this };
     entry.current = undefined;
   }
 
-  /** Asks the worker for something a provider does beside streaming, until `signal` or a close. */
-  async #call<T>(
-    ask: (worker: ProviderWorker, id: number) => Promise<T>,
-    call: PendingCall = {},
-    signal?: AbortSignal,
-  ): Promise<T> {
+  /** Asks the worker for something a provider does beside streaming. */
+  readonly #call: CallWorker = async (ask, call = {}) => {
     const worker = this.#worker;
     if (!worker) throw this.#gone ?? new Error("The conversation's extension worker exited");
-    const ended = signal ? AbortSignal.any([signal, this.#life.signal]) : this.#life.signal;
+    const ended = AbortSignal.any([
+      ...(call.signal ? [call.signal] : []),
+      ...(call.outlives ? [] : [this.#life.signal]),
+    ]);
     ended.throwIfAborted();
     const id = worker.requests.addCall(call);
     const cancel = () => {
@@ -364,12 +328,34 @@ export class ConversationProviders {
       void worker.rpc.cancelProvider(id, serializedFailure(ended.reason)).catch(() => {});
     };
     ended.addEventListener("abort", cancel, { once: true });
+    const asked = ask(worker.rpc, worker.route, id);
+    if (call.outlives) this.#renewals.add(asked);
     try {
-      return await awaitWithContext(ask(worker, id), withAbortSignal(ended, BACKGROUND_CONTEXT));
+      return await awaitWithContext(asked, withAbortSignal(ended, BACKGROUND_CONTEXT));
     } finally {
       ended.removeEventListener("abort", cancel);
       worker.requests.delete(id);
+      this.#renewals.delete(asked);
     }
+  };
+
+  /** Resolves once the sign-in renewals under way have ended, which a close of the worker cuts. */
+  async renewed() {
+    await Promise.allSettled(this.#renewals);
+  }
+
+  /** The models Pi has credentials for. */
+  async available(): Promise<readonly Model<Api>[]> {
+    // An object's from Pi's last check, as Pi's own registry reads them all: asking anew would ask
+    // the worker, which waits for this answer.
+    const objects = new Set(
+      [...this.#catalog].flatMap(([name, { object }]) => (object ? [name] : [])),
+    );
+    if (!this.#runtime || !objects.size) return this.#models.getAvailable();
+    const others = this.#models.getProviders().filter(({ id }) => !objects.has(id));
+    const fresh = await Promise.all(others.map(({ id }) => this.#models.getAvailable(id)));
+    const checked = this.#runtime.getAvailableSnapshot();
+    return [...fresh.flat(), ...checked.filter(({ provider }) => objects.has(provider))];
   }
 
   #requireRuntime(call: string) {
@@ -386,6 +372,8 @@ export class ConversationProviders {
         `Provider "${name}" is a native provider of the app; register the extension's under a name of its own`,
       );
     const previous = runtime.getRegisteredProviderConfig(name);
+    // Not through `this`, which a peer's registration would keep past this conversation's close.
+    const catalog = this.#catalog;
     const sessions: InstalledProvider["sessions"] = new Map();
     const dispatch: InstalledProvider["dispatch"] =
       (kind) =>
@@ -395,7 +383,7 @@ export class ConversationProviders {
           async () => {
             // A request can hold this function past a worker's exit, as while Pi prepares its
             // headers, so it routes by the registrations of now.
-            const matches = [...(this.#catalog.get(name)?.sessions ?? [])].filter(
+            const matches = [...(catalog.get(name)?.sessions ?? [])].filter(
               ([session, { stream }]) => stream && session.#sessionId === options.sessionId,
             );
             if (matches.length !== 1) throw unrouted(name, options.sessionId);
@@ -412,15 +400,14 @@ export class ConversationProviders {
       sessions,
       dispatch,
       streamSimple: dispatch("streamSimple"),
-      // By the latest of the conversations that registered one, as Pi keeps the latest settings.
+      // By the first of the conversations that can, as an object's: Pi refreshes at every
+      // registration, and the latest would answer with a list it has not fetched yet.
       refreshModels: async (refresh) => {
-        const session = [...sessions].findLast(([, { refreshes }]) => refreshes)?.[0];
+        const session = [...sessions].find(([, { refreshes }]) => refreshes)?.[0];
         if (!session) throw new Error(`No attached conversation can refresh provider "${name}"`);
         return session.#call(
-          ({ rpc, route }, id) =>
-            rpc.refreshProviderSettings(route, name, id, refreshValues(refresh)),
-          { refresh },
-          refresh.signal,
+          (rpc, route, id) => rpc.refreshProviderSettings(route, name, id, refreshValues(refresh)),
+          { refresh, signal: refresh.signal },
         );
       },
     };
@@ -460,11 +447,7 @@ export class ConversationProviders {
         const { standIn, owner } = entry.object;
         if (owner === this && next?.[1].object) {
           // With the models listed now, which it may have not fetched itself and runs may be using.
-          const models = {
-            chat: standIn.getModels(),
-            all: standIn.getAllModels?.(),
-            defaultId: standIn.getDefaultModelId?.(),
-          };
+          const models = modelsOf(standIn);
           next[0].#installObject(runtime, name, entry, { ...next[1].object, models });
         }
         return;
@@ -693,12 +676,6 @@ export class ConversationProviders {
     this.#held.add(held);
     signal?.addEventListener("abort", aborted, { once: true });
   }
-}
-
-/** What of a refresh crosses to the worker. */
-function refreshValues(context: RefreshModelsContext): ModelsRefresh {
-  const { credential, stored, allowNetwork, force, baseUrl } = context;
-  return { credential, stored, allowNetwork, force, baseUrl };
 }
 
 /** Whether Pi still has what the host registered last under `name`, not something the app did since. */

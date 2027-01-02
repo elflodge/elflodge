@@ -9,7 +9,11 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 // one of Pi's with another stream; and settings that fetch their list.
 export default function extension(pi: ExtensionAPI) {
   let owner = "";
-  pi.on("session_start", (_event, ctx) => void (owner = basename(ctx.cwd)));
+  pi.on("session_start", (_event, ctx) => {
+    owner = basename(ctx.cwd);
+    // Looks models up while its own providers' keys are being read, as an extension that picks one.
+    ctx.modelRegistry.getAvailable();
+  });
   const faux = createFauxCore({
     provider: "objects",
     api: "objects",
@@ -17,6 +21,7 @@ export default function extension(pi: ExtensionAPI) {
   });
   const [echo, fetched] = faux.models;
   let models = [echo];
+  let listed = [echo];
   const answer =
     (label: string): typeof faux.streamSimple =>
     (model, transcript, options) => {
@@ -53,6 +58,9 @@ export default function extension(pi: ExtensionAPI) {
     apiKey: "unused",
     models: [echo],
     streamSimple: answer("settings"),
-    refreshModels: async ({ allowNetwork }) => (allowNetwork ? [echo, fetched] : [echo]),
+    refreshModels: async ({ allowNetwork }) => {
+      if (allowNetwork) listed = [echo, fetched];
+      return listed;
+    },
   });
 }

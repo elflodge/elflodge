@@ -739,9 +739,13 @@ function toolResult(result: {
   };
 }
 
-/** `entry`, unless it edits or compacts the context, which pi-durable takes no part of at a run's end. */
+/**
+ * `entry`, its data as JSON, since what cannot be cloned would end the worker; unless it edits or
+ * compacts the context, which pi-durable takes no part of at a run's end.
+ */
 function supportedEntry(entry: SessionBoundaryDraft): BoundaryEntry {
-  if (entry.type === "custom" || entry.type === "custom_message") return entry;
+  if (entry.type === "custom") return { ...entry, data: toJson(entry.data) };
+  if (entry.type === "custom_message") return { ...entry, details: toJson(entry.details) };
   throw new Error(`A ${entry.type} entry is not supported by pi-durable-extension-adapter`);
 }
 
@@ -770,7 +774,7 @@ function sessionManager(key: string, sessionId: string, cwd: string): ReadonlySe
     getLeafEntry: () => session().getLeafEntry(),
     getEntry: (id) => read(key, "getEntry", id),
     getLabel: () => undefined,
-    getBranch: (fromId) => read(key, "getBranch", fromId),
+    getBranch: (fromId) => session().getBranch(fromId),
     buildContextEntries: () => session().buildContextEntries(),
     buildSessionProjection: () => session().buildSessionProjection(),
     getEntries: () => read(key, "getEntries"),

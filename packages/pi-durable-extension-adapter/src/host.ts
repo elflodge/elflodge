@@ -87,6 +87,7 @@ import {
   type Conversation,
   type ToolExecutionResult,
   type ToolHookCall,
+  type Task,
   type TaskId,
   type ToolRegistration,
   type TypedEntry,
@@ -116,6 +117,7 @@ import type {
   ReadRequest,
   Reads,
   Registrations,
+  Settlement,
   ToolDescriptor,
   ToolResult,
   WorkerData,
@@ -240,7 +242,9 @@ export interface AttachedExtensions {
    * Ends the extensions' session: `session_shutdown` runs, and what they do later, such as a
    * background message, is dropped. Call it when the conversation's work is decided, and before
    * closing the Harness. It does not wait for a run still under way or for queued input, which go
-   * on without the extensions; `conversation.waitForIdle` before it does. It gives up on handlers
+   * on without the extensions; `conversation.waitForIdle` before it does. An answer their
+   * `agent_before_settle` handlers are checking waits, until they check it again after a restart of
+   * the app, or the run is aborted. It gives up on handlers
    * that take longer than 10 s.
    */
   close(): Promise<void>;
@@ -797,7 +801,10 @@ class Installation {
     const { id } = conversation;
     if (this.#conversations.get(id) !== conversation) return;
     const { tools, events } = conversation.registrations;
-    const wanted = [tools, [...events].toSorted()];
+    // Once its extensions have loaded, whatever they listen to: a run stopped while one of them
+    // checked its answer waits for the task after a restart, also when that extension is gone.
+    const settle = conversation.loaded ? this.#settleTask(id) : undefined;
+    const wanted = [tools, [...events].toSorted(), settle !== undefined];
     if (isDeepStrictEqual(wanted, this.#installedFor.get(id))) return;
     this.#installedFor.set(id, wanted);
     this.#registry.install(
@@ -805,8 +812,8 @@ class Installation {
         name: extensionName(id),
         tools: tools.flatMap((tool) => this.#tool(id, tool)),
         sections: this.#sections(id),
-        hooks: this.#hooks(id, new Set(events)),
-        tasks: events.includes("agent_before_settle") ? [this.#settleTask(id)] : [],
+        hooks: this.#hooks(id, new Set(events), settle),
+        tasks: settle ? [settle] : [],
       }),
     );
     this.#observeCompactions();
@@ -882,7 +889,11 @@ class Installation {
    * compaction hook, which notes what the session shows of each compaction. pi-durable has no hook
    * where a run starts, so a run's first `beforeRequest` stands for it.
    */
-  #hooks(owner: ConversationId, events: Set<string>): HookRegistration[] {
+  #hooks(
+    owner: ConversationId,
+    events: Set<string>,
+    settle: Task<null, { phase: "settle" }, YieldDecision, object> | undefined,
+  ): HookRegistration[] {
     const has = (...names: string[]) => names.some((name) => events.has(name));
     const hooks: HookRegistration[] = [];
     if (has("tool_call", "tool_result", "tool_execution_start", "tool_execution_end")) {
@@ -924,12 +935,13 @@ class Installation {
           return undefined;
         },
       }),
-      ...(has("agent_before_settle") && {
-        onYield: (_answer, api) =>
-          this.#for(owner, api)
-            ? { kind: "tasks", tasks: [hookTask(this.#settleTask(owner), null)] }
-            : undefined,
-      }),
+      // pi-durable takes the first hook's decision, so an app's own `onYield` that continues the run
+      // comes first when its extension does.
+      ...(settle &&
+        has("agent_before_settle") && {
+          onYield: (_answer, api) =>
+            this.#for(owner, api) ? { kind: "tasks", tasks: [hookTask(settle, null)] } : undefined,
+        }),
       ...(has(...RUN_END_EVENTS, "session_compact_failed") && {
         onRunEnd: (end, api) => this.#for(owner, api)?.runEnd(end),
       }),
@@ -1075,8 +1087,8 @@ class AttachedConversation {
    * it gave.
    */
   #runEnded: { taskId: TaskId | undefined; last: EntryId | undefined } | undefined;
-  /** The answer `agent_end` was told for before its run ended, for `agent_before_settle`. */
-  #answered: EntryId | undefined;
+  /** Whether `agent_before_settle` handlers are at work on an answer, while its run goes on. */
+  #checking = false;
   /** Whether `agent_before_settle` continued the run, until `agent_start` tells it. */
   #continues = false;
   /** The `continue` whose run `agent_start` was last sent for. */
@@ -1167,6 +1179,11 @@ class AttachedConversation {
 
   get closing() {
     return this.#closing !== undefined;
+  }
+
+  /** Whether the extensions have loaded, at attach. */
+  get loaded() {
+    return this.#loaded !== undefined;
   }
 
   get #rpc() {
@@ -1407,9 +1424,10 @@ class AttachedConversation {
     }
     if (trigger === "continue") {
       // As Pi's agent goes on from a failure: `agent_start` alone, and the failed run's sections stay.
-      // Once for the run: an `onYield` continuation of it, in a generation of its own, comes here too.
+      // Once for the run: an app's `onYield` continuation of it, in a generation of its own, comes
+      // here too.
       const [submission] = run.inputs;
-      if (this.#continued === submission) return undefined;
+      if (this.#continued === submission && !continues) return undefined;
       this.#continued = submission;
       await this.#rpc.emit(this.#route, { type: "agent_start" });
       return undefined;
@@ -1569,29 +1587,44 @@ class AttachedConversation {
     await awaitWithContext(this.#ready, context);
     const { harness, conversation } = this.#options;
     const run = (await harness.snapshot(LiveDoc, conversation.id, context))?.run;
-    if (!this.#running || !run?.yield) return undefined;
+    if (!this.#listens("agent_before_settle") || !this.#running || !run?.yield) return undefined;
     const last = run.yield.answer;
-    if (this.#answered !== last) {
-      const given = this.#runEnded?.last ?? 0;
-      this.#answered = last;
-      this.#runEnded = { taskId: undefined, last };
-      if (this.#listens("agent_end")) {
-        const messages = await this.#runMessages(
-          { kind: "answered", first: run.first ?? last, last },
-          given,
-          false,
-        );
-        this.#queueEvents((emit) => emit({ type: "agent_end", messages }));
-      }
-    }
-    await this.#awaitQueued(context);
-    // A check can take minutes, such as a test run, and ends here with the run or the Harness.
-    const { entries, continues, canContinue } = await awaitWithContext(
-      this.#rpc.beforeSettle(this.#route),
-      context,
-    );
-    this.#continues = continues && canContinue;
-    if (continues && !canContinue && !(await this.#inputQueued(context))) {
+    const given = this.#runEnded?.last ?? 0;
+    this.#runEnded = { taskId: undefined, last };
+    const messages = this.#listens("agent_end")
+      ? await this.#runMessages({ kind: "answered", first: run.first ?? last, last }, given, false)
+      : undefined;
+    this.#checking = true;
+    const told: { settlement?: Settlement; failure?: unknown } = {};
+    // Queued like a run's other events, so an aborted run's `agent_settled`, and the next request,
+    // come after handlers still at work, as in Pi.
+    const tell = () => {
+      this.#queueEvents(async (emit) => {
+        try {
+          if (messages) await emit({ type: "agent_end", messages });
+          // Aborted meanwhile, the run has no answer to check.
+          if (this.#checking) told.settlement = await this.#rpc.beforeSettle(this.#route);
+        } catch (error) {
+          told.failure = error;
+        }
+      });
+      return this.#awaitQueued(context);
+    };
+    const hosted = this.#hosted;
+    await tell();
+    // Once more when their worker exited meanwhile, as the run would otherwise end unchecked: both
+    // events, since the reopened extensions have not seen the first.
+    if (!told.settlement && !this.closing && this.#hosted !== hosted) await tell();
+    // An app that stops closes its extensions before the Harness, and a check they give up then says
+    // nothing of the answer: left undecided, it is checked after the restart.
+    if (this.closing) await untilEnded(context);
+    this.#checking = false;
+    if (!told.settlement)
+      throw told.failure ?? new Error("The conversation's extension worker exited");
+    const { entries, continues, canContinue } = told.settlement;
+    const waiting = continues && !canContinue ? await this.#waiting(context) : undefined;
+    this.#continues = continues && (canContinue || waiting === "message");
+    if (continues && !this.#continues && !waiting) {
       // As Pi reports it, and ends the run.
       this.#reportFailure(
         "agent_before_settle",
@@ -1601,12 +1634,18 @@ class AttachedConversation {
     return { entries: entries.map(boundaryEntry), continues: this.#continues };
   }
 
-  /** Whether an input waits for the run to end, such as a message its handlers sent, to start another. */
-  async #inputQueued(context: Context) {
+  /**
+   * What handlers sent that waits for the run: an input, which starts a run of its own, or else a
+   * message that starts none, which the run takes when it goes on.
+   */
+  async #waiting(context: Context) {
     await this.#writes;
     const { harness, conversation } = this.#options;
-    const inbox = await harness.snapshot(InboxDoc, conversation.id, context);
-    return inbox?.items.some((item) => item.mode !== "write") ?? false;
+    const items = (await harness.snapshot(InboxDoc, conversation.id, context))?.items ?? [];
+    if (items.some((item) => item.mode !== "write")) return "input";
+    return items.some((item) => item.mode === "write" && item.entry.model !== undefined)
+      ? "message"
+      : undefined;
   }
 
   /**
@@ -1624,6 +1663,7 @@ class AttachedConversation {
     this.#recovered = undefined;
     // A message that came meanwhile ended the run instead of continuing it.
     this.#continues = false;
+    this.#checking = false;
     // Pi aborts a run before it replaces the session, which a reset stands for.
     const aborted =
       end.kind === "answered"
@@ -1631,7 +1671,7 @@ class AttachedConversation {
         : end.reason === "aborted" || end.reason === "reset";
     // Read from now on, as the app may close the Harness next, which also ends the hook's context;
     // what cannot be read is reported, and the other events still go out.
-    const told = end.kind === "answered" && end.last === this.#answered;
+    const told = end.kind === "answered" && end.last === given;
     const reading =
       !told && this.#listens("agent_end")
         ? this.#runMessages(end, given, aborted).catch((error: unknown) => {
@@ -1725,7 +1765,7 @@ class AttachedConversation {
             instructions: compaction.instructions,
             firstKept: `${compaction.firstKept}`,
             messages: compaction.messages.filter((message) => message.role !== "system"),
-            entries: await this.#entries(),
+            entries: branch(await this.#entries()),
             tokensBefore,
             willRetry: willRetry(compaction.reason),
           })
@@ -2344,11 +2384,6 @@ class AttachedConversation {
     ) => ReturnType<Reads[M]> | Promise<ReturnType<Reads[M]>>;
   } = {
     flush: () => null,
-    async getBranch(session, fromId) {
-      const entries = await session.#entries();
-      const end = fromId === undefined ? -1 : entries.findIndex((entry) => entry.id === fromId);
-      return end === -1 ? entries : entries.slice(0, end + 1);
-    },
     getEntries: (session) => session.#entries(),
     getEntry: async (session, id) => (await session.#entries()).find((entry) => entry.id === id),
     getLeafId: async (session) => (await session.#entries()).at(-1)?.id ?? null,
@@ -2383,7 +2418,7 @@ class AttachedConversation {
       })),
     getProvider: (session, name) => session.providers.get(name),
     async getModels(session) {
-      const available = await session.models.getAvailable().then(
+      const available = await session.providers.available().then(
         (list) => list.map((each) => `${each.provider}/${each.id}`),
         () => [],
       );
@@ -2455,7 +2490,8 @@ class AttachedConversation {
     const entries: SessionEntry[] = [];
     const now = new Date().toISOString();
     for (const [index, record] of found.entries()) {
-      const parentId = entries.at(-1)?.id ?? null;
+      // A reset starts the conversation over: a new root, as where Pi's user goes back to the start.
+      const parentId = record.head === record.id ? null : (entries.at(-1)?.id ?? null);
       if (!CompactionEntry.is(record)) {
         entries.push(...sessionEntries(record, parentId, now));
         continue;
@@ -2534,8 +2570,8 @@ class AttachedConversation {
   /**
    * Tells the end of an answered run an app's `afterRun` tasks still hold, as `submission.wait()`
    * resolves at the answer, and waits for the handlers of the events queued so far, on a time limit
-   * of its own, so that it leaves the shutdown handlers theirs. Not for a run under way, whose end
-   * may be far off.
+   * of its own, so that it leaves the shutdown handlers theirs. Not for a run under way, or a check
+   * of its answer, whose end may be far off.
    */
   async #drain() {
     const { harness, conversation } = this.#options;
@@ -2546,7 +2582,7 @@ class AttachedConversation {
     if (live?.run && answered) {
       this.runEnd({ kind: "answered", taskId: live.run.taskId, ...answered });
     }
-    await awaitWithContext(this.#queued, limited).catch(() => {});
+    if (!this.#checking) await awaitWithContext(this.#queued, limited).catch(() => {});
     this.#drained = true;
   }
 
@@ -2562,6 +2598,7 @@ class AttachedConversation {
     // Its provider queries end by their IDs first, so a `session_shutdown` handler that hangs
     // cannot keep them open; their registrations go with them.
     this.providers.close();
+    await awaitWithContext(this.providers.renewed(), limited).catch(() => {});
     const hosted = this.#hosted;
     if (hosted) {
       // What `session_shutdown` handlers write is kept, as the worker waits for it before it
@@ -2676,6 +2713,16 @@ function withDetails(details: unknown): { details?: JsonValue } {
 function withData(data: unknown): { data?: JsonValue } {
   const json = toJson(data);
   return json === undefined ? {} : { data: json };
+}
+
+/** Rejects once `context` ends. */
+function untilEnded(context: Context) {
+  return awaitWithContext(new Promise<never>(() => {}), context);
+}
+
+/** The entries since the last reset, as Pi's `getBranch` gives those of a session's current branch. */
+function branch(entries: readonly SessionEntry[]) {
+  return entries.slice(entries.findLastIndex((entry) => entry.parentId === null));
 }
 
 /** What an extension adds at a run's end, as the entry `sendMessage` or `appendEntry` writes. */
@@ -2968,6 +3015,9 @@ function sessionEntries(record: EntryRecord, parentId: string | null, now: strin
   const id = `${record.id}`;
   const messages = record.model ?? [];
   const first = messages[0];
+  // A reset without a message still starts the branch that the next entries go on.
+  if (!first && record.head === record.id)
+    return [{ type: "custom", id, parentId, timestamp: now, customType: record.kind }];
   if (record.kind.startsWith("piext.")) {
     const timestamp = first ? new Date(first.timestamp).toISOString() : now;
     const customType = record.kind.slice("piext.".length);

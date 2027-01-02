@@ -615,9 +615,10 @@ test("an extension's session shows every compaction as Pi stores it, its own sum
   expect(savedInFork?.data).toStrictEqual(saved?.data);
 });
 
-test("an extension reads its session's header, and its context as a compaction left it", async () => {
+test("an extension reads its session's header, and its context as a compaction or a reset left it", async () => {
   const before = Date.now();
-  const { items, harness, conversation, dir } = await compactTwice("session.ts");
+  const { items, host, harness, conversation, registry, models, dir } =
+    await compactTwice("session.ts");
   const id = (await harness.snapshot(ProviderDoc, conversation.id, context))?.sessionId;
   const during = (time: string) => Date.parse(time) >= before && Date.parse(time) <= Date.now();
   expect(items.find((entry) => entry.kind === "piext.session")?.data).toMatchObject({
@@ -625,6 +626,17 @@ test("an extension reads its session's header, and its context as a compaction l
     leaf: true,
     messages: expect.arrayContaining(["compactionSummary"]),
   });
+
+  await conversation.reset("Start over.", context);
+  const again = await host.attach({ harness, conversation, registry, models, cwd: dir }, context);
+  await again.close();
+  const { items: latest } = await conversation.entries(
+    { order: "descending" },
+    1,
+    undefined,
+    context,
+  );
+  expect(latest[0]?.data).toMatchObject({ messages: ["user"] });
 });
 
 /**
@@ -1055,52 +1067,63 @@ test("an extension sends the agent back to work from agent_before_settle, and th
   });
 });
 
-test("an app that stops while an extension checks an answer goes on from that answer after it restarts", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "pi-durable-extension-adapter-"));
-  onTestFinished(() => rm(dir, { recursive: true, force: true }));
-  const faux = fauxProvider();
-  const models = createModels();
-  models.setProvider(faux.provider);
-  const model = faux.getModel();
-  faux.setResponses([
-    fauxAssistantMessage([fauxText("Done.")]),
-    fauxAssistantMessage([fauxText("The tests passed.")]),
-  ]);
-  const start = async () => {
-    const registry = createRegistry();
-    const host = startExtensionHost({ prepared: preparedWith("settle.ts") });
-    const storage = await openNodeSqliteStorage(path.join(dir, "session.db"));
-    const harness = await Harness.open(storage, { models, registry, settings }, context);
-    const conversation = await harness.root(context, {
-      agent: { model: { provider: model.provider, modelId: model.id } },
-    });
-    await host.attach({ harness, conversation, registry, models, cwd: dir }, context);
-    return { host, harness, conversation };
-  };
+test.each([
+  ["the app restarts", "hold"],
+  ["the extension's worker exits", "exit"],
+])(
+  "an answer is checked again, not asked for again, when %s during its check",
+  async (_when, mode) => {
+    const dir = await mkdtemp(path.join(tmpdir(), "pi-durable-extension-adapter-"));
+    onTestFinished(() => rm(dir, { recursive: true, force: true }));
+    const faux = fauxProvider();
+    const models = createModels();
+    models.setProvider(faux.provider);
+    const model = faux.getModel();
+    faux.setResponses([
+      fauxAssistantMessage([fauxText("Done.")]),
+      fauxAssistantMessage([fauxText("The tests passed.")]),
+    ]);
+    const start = async () => {
+      const registry = createRegistry();
+      const host = startExtensionHost({
+        prepared: preparedWith("settle.ts"),
+        onWorkerExit: () => {},
+      });
+      const storage = await openNodeSqliteStorage(path.join(dir, "session.db"));
+      const harness = await Harness.open(storage, { models, registry, settings }, context);
+      const conversation = await harness.root(context, {
+        agent: { model: { provider: model.provider, modelId: model.id } },
+      });
+      await host.attach({ harness, conversation, registry, models, cwd: dir }, context);
+      return { host, harness, conversation };
+    };
 
-  await writeFile(path.join(dir, "hold"), "");
-  const before = await start();
-  const submission = await before.conversation.submit({ type: "input", content: "hi" }, context);
-  await expect.poll(async () => readdir(dir)).toContain("checking");
-  await before.harness.close(context);
-  await before.host.close();
-  await rm(path.join(dir, "hold"));
-  const after = await start();
-  onTestFinished(() => after.harness.close(context));
-  onTestFinished(() => after.host.close());
-  await (await after.harness.submission(submission.id, context))?.wait(context);
+    await writeFile(path.join(dir, mode), "");
+    let after = await start();
+    const submission = await after.conversation.submit({ type: "input", content: "hi" }, context);
+    await expect.poll(async () => readdir(dir)).toContain("checking");
+    if (mode === "hold") {
+      await after.host.close();
+      await after.harness.close(context);
+      await rm(path.join(dir, mode));
+      after = await start();
+    }
+    onTestFinished(() => after.harness.close(context));
+    onTestFinished(() => after.host.close());
+    await (await after.harness.submission(submission.id, context))?.wait(context);
 
-  const { items } = await after.conversation.entries(
-    { order: "ascending" },
-    20,
-    undefined,
-    context,
-  );
-  const texts = items
-    .flatMap((entry) => entry.model ?? [])
-    .flatMap((message) => (message.role === "assistant" ? message.content : []));
-  expect(texts).toEqual([fauxText("Done."), fauxText("The tests passed.")]);
-});
+    const { items } = await after.conversation.entries(
+      { order: "ascending" },
+      20,
+      undefined,
+      context,
+    );
+    const texts = items
+      .flatMap((entry) => entry.model ?? [])
+      .flatMap((message) => (message.role === "assistant" ? message.content : []));
+    expect(texts).toEqual([fauxText("Done."), fauxText("The tests passed.")]);
+  },
+);
 
 test("a run the application continues starts once for the extensions", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "pi-durable-extension-adapter-"));
