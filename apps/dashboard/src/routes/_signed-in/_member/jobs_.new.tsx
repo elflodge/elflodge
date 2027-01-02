@@ -35,6 +35,7 @@ import { preloadJobLimits } from "../../../job-limits.ts";
 import { preloadModels } from "../../../models.ts";
 import { memberPageHead } from "../../../page-title.ts";
 import { orpc } from "../../../query.ts";
+import { preloadSecrets } from "../../../secrets.ts";
 
 // Under /jobs/, where the bar marks Jobs: job IDs are UUIDs, so "new" cannot name a job.
 export const Route = createFileRoute("/_signed-in/_member/jobs_/new")({
@@ -42,6 +43,7 @@ export const Route = createFileRoute("/_signed-in/_member/jobs_/new")({
   loader: ({ context }) => {
     preloadJobLimits(context);
     preloadModels(context);
+    preloadSecrets(context);
   },
   component: SubmitJob,
 });
@@ -68,7 +70,7 @@ function SubmitJob() {
   const { pending, onSubmit } = createFormAction(async (form) => {
     submission.sending();
     const data = new FormData(form);
-    const { agent, schemaRefusal } = agentOf(form, data);
+    const { agent, controls: secretControls, schemaRefusal } = agentOf(form, data);
     if (schemaRefusal) {
       setFailure({
         fields: new Map([[agentFields.outputSchema, schemaRefusal]]),
@@ -77,7 +79,7 @@ function SubmitJob() {
       return;
     }
     const labels = labelsOf(data);
-    const placed = { ...controls, ...labels.controls };
+    const placed = { ...controls, ...secretControls, ...labels.controls };
     const id = submission.takeId(fieldText(data, "id"));
     // Checked here, not by oRPC's RequestValidationPlugin, which would check every dashboard call:
     // the schema's text is parsed first, and the page must know whether anything was sent.

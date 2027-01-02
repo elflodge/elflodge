@@ -3,8 +3,8 @@ import { problemOf } from "contract";
 import { Data, Duration, Effect, Schedule } from "effect";
 import ensureError from "ensure-error";
 
-// The Runner's requests for a job's files, which wait out a hub that restarts or whose database is
-// unreachable.
+// The Runner's requests for a job's files and Secrets, which wait out a hub that restarts or whose
+// database is unreachable.
 
 /** A request that failed: why, and whether asking again may help. */
 export class HubRequestFailed extends Data.TaggedError("HubRequestFailed")<{

@@ -11,7 +11,7 @@ const JSON_COLUMN_TYPES = {
     recordedUsage: "JobUsage",
     recordedToolCalls: "ToolCalls",
   },
-  batch: { outputContract: "OutputContract", labels: "Labels" },
+  batch: { outputContract: "OutputContract", labels: "Labels", secrets: "BatchSecrets" },
   usageRecord: { labels: "Labels", usage: "JobUsage", toolCalls: "ToolCalls" },
   jobProgress: { usage: "JobUsage", activity: "JobActivity", toolCalls: "ToolCalls" },
   runner: { capabilities: "RunnerCapabilities", availableModels: "AvailableModels" },

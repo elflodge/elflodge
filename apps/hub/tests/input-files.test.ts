@@ -288,6 +288,7 @@ test("a caller reads back what a job was given, and a browser is shown only file
   expect(await client.batches.agent({ id: batchId })).toEqual({
     instructions: "Sum it up.",
     model: SCRIPTED_MODEL,
+    secrets: {},
     thinkingLevel: "off",
     outputContract: SUBMISSION.outputContract,
     runTimeoutSeconds: 60,

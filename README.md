@@ -231,6 +231,8 @@ npx elflodge jobs wait --id "$ID" | jq -c '.output | {keys: [.names[] | select(t
 
 A run whose Runner held an OpenAI key printed `{"keys":[]}`.
 
+Jobs can also sign in to services with credentials they never hold. Store one as a [Secret](docs/cli.md#secrets) with the hosts it may be sent to; the job gets a placeholder, and the Runner puts the real value in on the way to those hosts.
+
 Each Batch can run on a model of its own: `batches submit --provider openrouter --model openrouter/free` names one, `models list` shows what your Runner offers, and `stack start --provider P --model M` sets the default for Batches that name none. `stack login --provider P` adds any provider Pi supports (`--with-api-key` reads a key from stdin); `--env NAME` forwards a host variable, such as `RUNNER_MAX_JOBS`, to the Runner.
 
 ## When not to use Elflodge

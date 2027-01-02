@@ -18,6 +18,10 @@ A one-use, expiring offer to join the Organization at a particular email address
 **API key**:
 A named, revocable credential owned by the organization that a service uses to call the hub, limited to the actions it is granted. Each key is an identity of its own, as a service account is elsewhere; the member who created it is recorded but does not act through it.
 
+**Secret**:
+A named credential the Organization stores, with the hosts it may be sent to, which a job may use without holding the value.
+_Avoid_: API key (which calls the hub), credential (for the stored thing)
+
 **Submitter**:
 Who submitted a Batch or a job: the API key it was sent with, or the member whose session sent it. It is recorded as it was at submission, with its name, and stays when the key is revoked or the member leaves. A Batch's submitter created it; each of its jobs has the submitter that added it.
 _Avoid_: creator, owner (the member who created a key is the key's creator)
@@ -58,7 +62,7 @@ Jobs that run one agent, added to it over one or more requests, and released, pa
 _Avoid_: group, campaign, members (a member is a person)
 
 **Agent**:
-What every job of a Batch runs: its instructions, model, Output contract, limits and shared Input files, set when the Batch is created and never changed. A Runner's own instructions and tools complete it.
+What every job of a Batch runs: its instructions, model, Output contract, limits, Secrets and shared Input files, set when the Batch is created and never changed. A Runner's own instructions and tools complete it.
 _Avoid_: template
 
 **Default model**:
@@ -78,7 +82,7 @@ The caller's own ID for a job, unique in its Batch. Giving it again with the sam
 _Avoid_: key, idempotency key (a key is an API key)
 
 **Blocked**:
-Kept from being sent to a Runner: a queued job whose Batch is paused, by a caller or by its failure breaker, or that waits for its Batch's Canary, for the Spend limit or for a Runner that offers its model at its thinking level. It stays queued, so the reason is shown beside its status.
+Kept from being sent to a Runner: a queued job whose Batch is paused, by a caller or by its failure breaker, or that waits for its Batch's Canary, for the Spend limit, for a Secret that was deleted, or for a Runner that offers its model at its thinking level and can give it its Secrets. It stays queued, so the reason is shown beside its status.
 _Avoid_: held, paused
 
 **Status unknown**:

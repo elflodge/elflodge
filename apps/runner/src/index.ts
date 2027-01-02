@@ -70,6 +70,7 @@ import {
   type SandboxSettings,
   SandboxUnavailable,
 } from "./sandbox.ts";
+import { JobSecrets, secretsUnsupportedBecause } from "./secrets.ts";
 
 export { DEFAULT_NETWORK_SETTINGS, ExtensionsUnavailable, SandboxUnavailable };
 
@@ -250,17 +251,32 @@ function runRegistered(
       const extensionHost =
         extensions.prepared && (yield* startRunnerExtensions(options.dataDir, extensions.prepared));
       const fileSystem = yield* FileSystem.FileSystem;
+      const hubHttp = createORPCClient<HubHttpClient>(
+        createProblemDetailsLink(runnerHttpContract, {
+          origin: hubUrl.origin,
+          headers: { "x-api-key": registration.key },
+        }),
+      );
+      const network = options.network ?? DEFAULT_NETWORK_SETTINGS;
+      const withoutSecrets = secretsUnsupportedBecause(
+        network,
+        environments.unsandboxedBecause === undefined,
+      );
+      if (withoutSecrets) console.error(`Jobs with Secrets do not run here: ${withoutSecrets}`);
+      // Before the jobs, so it stops after them.
+      const secrets = yield* JobSecrets.make({
+        network,
+        hubHttp,
+        key: registration.key,
+        unsupported: withoutSecrets,
+      });
       const agent = {
         // By its real path, which every part of a job then uses (`JobDirs`). Registering created it.
         jobsDir: path.join(yield* fileSystem.realPath(options.dataDir).pipe(Effect.orDie), "jobs"),
         fileSystem,
-        hubHttp: createORPCClient<HubHttpClient>(
-          createProblemDetailsLink(runnerHttpContract, {
-            origin: hubUrl.origin,
-            headers: { "x-api-key": registration.key },
-          }),
-        ),
+        hubHttp,
         environments,
+        secrets,
         jobModels: options.jobModels,
         availableModels: options.availableModels,
         extensionHost,
@@ -285,6 +301,7 @@ function runRegistered(
           runnerVersion: RUNNER_VERSION,
           extensions: extensions.packages,
           ...(extensions.webSearch === undefined ? {} : { webSearch: extensions.webSearch }),
+          secrets: withoutSecrets === undefined,
         },
       });
     }),

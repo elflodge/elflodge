@@ -19,6 +19,7 @@ import type { default as OrganizationBlobTable } from "./OrganizationBlob.js";
 import type { default as OrganizationSettingsTable } from "./OrganizationSettings.js";
 import type { default as RateLimitTable } from "./RateLimit.js";
 import type { default as RunnerTable } from "./Runner.js";
+import type { default as SecretTable } from "./Secret.js";
 import type { default as SessionTable } from "./Session.js";
 import type { default as UploadTable } from "./Upload.js";
 import type { default as UsageRecordTable } from "./UsageRecord.js";
@@ -57,6 +58,8 @@ export default interface ElflodgeSchema {
   account: AccountTable;
 
   usageRecord: UsageRecordTable;
+
+  secret: SecretTable;
 
   job: JobTable;
 

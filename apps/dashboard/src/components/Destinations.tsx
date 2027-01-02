@@ -14,6 +14,7 @@ const DESTINATIONS = linkOptions([
   { to: "/runners", label: "Runners", activeOptions: { includeSearch: false } },
   { to: "/usage", label: "Usage", activeOptions: { includeSearch: false } },
   { to: "/api-keys", label: "API keys", activeOptions: { includeSearch: false } },
+  { to: "/secrets", label: "Secrets", activeOptions: { includeSearch: false } },
   { to: "/organization", label: "Organization", activeOptions: { includeSearch: false } },
 ]);
 

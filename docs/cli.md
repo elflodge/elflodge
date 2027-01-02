@@ -72,6 +72,24 @@ All jobs of a Batch run on one model, which the Batch names as Pi does, by provi
 
 `models list` prints `{ models, defaultModel }`: the models your Runners offer, each with whether a Runner offering it is `connected`, whether its jobs can search the web (`webSearch`), the `thinkingLevels` it has and the one it gets when you name none (`defaultThinkingLevel`), and the default, or null. The hub refuses a Batch on a model no Runner offers, or at a level the model lacks. When only disconnected Runners offer it, its jobs stay `queued` with `blockedBy: "modelUnavailable"` until one connects. The API key needs `job:read`.
 
+## Secrets
+
+A Secret is a credential jobs can use without holding it, such as a GitHub token. Say which hosts it may be sent to, and name those a Batch's jobs need:
+
+```sh
+printf %s "$MY_TOKEN" | elflodge secrets set --name GITHUB_TOKEN --hosts github.com api.github.com
+printf %s "$MY_KEY" | elflodge secrets set --name LINEAR_KEY --hosts api.linear.app
+elflodge batches submit jobs.jsonl --output-schema schema.json --secrets GITHUB_TOKEN LINEAR_KEY
+```
+
+Each job finds a placeholder in the environment variable `GITHUB_TOKEN` and uses it as it would the token, as in `curl -H "Authorization: Bearer $GITHUB_TOKEN" https://api.github.com/user`. The Runner puts the real value in on the way out, only over HTTPS, only to those hosts, on any port, and only in the `authorization` header, or the one `--header` names, such as `x-api-key`. For a name and password, store the password alone and use it as in `curl -u "name:$PASSWORD"`.
+
+With several credentials for one tool, say which one takes the variable the tool reads: `--secrets GITHUB_TOKEN=GITHUB_TOKEN_STAGING` puts the Secret `GITHUB_TOKEN_STAGING` in `GITHUB_TOKEN`. In JSON, for `jobs submit` too, the agent's `secrets` always gives both, variable first: `{"GITHUB_TOKEN": "GITHUB_TOKEN_STAGING", "LINEAR_KEY": "LINEAR_KEY"}`.
+
+`secrets set` with a name already there replaces its value and hosts, and its header if you give one; running jobs get the new value within about a minute. `secrets list` shows names, hosts and headers, never values. `secrets delete --name GITHUB_TOKEN` deletes one: queued jobs that name it wait, with `blockedBy: "secretMissing"` unless something else blocks them first. A key needs `secret: ["use"]` to list Secrets and submit jobs that name them, and `secret: ["set"]` to change them.
+
+Secrets serve whatever signs in with an HTTPS header: APIs, git over HTTPS and package registries. They do not reach databases, SSH, WebSocket or AWS's signed requests. [What a Runner needs](../apps/runner/README.md#secrets) to run jobs with Secrets.
+
 ## Runners
 
 `elflodge runners list` lists the Runners, when the hub last heard from each, the models each offers and their reported capabilities, including web search. The API key needs `runner:read`.

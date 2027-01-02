@@ -1,3 +1,4 @@
+import { error } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
 import * as z from "zod/mini";
 
@@ -22,6 +23,7 @@ import {
   uploadRequestShape,
 } from "./job.ts";
 import { api, byKey, forOrganization, NotFound } from "./procedure.ts";
+import { jobSecretSchema, secretNameSchema, secretVariableSchema } from "./secret.ts";
 
 // The protocol between a Runner and the hub (ADR 0026): the Runner's WebSocket and its HTTP
 // calls, `runnerHttpContract`. The socket carries JSON-RPC 2.0, one object per text message, with
@@ -117,6 +119,18 @@ const runSchema = z.object({
   runTimeoutSeconds: runTimeoutSecondsSchema,
   /** The job's `modelBudgetUsd`, which its usage is checked against before each model call. */
   modelBudgetUsd: modelBudgetUsdSchema,
+  /**
+   * The Secrets the job's Batch names, each with the variable the job finds it under, and when it was
+   * last set, or null for one that is deleted, which the Runner forgets. Never their values, which
+   * the Runner reads apart (`runnerHttpContract.readJobSecrets`) when it holds none or an earlier one.
+   */
+  secrets: z.array(
+    z.object({
+      variable: secretVariableSchema,
+      name: secretNameSchema,
+      setAt: z.nullable(z.string()),
+    }),
+  ),
 });
 export type Run = z.infer<typeof runSchema>;
 
@@ -463,6 +477,8 @@ export const runnerCapabilitiesSchema = z
     runnerVersion: z.string(),
     /** The extension packages every job's agent runs with, at their installed versions. */
     extensions: z.array(z.object({ name: z.string(), version: z.optional(z.string()) })),
+    /** Whether jobs may use Secrets; absent for no. */
+    secrets: z.optional(z.boolean()),
     /**
      * Whether jobs may search the web, through pi-web-access. Absent when the Runner cannot tell, as
      * when the operator's own extensions search without it. Each field is a bound, not a prediction
@@ -563,6 +579,12 @@ export const registeredRunnerSchema = z.object({ id: z.string(), key: z.string()
 export type RegisteredRunner = z.infer<typeof registeredRunnerSchema>;
 
 /**
+ * A job's Secret the hub can no longer decrypt; its message names it. Reading again cannot help, so
+ * the job fails.
+ */
+export const SecretUnreadable = error("CONFLICT");
+
+/**
  * The HTTP calls only a Runner makes, beside its socket, and governed with it by the Runner
  * protocol's version (ADR 0026), not by the public API's compatibility: registering, which a Runner
  * does with a registration key, reading its jobs' Input files and uploading their artifacts. They are kept out of `apiContract`,
@@ -604,6 +626,19 @@ export const runnerHttpContract = {
       }),
     )
     .output(fileDownloadSchema),
+  readJobSecrets: api
+    .errors({ [NotFound.code]: NotFound, [SecretUnreadable.code]: SecretUnreadable })
+    .meta(
+      openapi({
+        method: "GET",
+        path: "/jobs/{id}/secrets",
+        description:
+          "Reads the Secrets a job may use, with their values, for the Runner the job is placed on, called with that Runner's own key. One deleted since its Batch was created is left out. Refused when one can no longer be decrypted. Not found when the job is not placed on the calling Runner.",
+      }),
+      ...byKey({ runner: ["actAs"] }),
+    )
+    .input(jobRefSchema)
+    .output(z.array(jobSecretSchema)),
   uploadArtifact: api
     .errors({ BAD_REQUEST: {}, [NotFound.code]: NotFound })
     .meta(

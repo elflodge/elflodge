@@ -31,7 +31,7 @@ export const ac = createAccessControl(statements);
  * makes a check of the role's permissions, as the hub makes before removing a Runner, decide as they
  * do. Members have none, so keys stay with admins and owners, as Buildkite's agent tokens do. Owners
  * and admins also read the Organization's usage, which shows what every member's work cost, and set
- * its spend limit and default model.
+ * its spend limit and default model. They also set its Secrets, which every member's jobs may use.
  */
 export const roles = {
   owner: ac.newRole({
@@ -39,12 +39,14 @@ export const roles = {
     apiKey: ["create", "read", "update", "delete"],
     usage: ["read", "limit"],
     model: ["setDefault"],
+    secret: ["set"],
   }),
   admin: ac.newRole({
     ...adminAc.statements,
     apiKey: ["create", "read", "update", "delete"],
     usage: ["read", "limit"],
     model: ["setDefault"],
+    secret: ["set"],
   }),
   member: memberAc,
 };

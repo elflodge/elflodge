@@ -60,12 +60,13 @@ export const Route = createFileRoute("/_signed-in/_member/api-keys")({
 
 /**
  * The permissions a member may grant a key, by resource, as the hub allows them: registering
- * and listing Runners, and every job call. Only the Runner's own key, created by the hub when it
- * registers, holds `runner: actAs`.
+ * and listing Runners, every job call, and using or setting Secrets. Only the Runner's own key,
+ * created by the hub when it registers, holds `runner: actAs`.
  */
 const GRANTABLE = Object.entries({
   job: { legend: "Jobs", actions: GRANTABLE_KEY_PERMISSIONS.job },
   runner: { legend: "Runners", actions: GRANTABLE_KEY_PERMISSIONS.runner },
+  secret: { legend: "Secrets", actions: GRANTABLE_KEY_PERMISSIONS.secret },
 } satisfies {
   [R in keyof typeof GRANTABLE_KEY_PERMISSIONS]: {
     legend: string;

@@ -20,7 +20,7 @@ Identify one unit of work, the files it needs, and what a correct answer looks l
 
 Put the task and its edge cases in the instructions; field names in the schema carry too little. Choose an output schema that represents uncertainty: for extraction, allow `null` for missing facts and include a reason when useful. If a job should also return files, such as a report or an image, have the instructions tell the agent to put them in its `artifacts` folder.
 
-Note whether the job needs to read images or rendered PDF pages, fetch web pages, or search the web. Step 2 checks the setup against those needs.
+Note whether the job needs to read images or rendered PDF pages, fetch web pages, or search the web. If it must sign in to a service, never put the credential in its input or instructions: have an owner or admin store it as a [Secret](https://github.com/elflodge/elflodge/blob/main/docs/cli.md#secrets), and name it with `--secrets`. Step 2 checks the setup against those needs.
 
 For PDFs, check the tooling as [the invoice example](references/invoice-extraction.md#check-pdf-tooling) describes. The rest of that page is a sample batch to run when the user has no documents of their own yet.
 

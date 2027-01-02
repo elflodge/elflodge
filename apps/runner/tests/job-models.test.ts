@@ -140,6 +140,7 @@ const job = (input: string, model = { provider: PROVIDER, modelId: MODEL }) => (
   },
   runTimeoutSeconds: 120,
   modelBudgetUsd: 1,
+  secrets: [],
 });
 
 /**

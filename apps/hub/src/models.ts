@@ -108,38 +108,40 @@ function defaultLevelOf(level: Expression<ThinkingLevel>) {
 }
 
 /**
- * Whether no Runner connected at `now` that may take the queued job offers its Batch's model at its
+ * The Runners connected at `now` that may take the queued job and offer its Batch's model at its
  * level: any Runner may take a new job, and only the one that holds its journal a job that has
  * started.
  */
-export function modelUnavailable(
+export function runnersOffering(
   job: { batchUid: Expression<JobRow["batchUid"]>; runnerId: Expression<JobRow["runnerId"]> },
+  now: Date,
+) {
+  return expressionBuilder<Database>()
+    .selectFrom("runner as r")
+    .innerJoin("batch as b", (join) => join.on("b.uid", "=", job.batchUid))
+    .select("r.id")
+    .where((where) => connectedOf(where.ref("r.lastSeenAt"), now))
+    .where((where) => where.or([where(job.runnerId, "is", null), where("r.id", "=", job.runnerId)]))
+    .where((where) =>
+      where(
+        levelsOffered(
+          where.ref("r.availableModels"),
+          where.ref("b.modelProvider"),
+          where.ref("b.modelId"),
+        ),
+        "?",
+        where.cast<string>("b.thinkingLevel", "text"),
+      ),
+    );
+}
+
+/** Whether no Runner that may take the queued job offers its model (`runnersOffering`). */
+export function modelUnavailable(
+  job: Parameters<typeof runnersOffering>[0],
   now: Date,
 ): Expression<SqlBool> {
   const eb = expressionBuilder<Database>();
-  return eb.not(
-    eb.exists(
-      eb
-        .selectFrom("runner as r")
-        .innerJoin("batch as b", (join) => join.on("b.uid", "=", job.batchUid))
-        .select("r.id")
-        .where((where) => connectedOf(where.ref("r.lastSeenAt"), now))
-        .where((where) =>
-          where.or([where(job.runnerId, "is", null), where("r.id", "=", job.runnerId)]),
-        )
-        .where((where) =>
-          where(
-            levelsOffered(
-              where.ref("r.availableModels"),
-              where.ref("b.modelProvider"),
-              where.ref("b.modelId"),
-            ),
-            "?",
-            where.cast<string>("b.thinkingLevel", "text"),
-          ),
-        ),
-    ),
-  );
+  return eb.not(eb.exists(runnersOffering(job, now)));
 }
 
 /** The models the registered Runners offer, and the default a new Batch takes. */

@@ -3,7 +3,11 @@ import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { type SandboxRuntimeConfig, SandboxManager } from "@anthropic-ai/sandbox-runtime";
+import {
+  type FilterRequestCallback,
+  type SandboxRuntimeConfig,
+  SandboxManager,
+} from "@anthropic-ai/sandbox-runtime";
 import { awaitWithContext, BACKGROUND_CONTEXT, type Context } from "@earendil-works/chord/context";
 import {
   type BinaryReader,
@@ -204,9 +208,22 @@ export interface JobEnvironments {
   /**
    * Opens the environment of the job `jobId`, whose files are in `workspace` and `temp`: nothing
    * starts until its first operation, and a daemon lost, as when it ran out of memory, starts
-   * again.
+   * again. A job with Secrets gives its `variables`, which its commands find beside the kept ones,
+   * and the `sandbox` whose proxy knows them, in place of the one other jobs share.
    */
-  open(jobId: string, dirs: JobDirs): JobEnvironment;
+  open(
+    jobId: string,
+    dirs: JobDirs,
+    secrets?: { variables: Record.ReadonlyRecord<string, string>; sandbox: JobSandbox },
+  ): JobEnvironment;
+}
+
+/** Starts a job's daemon in a sandbox of sandbox-runtime's. */
+export interface JobSandbox {
+  /** The shell command that starts the daemon in a sandbox. It may give up once `signal` is aborted. */
+  wrap(dirs: JobDirs, readable: readonly string[], signal: AbortSignal): Promise<string>;
+  /** Releases one wrap, once its daemon is gone. */
+  release(): void;
 }
 
 /** Jobs cannot run in a sandbox on this host, and the operator has not allowed running without one. */
@@ -261,13 +278,15 @@ export function prepareJobEnvironments(
       unsandboxedBecause,
       uncappedBecause,
       networkNote: unsandboxedBecause === undefined ? describeNetwork(network) : undefined,
-      open: (jobId: string, dirs: JobDirs) =>
+      open: (jobId: string, dirs: JobDirs, secrets?: Parameters<JobEnvironments["open"]>[2]) =>
         openJobEnvironment({
           jobId,
           daemon,
           dirs,
           readable,
-          sandboxed: unsandboxedBecause === undefined,
+          sandbox:
+            unsandboxedBecause === undefined ? (secrets?.sandbox ?? SHARED_SANDBOX) : undefined,
+          variables: secrets?.variables ?? {},
           memoryLimit: uncappedBecause === undefined ? settings.jobMemoryLimit : undefined,
         }),
     };
@@ -312,10 +331,11 @@ const THROUGH_PROXIES = { allowedDomains: [], deniedDomains: [] };
 let configuredNetwork: NetworkSettings | undefined;
 
 /**
- * Configures sandbox-runtime once per process: it keeps its configuration and network proxies in
- * module state. Every job's sandbox gets its own filesystem policy, so the one given here applies
- * to none of them; its network policy, made from `network`, applies to all of them, as do its
- * proxies.
+ * Configures this thread's copy of sandbox-runtime once: it keeps its configuration and network
+ * proxies in module state. Every job's sandbox gets its own filesystem policy, so the one given here
+ * applies to none of them; its network policy, made from `network`, applies to all that this copy
+ * wraps, as do its proxies. With `filterRequest`, its proxy opens those jobs' HTTPS to ask it about
+ * each request, as the copy for jobs with Secrets does (ADR 0060).
  *
  * Initializing also adds sandbox-runtime's one-time `SIGINT` and `SIGTERM` listeners, which reset
  * the sandbox but do not exit, and a listener on a signal turns off Node's exit on it. So the
@@ -324,12 +344,26 @@ let configuredNetwork: NetworkSettings | undefined;
  * sandbox-runtime yet (`registerCleanup` in 0.0.80).
  */
 let initialized: Promise<void> | undefined;
-function initializeSandboxRuntime(network: NetworkSettings): Promise<void> {
+export function initializeSandboxRuntime(
+  network: NetworkSettings,
+  filterRequest?: FilterRequestCallback,
+): Promise<void> {
   if (initialized) return initialized;
   const policy = sandboxNetwork(network, hostAddresses);
   initialized = SandboxManager.initialize(
     {
-      network: policy.network,
+      network: {
+        ...policy.network,
+        ...(filterRequest && {
+          filterRequest,
+          // Every job with Secrets shares these tunnels, and past the default of 256 the next is
+          // refused: a judgement, enough for dozens of jobs that each keep dozens open.
+          tlsTerminate: { maxTunnels: 4096 },
+          // Addresses go on as the job wrote them, as they do for other jobs: a Secret is held to a
+          // host, not to a path.
+          ambiguousRequestTarget: "asSpelled" as const,
+        }),
+      },
       filesystem: { denyRead: ["/"], allowRead: [], allowWrite: [], denyWrite: [] },
     },
     policy.askCallback,
@@ -537,15 +571,36 @@ const JOB_NO_PROXY = "localhost,127.0.0.1,::1";
 const START_DAEMON = `export PI_ENV_TOKEN="$3"; exec /bin/sh -c "$0"`;
 const DAEMON_IN_SANDBOX = `token="$PI_ENV_TOKEN"; daemon="$ELFLODGE_DAEMON"; export TMPDIR="$ELFLODGE_TEMP" HOME="$ELFLODGE_TEMP" NO_PROXY=${JOB_NO_PROXY} no_proxy=${JOB_NO_PROXY}; unset PI_ENV_TOKEN ELFLODGE_DAEMON ELFLODGE_TEMP; exec "$daemon" serve --token "$token"`;
 
+/** Wraps a job's daemon in a sandbox of this thread's copy of sandbox-runtime. */
+export function wrapDaemon(dirs: JobDirs, readable: readonly string[], signal?: AbortSignal) {
+  return SandboxManager.wrapWithSandbox(
+    DAEMON_IN_SANDBOX,
+    JOB_SHELL,
+    jobPolicy(dirs, readable),
+    signal,
+  );
+}
+
+/** Releases one of this thread's wraps. */
+export const releaseWrap = () => SandboxManager.cleanupAfterCommand();
+
+/** Stops this thread's copy of sandbox-runtime and its proxies. */
+export const resetSandboxRuntime = () => SandboxManager.reset();
+
+/** The sandbox of every job without Secrets, from the copy of sandbox-runtime on this thread. */
+const SHARED_SANDBOX: JobSandbox = { wrap: wrapDaemon, release: releaseWrap };
+
 function openJobEnvironment(options: {
   jobId: string;
   daemon: string;
   dirs: JobDirs;
   readable: readonly string[];
-  sandboxed: boolean;
+  /** Undefined to run without one. */
+  sandbox: JobSandbox | undefined;
+  variables: Record.ReadonlyRecord<string, string>;
   memoryLimit: string | undefined;
 }): JobEnvironment {
-  const { daemon, dirs, memoryLimit } = options;
+  const { daemon, dirs, memoryLimit, sandbox } = options;
   /**
    * Sandboxes wrapped for this job, each to be released once: one per start of its daemon. Counted
    * by hand rather than in an Effect `Scope`, as this runs in pi-env's Promise callbacks: there an
@@ -560,23 +615,23 @@ function openJobEnvironment(options: {
     command: async (signal) => {
       await mkdir(dirs.temp, { recursive: true });
       let inner = DAEMON_IN_SANDBOX;
-      if (options.sandboxed) {
-        inner = await SandboxManager.wrapWithSandbox(
-          DAEMON_IN_SANDBOX,
-          JOB_SHELL,
-          jobPolicy(dirs, options.readable),
-          signal,
-        );
+      if (sandbox) {
+        inner = await sandbox.wrap(dirs, options.readable, signal);
         // A wrap that ends after the environment closed never starts its daemon, so it is released
         // here.
         if (signal.aborted) {
-          SandboxManager.cleanupAfterCommand();
+          sandbox.release();
           signal.throwIfAborted();
         }
         wraps += 1;
       }
       const daemonEnv = Record.collect(
-        { ...keptEnvironment(), ELFLODGE_DAEMON: daemon, ELFLODGE_TEMP: dirs.temp },
+        {
+          ...options.variables,
+          ...keptEnvironment(),
+          ELFLODGE_DAEMON: daemon,
+          ELFLODGE_TEMP: dirs.temp,
+        },
         (name, value) => `${name}=${value}`,
       );
       const start = withJobOomScore([
@@ -608,7 +663,7 @@ function openJobEnvironment(options: {
       // which a stopped or stuck process never does, and the job would keep its slot. The wraps are
       // released only then, as releasing the last one lifts deny rules of a sandbox still running.
       void connection.close().then(() => {
-        for (; wraps > 0; wraps -= 1) SandboxManager.cleanupAfterCommand();
+        for (; wraps > 0; wraps -= 1) sandbox?.release();
       });
     },
   };

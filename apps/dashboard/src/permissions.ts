@@ -19,6 +19,10 @@ export function canReadUsage(membership: Membership): boolean {
   return hasPermission(membership, { usage: ["read"] });
 }
 
+export function canSetSecrets(membership: Membership): boolean {
+  return hasPermission(membership, { secret: ["set"] });
+}
+
 export function canSetDefaultModel(membership: Membership): boolean {
   return hasPermission(membership, { model: ["setDefault"] });
 }

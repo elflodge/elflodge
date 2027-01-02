@@ -33,7 +33,7 @@
     "CLIENT_IP_HEADER": "cf-connecting-ip",
   },
   "secrets": {
-    // `BETTER_AUTH_SECRET` signs sessions; generate one with `openssl rand -base64 32`.
+    // `BETTER_AUTH_SECRET` signs sessions and encrypts Secrets; generate one with `openssl rand -base64 32`.
     // `HUB_URL` is the hub's public URL: Better Auth's base URL, for its links, its trusted origin
     // and whether cookies are `Secure`, and the address anything else gives out. It is not secret,
     // but Wrangler declares required settings only here, and a default would silently give wrong

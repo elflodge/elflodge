@@ -43,6 +43,12 @@ import {
   jobFailureSchema,
   runnerCapabilitiesSchema,
 } from "./runner-protocol.ts";
+import {
+  secretNameSchema,
+  batchSecretsSchema,
+  secretSchema,
+  secretSettingSchema,
+} from "./secret.ts";
 
 /** A Runner as the hub reports it. */
 export const runnerSchema = z
@@ -135,6 +141,8 @@ export const blockedBySchema = z.enum([
   "batchCanary",
   "spendLimit",
   "modelUnavailable",
+  "secretMissing",
+  "secretsUnsupported",
 ]);
 
 export type BlockedBy = z.infer<typeof blockedBySchema>;
@@ -152,7 +160,7 @@ function openEnum<E extends Record<string, string>, B extends string>(
 
 const openBlockedBySchema = openEnum(blockedBySchema, "UnknownBlockedBy").check(
   z.describe(
-    "What blocks a queued job. `batchPausedByCaller` means a caller paused its Batch. `batchPausedByBreaker` means the failure breaker paused its Batch. `batchCanary` means at least one job in its Batch's Canary has not finished. `spendLimit` means the Organization's monthly spend limit leaves less than the job may still cost under its model budget. `modelUnavailable` means no connected Runner that may take the job offers its Batch's model at its thinking level; a job that has started waits for its own Runner. New values may be added. Show an unfamiliar value as unknown to this client version.",
+    "What blocks a queued job. `batchPausedByCaller` means a caller paused its Batch. `batchPausedByBreaker` means the failure breaker paused its Batch. `batchCanary` means at least one job in its Batch's Canary has not finished. `spendLimit` means the Organization's monthly spend limit leaves less than the job may still cost under its model budget. `modelUnavailable` means no connected Runner that may take the job offers its Batch's model at its thinking level; a job that has started waits for its own Runner. `secretMissing` means a Secret its Batch names has been deleted. `secretsUnsupported` means none of the Runners that offer that model can give jobs Secrets. New values may be added. Show an unfamiliar value as unknown to this client version.",
   ),
 );
 export type OpenBlockedBy = z.infer<typeof openBlockedBySchema>;
@@ -427,6 +435,13 @@ export const agentSchema = z
         ),
       ),
     ),
+    secrets: z.optional(
+      batchSecretsSchema.check(
+        z.describe(
+          'The Secrets every job of the Batch may use, none by default: the environment variable jobs find each under, and the Secret\'s name as `GET /secrets` lists it, such as `{"GITHUB_TOKEN": "GITHUB_TOKEN"}`. The two differ to give a tool the variable it reads when there are several credentials for it, as in `{"GITHUB_TOKEN": "GITHUB_TOKEN_STAGING"}`. The variable holds a placeholder, and the Secret\'s value takes its place in the Secret\'s header of the job\'s HTTPS requests to its hosts. An API key needs `secret:use` to name any, and to add jobs to a Batch that does.',
+        ),
+      ),
+    ),
     outputContract: strictOutputContractSchema.check(
       z.describe("What each job's output must be: `schema`, a JSON Schema the output must match."),
     ),
@@ -461,6 +476,8 @@ const batchAgentSchema = z
     model: modelSchema,
     /** How hard the model thinks before it answers. */
     thinkingLevel: thinkingLevelSchema,
+    /** The Secrets every job of the Batch may use, each one's name by its variable; empty for none. */
+    secrets: batchSecretsSchema,
     outputContract: outputContractSchema,
     /** The timeout and model budget each job took when it was added; a job's resume may give it others. */
     runTimeoutSeconds: runTimeoutSecondsSchema,
@@ -1235,6 +1252,44 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
         }),
       )
       .output(modelsSchema),
+  },
+  secrets: {
+    list: forMembers
+      .meta(
+        openapi({
+          method: "GET",
+          path: "/secrets",
+          description:
+            "Lists the Organization's Secrets by name: the credentials its jobs may use without holding them, each with the hosts it may be sent to. No call returns a Secret's value.",
+        }),
+        ...byKeyOrMember({ secret: ["use"] }),
+      )
+      .input(noQueryParametersSchema)
+      .output(z.array(secretSchema)),
+    set: forMembers
+      .meta(
+        openapi({
+          method: "PUT",
+          path: "/secrets/{name}",
+          description:
+            "Stores a Secret, or replaces the value and hosts of the one with that name, as when it is rotated; running jobs use the new value within about a minute, once their Runner is connected. Without a `header`, one replaced keeps its own, and a new one gets `authorization`. Of members, only owners and admins may set one.",
+        }),
+        ...byKeyOrMember({ secret: ["set"] }),
+      )
+      .input(secretSettingSchema)
+      .output(secretSchema),
+    delete: forMembers
+      .errors({ [NotFound.code]: NotFound })
+      .meta(
+        openapi({
+          method: "DELETE",
+          path: "/secrets/{name}",
+          description:
+            'Deletes a Secret. Running jobs can no longer use it within about a minute, once their Runner is connected, and queued jobs of the Batches that name it wait until one with its name is set, with `blockedBy: "secretMissing"` unless something else blocks them first. Of members, only owners and admins may delete one.',
+        }),
+        ...byKeyOrMember({ secret: ["set"] }),
+      )
+      .input(z.strictObject({ name: secretNameSchema })),
   },
   apiKeys: {
     create: forMembers

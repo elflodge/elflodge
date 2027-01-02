@@ -1,16 +1,18 @@
 import type { JSX } from "@solidjs/web";
-import { FieldControl } from "@ui-sdk/solid/field";
-import { asError } from "contract";
+import { Field as UIField, FieldControl } from "@ui-sdk/solid/field";
+import { ENVIRONMENT_VARIABLE_NAME, asError } from "contract";
+import { For, Show, createMemo, createSignal, flush } from "solid-js";
 
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
 
 import type { DraftAgent } from "../batch-draft.ts";
 import { duration } from "../duration.ts";
-import { fieldText } from "../form.ts";
+import { fieldText, markRepeated } from "../form.ts";
 import { USD_THRESHOLD, formatCount } from "../format.ts";
 import { useJobLimits } from "../job-limits.ts";
-import { Field } from "./Field.tsx";
+import { useSecrets } from "../secrets.ts";
+import { Field, FieldGroup, RefusalDescription } from "./Field.tsx";
 import { ModelFields, modelSettingsIn } from "./ModelFields.tsx";
 
 /** The names of the agent's fields, which are the paths of the creation's input they edit. */
@@ -21,6 +23,7 @@ export const agentFields = {
   thinkingLevel: "agent[thinkingLevel]",
   modelBudgetUsd: "agent[modelBudgetUsd]",
   runTimeoutSeconds: "agent[runTimeoutSeconds]",
+  secrets: "agent[secrets]",
 } as const;
 
 /**
@@ -52,6 +55,7 @@ export function figureIn(form: HTMLFormElement, name: string) {
 
 /**
  * The agent `form`'s fields give, read from `data`, a snapshot of it, with its Output schema parsed.
+ * `controls` are those of its Secrets' variables, as `formRefusal` takes them.
  * When the schema's text is not JSON, `schemaRefusal` says why, and the agent holds the text as
  * typed, which is what it would send.
  */
@@ -60,8 +64,10 @@ export function agentOf(
   data: FormData,
 ): {
   agent: DraftAgent;
+  controls: Record<string, string[]>;
   schemaRefusal?: string;
 } {
+  const { secrets, controls } = secretsIn(data);
   const text = fieldText(data, agentFields.outputSchema);
   let schema: unknown = text;
   let schemaRefusal: string | undefined;
@@ -77,9 +83,125 @@ export function agentOf(
       ...modelSettingsIn(data, agentFields),
       modelBudgetUsd: figureIn(form, agentFields.modelBudgetUsd),
       runTimeoutSeconds: figureIn(form, agentFields.runTimeoutSeconds),
+      secrets,
     },
+    controls,
     schemaRefusal,
   };
+}
+
+/** The control of the variable jobs find the Secret `name` under. */
+const variableName = (name: string) => `${agentFields.secrets}[${name}]`;
+
+/** The chosen Secrets by variable, or undefined for none, and the control of each one's variable. */
+function secretsIn(data: FormData) {
+  const secrets: Record<string, string> = {};
+  const controls: Record<string, string[]> = {};
+  for (const name of data.getAll(agentFields.secrets).map(String)) {
+    const variable = fieldText(data, variableName(name));
+    secrets[variable] = name;
+    controls[variableName(name)] = [`${agentFields.secrets}[${variable}]`];
+  }
+  return { secrets: Object.keys(secrets).length ? secrets : undefined, controls };
+}
+
+/**
+ * The Secrets jobs may use, a checkbox each, and for one chosen the variable jobs find it under. Two
+ * of one variable cannot both be sent, so the browser's own validation refuses the later one. An
+ * Organization without any Secret sees nothing of them.
+ */
+function SecretsField(props: {
+  refused: (name: string) => string | undefined;
+  pending: boolean;
+  whose: string;
+}) {
+  const secrets = useSecrets();
+  const [chosen, setChosen] = createSignal<readonly string[]>([]);
+  // One chosen and then deleted stays, so the hub refuses it rather than the job running without it.
+  const names = createMemo(() => [
+    ...new Set([...(secrets.held() ?? []).map(({ name }) => name), ...chosen()]),
+  ]);
+  let list: HTMLDivElement | undefined;
+  const error = () => props.refused(agentFields.secrets);
+  return (
+    <Show when={names().length || secrets.query.isError || error()}>
+      <FieldGroup
+        name={agentFields.secrets}
+        label="Secrets"
+        hint={
+          secrets.held()
+            ? `Optional. Credentials ${props.whose} programs may use, each in the environment variable beside it.`
+            : "The Secrets could not be read."
+        }
+        error={error()}
+      >
+        <div
+          class="space-y-1"
+          ref={(element) => {
+            list = element;
+          }}
+          onInput={() =>
+            markRepeated(
+              list?.querySelectorAll("input[data-variable]"),
+              "Another Secret has this variable",
+            )
+          }
+        >
+          <For each={names()}>
+            {(name) => {
+              const isChosen = () => chosen().includes(name);
+              const refusal = () => props.refused(variableName(name));
+              return (
+                <div class="flex flex-wrap items-center gap-x-3">
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      name={agentFields.secrets}
+                      value={name}
+                      onClick={(event) => {
+                        if (props.pending) event.preventDefault();
+                      }}
+                      onInput={(event) => {
+                        const { checked } = event.currentTarget;
+                        setChosen((others) =>
+                          checked ? [...others, name] : others.filter((other) => other !== name),
+                        );
+                        // Its variable is in the form before the form's own handlers read it.
+                        flush();
+                      }}
+                    />
+                    <span class="font-mono wrap-anywhere">{name}</span>
+                  </label>
+                  <Show when={isChosen()}>
+                    <UIField invalid={refusal() !== undefined} class="min-w-0 space-y-1">
+                      <label class="flex items-center gap-2">
+                        as
+                        <Input
+                          name={variableName(name)}
+                          aria-label={`Variable of ${name}`}
+                          class="font-mono"
+                          required
+                          pattern={ENVIRONMENT_VARIABLE_NAME.source}
+                          title="Letters, digits and _, not beginning with a digit"
+                          autocomplete="off"
+                          autocapitalize="characters"
+                          spellcheck={false}
+                          readonly={props.pending}
+                          defaultValue={name}
+                          data-variable
+                        />
+                      </label>
+                      <RefusalDescription error={refusal()} />
+                    </UIField>
+                  </Show>
+                </div>
+              );
+            }}
+          </For>
+        </div>
+      </FieldGroup>
+    </Show>
+  );
 }
 
 function formatSeconds(value: number) {
@@ -87,8 +209,9 @@ function formatSeconds(value: number) {
 }
 
 /**
- * The agent a job runs, or every job of a Batch: its Instructions, Output schema, model, Model budget
- * and Run timeout, with the hub's limits in the hints. Submit a job and Submit a Batch send these alike.
+ * The agent a job runs, or every job of a Batch: its Instructions, Output schema, model, Secrets,
+ * Model budget and Run timeout, with the hub's limits in the hints. Submit a job and Submit a Batch
+ * send these alike.
  */
 export function AgentFields(props: {
   /** Whose agent it is: one job's, or that of each job of a Batch. */
@@ -151,6 +274,7 @@ export function AgentFields(props: {
       </Field>
       {props.afterSchema}
       <ModelFields names={agentFields} pending={props.pending} refused={props.refused} />
+      <SecretsField whose={words().output} pending={props.pending} refused={props.refused} />
       <Field
         label="Model budget"
         unit={words().budget}

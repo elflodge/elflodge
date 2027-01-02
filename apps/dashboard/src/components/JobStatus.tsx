@@ -35,6 +35,8 @@ const BLOCKED_WORDS = new Map(
     batchCanary: "Waiting for Canary",
     spendLimit: "Waiting for the spend limit",
     modelUnavailable: "Waiting for a Runner with its model and level",
+    secretMissing: "Waiting for a Secret that was deleted",
+    secretsUnsupported: "Waiting for a Runner that can use Secrets",
   } satisfies Record<BlockedBy, string>),
 );
 

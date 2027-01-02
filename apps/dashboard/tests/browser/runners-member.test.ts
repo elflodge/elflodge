@@ -1,13 +1,16 @@
 import { expect } from "vite-plus/test";
 
-import { aRunner, signedIn } from "../records.ts";
+import { aRunner, aSecret, signedIn } from "../records.ts";
 import { test } from "./dashboard.tsx";
 
 // A file of its own: the app reloads a document once another member than the first it showed is
 // signed in (member-document.ts), and a file's tests share one document, in which the tests of
 // runners.test.ts show an owner. Vitest gives each file a document of its own.
 
-test("a plain member gets no owner's actions on Runners and API keys", async ({ hub, open }) => {
+test("a plain member gets no owner's actions on Runners, API keys and Secrets", async ({
+  hub,
+  open,
+}) => {
   hub.session.answers(signedIn("member"));
   hub.runners.list.answers([aRunner("shared-host")]);
   const page = await open("runners");
@@ -44,4 +47,17 @@ test("a plain member gets no owner's actions on Runners and API keys", async ({ 
   await expect
     .element(page.getByRole("button", { name: "Create key", exact: false }))
     .toHaveLength(0);
+
+  // The Secrets page lists those their jobs may use, which only owners and admins change.
+  hub.secrets.list.answers([aSecret()]);
+  await page
+    .getByRole("navigation", { name: "Destinations" })
+    .getByRole("link", { name: "Secrets" })
+    .click();
+  await expect
+    .element(page.getByRole("listitem").filter({ hasText: "GITHUB_TOKEN" }))
+    .toBeVisible();
+  for (const name of ["Add a Secret", "Replace GITHUB_TOKEN", "Delete GITHUB_TOKEN"]) {
+    await expect.element(page.getByRole("button", { name })).toHaveLength(0);
+  }
 });

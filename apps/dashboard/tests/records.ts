@@ -16,6 +16,7 @@ import {
   type OpenFailure,
   type rankedUsageSchema,
   type Runner,
+  type Secret,
   type UsageReport,
   type SpendLimit,
 } from "contract";
@@ -232,6 +233,7 @@ export const AN_AGENT: BatchAgent = {
   outputContract: { schema: { type: "integer" } },
   runTimeoutSeconds: 3600,
   modelBudgetUsd: 1,
+  secrets: {},
 };
 
 /**
@@ -259,6 +261,15 @@ export const MODELS: Models = {
   ],
   defaultModel: { ...AN_AGENT.model, thinkingLevel: AN_AGENT.thinkingLevel },
 };
+
+/** A Secret as the hub lists it: GitHub's token, unless `given` says otherwise. */
+export const aSecret = (given: Partial<Secret> = {}): Secret => ({
+  name: "GITHUB_TOKEN",
+  hosts: ["github.com", "api.github.com"],
+  header: "authorization",
+  setAt: ago(DAY),
+  ...given,
+});
 
 /** A failure for `reason`, as a job reports it. */
 export function failedFor(
