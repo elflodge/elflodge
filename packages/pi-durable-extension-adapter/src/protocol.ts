@@ -6,10 +6,14 @@ import type {
   ApiKeyCredential,
   AssistantMessage,
   AssistantMessageEvent,
+  AuthCheck,
   AuthResult,
   Message,
   Model,
+  ModelAuth,
   ModelsPublication,
+  OAuthAuth,
+  OAuthCredential,
   Provider,
   RefreshModelsContext,
   StreamOptions,
@@ -250,9 +254,8 @@ export interface ProviderObject extends Pick<
   "id" | "name" | "baseUrl" | "headers" | "chatApis" | "refreshModelsAuth"
 > {
   readonly models: ProviderModels;
-  readonly apiKey?: { readonly name: string; readonly login: boolean };
-  /** Whether it has a sign-in, which stays on the host. */
-  readonly oauth: boolean;
+  readonly apiKey?: { readonly name: string; readonly check: boolean; readonly login: boolean };
+  readonly oauth?: Omit<OAuthAuth, "login" | "refresh" | "toAuth">;
   /** Whether it can refresh its models. */
   readonly refreshes: boolean;
   /** The parts it has that stay on the host. */
@@ -302,12 +305,25 @@ export interface WorkerFunctions extends DispatchFunctions {
    * request, for `cancelProvider` and for what the object asks back (`providerEnv`,
    * `providerFileExists`, `publishProviderModels`).
    */
+  checkProviderKey(
+    key: string,
+    name: string,
+    request: number,
+    credential: ApiKeyCredential | undefined,
+  ): Promise<AuthCheck | undefined>;
   resolveProviderKey(
     key: string,
     name: string,
     request: number,
     credential: ApiKeyCredential | undefined,
   ): Promise<AuthResult | undefined>;
+  renewProviderSignIn(
+    key: string,
+    name: string,
+    request: number,
+    credential: OAuthCredential,
+  ): Promise<OAuthCredential>;
+  providerSignInAuth(key: string, name: string, credential: OAuthCredential): Promise<ModelAuth>;
   /** Its new models reach the host as it publishes them (`providerModels`). */
   refreshProviderObject(
     key: string,

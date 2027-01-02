@@ -42,6 +42,17 @@ export default function extension(pi: ExtensionAPI) {
           return key ? { auth: { apiKey: key } } : undefined;
         },
       },
+      oauth: {
+        name: "Objects account",
+        login: () => Promise.reject(new Error("Signs in with Pi")),
+        refresh: async ({ refresh }) => ({
+          type: "oauth",
+          access: `renewed by ${refresh}`,
+          refresh: "next",
+          expires: Date.now() + 3_600_000,
+        }),
+        toAuth: async ({ access }) => ({ apiKey: access }),
+      },
     },
     getModels: () => models,
     async refreshModels(context) {

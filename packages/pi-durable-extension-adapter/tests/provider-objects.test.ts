@@ -25,11 +25,11 @@ aroundAll(async (runSuite) => {
   }
 });
 
-async function setup() {
+async function setup(credentials = new InMemoryCredentialStore()) {
   const host = startExtensionHost({ prepared, maxWorkers: 1 });
   onTestFinished(() => host.close());
   const models = await ModelRuntime.create({
-    credentials: new InMemoryCredentialStore(),
+    credentials,
     modelsPath: null,
     refreshOnCreate: false,
   });
@@ -80,6 +80,22 @@ test("conversations use a provider object with the app's environment and the mod
   expect(await bob.ask("objects", "fetched")).toMatchObject(saying("bob object secret: hello"));
   await bob.extensions.close();
   expect(models.getProvider("objects")).toBeUndefined();
+});
+
+test("a sign-in made with Pi is renewed by the provider object and stored", async () => {
+  const credentials = new InMemoryCredentialStore();
+  await credentials.modify("objects", async () => ({
+    type: "oauth",
+    access: "expired",
+    refresh: "first",
+    expires: 0,
+  }));
+  const { attach } = await setup(credentials);
+  const alice = await attach("alice");
+  expect(await alice.ask("objects", "echo")).toMatchObject(
+    saying("alice object renewed by first: hello"),
+  );
+  expect(await credentials.read("objects")).toMatchObject({ refresh: "next" });
 });
 
 test("a copy of one of Pi's providers changes its stream and keeps its models and sign-in", async () => {

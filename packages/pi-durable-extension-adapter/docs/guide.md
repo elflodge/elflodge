@@ -130,7 +130,7 @@ await child.configure({ extensions: null, model }, context);
 
 ## When an extension crashes
 
-The host starts the extensions again on a new worker, and the conversation goes on. What they saved is there; what they held in memory is gone. If they fetch their models, call `models.refresh()` again in the host's `onWorkerExit`.
+The host starts the extensions again on a new worker, and the conversation goes on. What they saved is there; what they held in memory is gone. If they fetch their models, call `models.refresh({ allowNetwork: true })` again in the host's `onWorkerExit`.
 
 If they can't start again, `attach`'s `onLost` is called, so you can fail the job or carry on without them. If one of them handles `tool_call`, every tool call is blocked until you close the conversation's extensions.
 
@@ -166,4 +166,4 @@ Anything not listed does nothing or throws an error.
 - Session names, labels and `ctx.shutdown()`
 - `appendUsage`
 - Virtual models
-- For a provider an extension adds: signing in, image generation, classifiers, model filters and deferred responses
+- For a provider an extension adds: starting a sign-in, image generation, classifiers, model filters and deferred responses
