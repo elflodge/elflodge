@@ -46,31 +46,21 @@ If requests must always go through a gateway, set it up in your app, not in an e
 
 ## Use subagents
 
-A subagent starts with its parent's tools, but they only work once you attach it too. To run it without extensions instead:
+A subagent is also offered its parent's extension tools, but those only work once you attach it too. To run it without extensions instead:
 
 ```ts
 await child.configure({ extensions: null, model }, context);
 ```
 
-## Close and come back
-
-Close a conversation's extensions once its answer is in. If more input is queued, wait for it with `conversation.waitForIdle(context)` first. When your app stops, close the host, then the Harness.
-
-After a restart, attach again. Extensions get `session_start` with reason `resume` and find what they saved.
-
 ## When an extension crashes
 
 The host starts the extensions again on a new worker, and the conversation goes on. What they saved is there; what they held in memory is gone.
 
-If they can't start again, `attach`'s `onLost` is called, so you can fail the job or carry on without them. If one of them guards tool calls, those calls are blocked from then on.
-
-## Keep installs steady
-
-- Pin npm versions, as in `npm:pi-web-access@0.47.0`.
-- Keep `dir` between starts, so packages are installed once. Give each running process its own.
-- Call `prepareExtensions` once per process.
+If they can't start again, `attach`'s `onLost` is called, so you can fail the job or carry on without them. If one of them handles `tool_call`, every tool call is blocked until you close the conversation's extensions.
 
 ## Pi APIs
+
+Anything not listed does nothing or throws an error.
 
 ### What works
 
@@ -80,7 +70,7 @@ If they can't start again, `attach`'s `onLost` is called, so you can fail the jo
 - **Runs:** `input`, `before_agent_start`, `agent_start`, `turn_start`, `message_end`, `turn_end`, `agent_end`, `agent_settled`
 - **Sessions:** `session_start`, `session_shutdown`, `session_before_compact`, `session_compact`, `session_compact_failed`
 - **State and messages:** `appendEntry`, `sendMessage`, `sendUserMessage`, and `ctx.sessionManager`'s `getBranch`, `getEntries`, `getEntry` and `getLeafId`
-- **Models:** `registerProvider(name, config)`, `setModel`, `setThinkingLevel`, `ctx.modelRegistry`
+- **Models:** `registerProvider(name, config)`, `setModel`, `setThinkingLevel`, and `ctx.modelRegistry` to look up models and credentials, but not to call models
 - **The rest:** `exec`, `events`, `registerFlag`, `getFlag`, `ctx.compact()`, `ctx.abort()`, `ctx.isIdle()`, `ctx.getContextUsage()`
 
 ### What differs from Pi
@@ -89,7 +79,9 @@ If they can't start again, `attach`'s `onLost` is called, so you can fail the jo
 - **Tools changed in `before_agent_start`** are offered from the next request.
 - **Arguments** are validated before `prepareArguments` runs, so it can't repair a call that doesn't match the schema.
 - **Module-level state** is shared by the conversations on a worker. Keep a conversation's state inside the extension's factory.
+- **`message_end`** runs for the model's responses only. What `message_end` and `turn_end` handlers return is ignored.
 - **`agent_settled`** runs after every run, even when more input is queued.
+- **`ctx.compact()`** never calls `onComplete` or `onError`. Use `session_compact` and `session_compact_failed` instead.
 
 ### What doesn't work
 

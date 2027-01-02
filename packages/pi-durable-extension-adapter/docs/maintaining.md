@@ -14,8 +14,8 @@ The adapter uses files of `pi-coding-agent` that Pi doesn't export, so it pins o
 3. Run `vp check` and `vp test` here. They catch a moved file or a changed type.
 4. Compare by hand what they can miss:
    - **Files read at run time.** A new dependency of `pi-coding-agent` that reads files beside its own code goes in `LEFT_INSTALLED` in `src/prepare-process.ts`.
-   - **Work done at import.** The build drops it from Pi's modules, except those in `initializers` in the same file.
-   - **Code repeated from Pi.** `promptSections` in `src/host-worker.ts` follows Pi's `core/system-prompt.js`. In `src/host.ts`, `SUMMARY_PREFIX` and `SUMMARY_SUFFIX` follow `core/messages.js`, and `DEFAULT_MAX_BUFFER` follows `core/exec.js`.
+   - **Work done at import.** The build drops a Pi module that is only imported for what it does at import, unless it is in `initializers` in the same file.
+   - **Repeated code.** `promptSections` in `src/host-worker.ts` follows Pi's `core/system-prompt.js`. In `src/host.ts`, `DEFAULT_MAX_BUFFER` follows `core/exec.js`, and `SUMMARY_PREFIX` and `SUMMARY_SUFFIX` follow pi-durable's `harness/compaction.js`.
 5. Load real extensions, as below.
 
 ## Load real extensions
@@ -32,28 +32,4 @@ It takes about a minute and needs no API keys. To try others, name them:
 node scripts/load-extensions.ts npm:pi-web-access@0.49.0
 ```
 
-The extensions run with your permissions, so name only ones you trust.
-
 Loading doesn't prove that an extension works. The list in `scripts/load-extensions.ts` says what each one exercises, so after a change to provider streams, for example, also try `pi-claude-bridge` by hand.
-
-## Where each event comes from
-
-Pi and pi-durable run an agent differently, so most Pi events are sent from a pi-durable hook. `#hooks` in `src/host.ts` installs them.
-
-| Pi event                                       | Sent from                                                                    |
-| ---------------------------------------------- | ---------------------------------------------------------------------------- |
-| `session_start`                                | `attach`, and reopening after a worker exits                                 |
-| `session_shutdown`                             | `close`                                                                      |
-| `input`                                        | `extensions.input()` and an extension's `sendUserMessage`                    |
-| `before_agent_start`, `agent_start`            | `beforeRequest`, at a run's first request, as no hook runs when a run starts |
-| `turn_start`, `context`, `context_with_system` | `beforeRequest`                                                              |
-| `before_provider_request`                      | `beforeProviderRequest`                                                      |
-| `message_end`                                  | `afterResponse`                                                              |
-| `turn_end`                                     | `afterTools`, or `afterResponse` when the model called no tool               |
-| `agent_end`, `agent_settled`                   | `onRunEnd`, as `afterRun` misses runs that fail or are aborted               |
-| `tool_call`, `tool_execution_start`            | `beforeTool`                                                                 |
-| `tool_result`, `tool_execution_end`            | `afterTool`                                                                  |
-| `tool_execution_update`                        | the worker, as a tool reports progress                                       |
-| `session_before_compact`                       | `beforeCompact`                                                              |
-| `session_compact`, `session_compact_failed`    | the Harness's commits, as no hook runs after a compaction                    |
-| `model_select`, `thinking_level_select`        | the worker, when an extension changes them                                   |

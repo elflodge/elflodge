@@ -137,8 +137,7 @@ export interface ExtensionHostOptions {
    * goes on, and when a registration fails as its extensions open again after a worker exit, when
    * nobody reads the attachment's errors. Default: written to standard error, as Pi's print mode
    * writes it. Failures of the adapter's own have the source `<runtime>`, as when releasing a
-   * session's resources at `close` fails. If this throws or rejects, both errors go to standard
-   * error.
+   * session's resources at `close` fails.
    */
   readonly onError?: (error: HandlerError, conversation: ConversationId) => void;
   /**
@@ -234,8 +233,9 @@ export interface AttachedExtensions {
   /**
    * Ends the extensions' session: `session_shutdown` runs, and what they do later, such as a
    * background message, is dropped. Call it when the conversation's work is decided, and before
-   * closing the Harness. It does not wait for a run still under way, which goes on without the
-   * extensions, and gives up on handlers that take longer than 10 s.
+   * closing the Harness. It does not wait for a run still under way or for queued input, which go
+   * on without the extensions; `conversation.waitForIdle` before it does. It gives up on handlers
+   * that take longer than 10 s.
    */
   close(): Promise<void>;
 }
@@ -870,7 +870,8 @@ class Installation {
 
   /**
    * Hooks for the Pi events the conversation's extensions listen to, and only those, besides the
-   * compaction hook, which notes what the session shows of each compaction.
+   * compaction hook, which notes what the session shows of each compaction. pi-durable has no hook
+   * where a run starts, so a run's first `beforeRequest` stands for it.
    */
   #hooks(owner: ConversationId, events: Set<string>): HookRegistration[] {
     const has = (...names: string[]) => names.some((name) => events.has(name));
