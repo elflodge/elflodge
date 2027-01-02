@@ -77,9 +77,6 @@ const jobLimits = Config.all({
   }),
 );
 
-/** A `FILE_STORE` that names a bucket: `s3://` and its name, without a path in it. */
-const BUCKET_URL = /^s3:\/\/(?<bucket>[^/]+)\/?$/;
-
 /**
  * Where files' bytes are kept. One setting names the place, without a default, and a folder beside a
  * bucket's settings is refused: a hub that lost its bucket's name would otherwise write to an empty folder.
@@ -101,7 +98,8 @@ const fileStore = Config.all({
           "Required: a folder that outlasts the hub, such as /data, or a bucket, as s3://<name>",
         );
       }
-      if (!place.value.startsWith("s3:")) {
+      const url = URL.parse(place.value);
+      if (url?.protocol !== "s3:") {
         if (
           [endpoint, region, accessKeyId, secretAccessKey, forcePathStyle].some((given) =>
             Option.isSome<unknown>(given),
@@ -114,8 +112,11 @@ const fileStore = Config.all({
         }
         return { kind: "folder" as const, path: place.value };
       }
-      const bucket = BUCKET_URL.exec(place.value)?.groups?.bucket;
-      if (!bucket) return yield* refuseSetting("FILE_STORE", "Expected a bucket as s3://<name>");
+      const bucket = url.host;
+      // Nothing beside the name, such as a folder in the bucket, which the hub would ignore.
+      if (!bucket || !["", "/"].includes(url.href.slice(`s3://${bucket}`.length))) {
+        return yield* refuseSetting("FILE_STORE", "Expected a bucket as s3://<name>");
+      }
       if (Option.isNone(accessKeyId)) {
         return yield* refuseSetting("S3_ACCESS_KEY_ID", "Required for a bucket");
       }
