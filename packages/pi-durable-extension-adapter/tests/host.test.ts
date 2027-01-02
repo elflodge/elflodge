@@ -84,19 +84,24 @@ function offeredTools(messages: readonly Message[]) {
   return [...tools];
 }
 
-test("prepare resolves a relative local path from the working directory and reports one with no extension", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "pi-durable-extension-adapter-"));
-  onTestFinished(() => rm(dir, { recursive: true, force: true }));
-  const missing = path.join("tests", "fixtures", "missing");
-  const prepared = await prepareExtensions({
-    sources: [path.relative(process.cwd(), path.join(fixtures, "notes")), missing],
-    dir,
-  });
-  expect(prepared.extensions).toHaveLength(1);
-  expect(prepared.failures).toEqual([
-    { source: missing, message: `No extension was found at ${path.resolve(missing)}.` },
-  ]);
-});
+// It bundles in a child process, which alone can take the default five seconds on a cold start.
+test(
+  "prepare resolves a relative local path from the working directory and reports one with no extension",
+  { timeout: 20_000 },
+  async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "pi-durable-extension-adapter-"));
+    onTestFinished(() => rm(dir, { recursive: true, force: true }));
+    const missing = path.join("tests", "fixtures", "missing");
+    const prepared = await prepareExtensions({
+      sources: [path.relative(process.cwd(), path.join(fixtures, "notes")), missing],
+      dir,
+    });
+    expect(prepared.extensions).toHaveLength(1);
+    expect(prepared.failures).toEqual([
+      { source: missing, message: `No extension was found at ${path.resolve(missing)}.` },
+    ]);
+  },
+);
 
 test("a conversation runs an extension's tools, saved entries, gate and input transform", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "pi-durable-extension-adapter-"));
