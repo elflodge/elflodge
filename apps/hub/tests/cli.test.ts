@@ -6,9 +6,10 @@ import type { FauxResponseFactory } from "@earendil-works/pi-ai/providers/faux";
 import * as NodeChildProcessSpawner from "@effect/platform-node-shared/NodeChildProcessSpawner";
 import * as NodeFileSystem from "@effect/platform-node-shared/NodeFileSystem";
 import * as NodePath from "@effect/platform-node-shared/NodePath";
+import { KEY_PERMISSIONS } from "contract";
 import { Effect, Layer, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { afterAll, beforeAll, expect, test } from "vite-plus/test";
+import { afterAll, beforeAll, expect, test, vi } from "vite-plus/test";
 import * as z from "zod/mini";
 
 import { startSystem } from "./harness.ts";
@@ -49,11 +50,19 @@ function elflodge(...argv: string[]) {
   );
 }
 
-/** Runs `elflodge` with `argv` in the folder `cwd`: each line of JSON it printed, and the rest. */
-function elflodgeIn(cwd: string | undefined, argv: readonly string[]) {
+/**
+ * Runs `elflodge` with `argv` in the folder `cwd`, with `stdin` piped in if given: each line of JSON
+ * it printed, and the rest.
+ */
+function elflodgeIn(cwd: string | undefined, argv: readonly string[], stdin?: string) {
   return Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const handle = yield* spawner.spawn(ChildProcess.make(CLI, argv, { cwd }));
+    const handle = yield* spawner.spawn(
+      ChildProcess.make(CLI, argv, {
+        cwd,
+        ...(stdin === undefined ? {} : { stdin: Stream.encodeText(Stream.make(stdin)) }),
+      }),
+    );
     const [stdout, stderr, exitCode] = yield* Effect.all(
       [
         Stream.mkString(Stream.decodeText(handle.stdout)),
@@ -178,3 +187,35 @@ test("batches submit --each uploads each file and folder as a job's Input files,
     },
   ]);
 }, 30_000);
+
+// A Runner gives jobs Secrets only on Linux.
+test.runIf(process.platform === "linux")(
+  "secrets set stores the value piped in, which a Batch submitted with --secrets may use",
+  async () => {
+    const { key } = await system.createApiKey({
+      permissions: { job: [...KEY_PERMISSIONS.job], secret: [...KEY_PERMISSIONS.secret] },
+    });
+    vi.stubEnv("ELFLODGE_API_KEY", key);
+    const dir = await mkdtemp(path.join(tmpdir(), "elflodge-cli-"));
+    const run = (argv: string[], stdin?: string) => Effect.runPromise(elflodgeIn(dir, argv, stdin));
+    const set = ["secrets", "set", "--name", "API_TOKEN", "--hosts", "api.example.com"];
+    const stored = { name: "API_TOKEN", hosts: ["api.example.com"], header: "authorization" };
+    expect(await run(set, "the-real-value\n")).toMatchObject({ lines: [stored], exitCode: 0 });
+    expect(await run(["secrets", "list"])).toMatchObject({ lines: [[stored]] });
+
+    await writeFile(path.join(dir, "schema.json"), JSON.stringify({ type: "string" }));
+    await writeFile(path.join(dir, "jobs.jsonl"), '{"customId":"one","input":"Sign in."}\n');
+    system.model.setResponses([
+      callTool("bash", { command: "echo $API_TOKEN" }),
+      (context) => callTool("submit_output", { value: lastToolResult(context.messages).text }),
+    ]);
+    const options = ["--output-schema", "schema.json", "--secrets", "API_TOKEN"];
+    const waited = ["--wait", "--output-dir", "out"];
+    expect(await run(["batches", "submit", "jobs.jsonl", ...options, ...waited])).toMatchObject({
+      exitCode: 0,
+    });
+    expect(await readFile(path.join(dir, "out/output.jsonl"), "utf8")).toContain("elf_secret_");
+    vi.unstubAllEnvs();
+  },
+  30_000,
+);

@@ -10,7 +10,7 @@ import type { JobSecret, Run } from "contract";
 import { Duration, Effect } from "effect";
 
 import type { HubHttpClient } from "./agent.ts";
-import { type HubRequestFailed, requestHub } from "./hub-requests.ts";
+import { HubRequestFailed, requestHub } from "./hub-requests.ts";
 import { type NetworkSettings, parentProxy } from "./network.ts";
 import type { JobSandbox } from "./sandbox.ts";
 import { placeholderOf } from "./secret-substitution.ts";
@@ -108,7 +108,11 @@ export class JobSecrets {
   readonly #given = new Map<string, Map<string, string>>();
   readonly #reading = new Set<string>();
 
-  constructor(network: NetworkSettings, hubHttp: HubHttpClient, key: string) {
+  /** Why this Runner cannot give jobs Secrets, if it cannot. */
+  readonly #unsupported: string | undefined;
+
+  constructor(network: NetworkSettings, hubHttp: HubHttpClient, key: string, unsupported?: string) {
+    this.#unsupported = unsupported;
     this.#network = network;
     this.#hubHttp = hubHttp;
     this.#key = key;
@@ -125,6 +129,16 @@ export class JobSecrets {
   /** Reads the values of `run`'s Secrets and opens the way for them; nothing for a run with none. */
   open(run: Run): Effect.Effect<RunSecrets | undefined, HubRequestFailed> {
     if (run.secrets.length === 0) return Effect.succeed(undefined);
+    // The hub sends such a Runner none, but it may hold one from before it was started anew with
+    // other settings.
+    if (this.#unsupported !== undefined) {
+      return Effect.fail(
+        new HubRequestFailed({
+          reason: `This Runner can no longer give the job its Secrets: ${this.#unsupported}`,
+          transient: false,
+        }),
+      );
+    }
     this.#given.set(run.runId, new Map());
     return this.#give(run).pipe(
       Effect.map((secrets) => ({

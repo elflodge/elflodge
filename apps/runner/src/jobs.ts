@@ -493,11 +493,11 @@ export class JobRunner {
               yield* Effect.addFinalizer(() => Effect.sync(() => settings.secrets.close(ref)));
               const runSecrets = yield* settings.secrets.open(run).pipe(
                 Effect.map(Option.some),
-                // The job may be carrying on, so it is not failed: the run is dropped, and the hub's
-                // next answer, which lists it again, tries again.
-                Effect.catchTag("HubRequestFailed", ({ reason }) =>
+                // While the hub cannot answer, the job may still carry on, so it is not failed: the
+                // run is dropped, and the hub's next answer, which lists it again, tries again.
+                Effect.catchTag("HubRequestFailed", ({ reason, transient }) =>
                   Effect.logError("A job's Secrets could not be read", reason).pipe(
-                    Effect.andThen(Effect.sync(dropRun)),
+                    Effect.andThen(transient ? Effect.sync(dropRun) : runFaulted(reason)),
                     Effect.as(Option.none()),
                   ),
                 ),

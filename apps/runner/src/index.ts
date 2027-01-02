@@ -263,7 +263,7 @@ function runRegistered(
         environments.unsandboxedBecause === undefined,
       );
       if (withoutSecrets) console.error(`Jobs with Secrets do not run here: ${withoutSecrets}`);
-      const secrets = new JobSecrets(network, hubHttp, registration.key);
+      const secrets = new JobSecrets(network, hubHttp, registration.key, withoutSecrets);
       // Before the jobs, so it stops after them.
       yield* Effect.addFinalizer(() => secrets.stop);
       const agent = {

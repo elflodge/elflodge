@@ -1,5 +1,5 @@
 import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
-import { Forbidden, NotFound, type Secret } from "contract";
+import { Forbidden, NotFound, type Secret, SecretUnreadable } from "contract";
 import { Effect } from "effect";
 import { type Expression, expressionBuilder, type Kysely, sql, type SqlBool } from "kysely";
 import { jsonArrayFrom } from "kysely/helpers/postgres";
@@ -19,7 +19,7 @@ import {
 import { connectedOf } from "./runners.ts";
 
 // The Organization's Secrets (ADR 0060). A value is encrypted as Better Auth encrypts what it
-// stores, under its own key: `BETTER_AUTH_SECRET`, or the versioned keys of `BETTER_AUTH_SECRETS`.
+// stores, under its own key, `BETTER_AUTH_SECRET`.
 // It is decrypted only for the Runner its job is placed on. A deployment serves one Organization, so
 // the table's every row is its own.
 
@@ -173,8 +173,8 @@ export function secretsUnsupported(
 }
 
 /**
- * The Secrets the job `jobId` may use, with their values, for the Runner it is placed on. One whose
- * value cannot be decrypted, as once `BETTER_AUTH_SECRET` was replaced, is a defect that names it.
+ * The Secrets the job `jobId` may use, with their values, for the Runner it is placed on. Refused
+ * when one cannot be decrypted, as once `BETTER_AUTH_SECRET` was replaced.
  */
 export function readJobSecrets(runnerId: RunnerId, jobId: JobId) {
   return Effect.gen(function* () {
@@ -207,14 +207,19 @@ export function readJobSecrets(runnerId: RunnerId, jobId: JobId) {
       auth
         .call(async ({ $context }) => {
           const key = (await $context).secretConfig;
-          return symmetricDecrypt({ key, data: encryptedValue }).catch((cause: unknown) => {
-            throw new Error(
-              `The Secret ${secret.name} cannot be decrypted. Set it again if BETTER_AUTH_SECRET was replaced`,
-              { cause },
-            );
-          });
+          return symmetricDecrypt({ key, data: encryptedValue }).catch(() => undefined);
         })
-        .pipe(Effect.map((value) => ({ ...secret, value }))),
+        .pipe(
+          Effect.flatMap((value) =>
+            value === undefined
+              ? Effect.fail(
+                  new SecretUnreadable({
+                    message: `The Secret ${secret.name} cannot be decrypted, as the hub's BETTER_AUTH_SECRET was replaced since it was set. Set it again, then resume the job.`,
+                  }),
+                )
+              : Effect.succeed({ ...secret, value }),
+          ),
+        ),
     );
   });
 }

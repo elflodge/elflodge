@@ -7,7 +7,7 @@ import { Effect } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import type { HubHttpClient } from "../src/agent.ts";
-import type { NetworkSettings } from "../src/network.ts";
+import { DEFAULT_NETWORK_SETTINGS, type NetworkSettings } from "../src/network.ts";
 import type { JobEnvironments } from "../src/sandbox.ts";
 import { JobSecrets } from "../src/secrets.ts";
 import { startHttpsService } from "./https-service.ts";
@@ -29,6 +29,9 @@ describe.runIf(onLinux)("a job's Secrets", () => {
   let dir: string;
   let host: string;
   let otherPort: string;
+  /** A service no exception opens. */
+  let closedHost: string;
+  let hubHttp: HubHttpClient;
   let environments: JobEnvironments;
   let secrets: JobSecrets;
   /** What the hub answers a read of any job's Secrets with. */
@@ -38,16 +41,18 @@ describe.runIf(onLinux)("a job's Secrets", () => {
   beforeAll(async () => {
     dir = await mkdtemp(path.join(await realpath(tmpdir()), "secrets-"));
     const [service, other] = [await startHttpsService(), await startHttpsService()];
-    services = [service, other];
+    const closed = await startHttpsService();
+    services = [service, other, closed];
+    closedHost = closed.host;
     host = service.host;
     otherPort = other.host;
     const network: NetworkSettings = {
       mode: "open",
-      exceptions: services.map(({ exception }) => exception),
+      exceptions: [service.exception, other.exception],
     };
     environments = await prepareTestEnvironments(network);
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the one call the Secrets make
-    const hubHttp = { readJobSecrets: async () => stored } as unknown as HubHttpClient;
+    hubHttp = { readJobSecrets: async () => stored } as unknown as HubHttpClient;
     secrets = new JobSecrets(network, hubHttp, "the Runner's key");
   }, 60_000);
 
@@ -126,6 +131,9 @@ describe.runIf(onLinux)("a job's Secrets", () => {
     await withSecrets("misplaces", async (sh) => {
       const refusals = {
         [send("Authorization: Bearer $API_TOKEN", otherPort)]: `not to ${otherPort}`,
+        // The tunnel decides where a request goes, whatever host the request then names.
+        [`${send("Authorization: Bearer $API_TOKEN", otherPort)} -H "Host: ${host}"`]: `not to ${otherPort}`,
+        [`${send("Authorization: Bearer $API_TOKEN", otherPort)} --request-target "https://${host}/"`]: `not to ${otherPort}`,
         [send("X-Request-Id: $API_TOKEN")]: "in the authorization header",
         [send("Authorization: Bearer prefix-$API_TOKEN")]: "the whole credential",
         [`curl -sS -u "$API_TOKEN:password" https://${host}/`]: "the whole credential",
@@ -139,6 +147,24 @@ describe.runIf(onLinux)("a job's Secrets", () => {
       expect(await sh(`curl -sS -d "$API_TOKEN" "https://${host}/?key=$API_TOKEN"`)).toContain(
         "host",
       );
+    });
+  });
+
+  it("leave the job held to the Runner's network", async () => {
+    stored = [secret({ hosts: [closedHost, "169.254.169.254"] })];
+    await withSecrets("reaches-out", async (sh) => {
+      for (const refused of [closedHost, "169.254.169.254"]) {
+        expect(await sh(send("Authorization: Bearer $API_TOKEN", refused))).toMatch(/403/);
+      }
+    });
+  });
+
+  it("are not given by a Runner whose settings no longer allow it", async () => {
+    stored = [secret()];
+    const unable = new JobSecrets(DEFAULT_NETWORK_SETTINGS, hubHttp, "key", "no network");
+    await expect(Effect.runPromise(unable.open(runOf("carries-on")))).rejects.toMatchObject({
+      reason: expect.stringContaining("no network"),
+      transient: false,
     });
   });
 

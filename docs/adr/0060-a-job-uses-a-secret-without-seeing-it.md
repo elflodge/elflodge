@@ -26,6 +26,7 @@ A queued job waits, and says why, while one of its Secrets is missing or no Runn
 - **Opening every job's HTTPS in the one proxy.** One copy of sandbox-runtime, but jobs without Secrets would lose WebSocket and HTTP/2.
 - **A process of its own for the second copy.** It works alike, at about three times the worker thread's memory, and needs care to end with the Runner.
 - **Any header, or several.** Fewer settings, but a repeated header shows the job the value.
+- **Naming Secrets by an ID that is never reused**, so that a Batch could not come to use another credential added under an old name. But a Secret deleted by mistake could then not be restored for the Batches that named it, and callers would look up IDs. Only owners, admins and keys they allowed can add one.
 - **Permission for each Secret.** sandbox-runtime does not tell its request filter which job a request is from (anthropics/sandbox-runtime#980), so the Runner could not hold jobs to it.
 
 ## Consequences
@@ -34,7 +35,7 @@ A queued job waits, and says why, while one of its Secrets is missing or no Runn
 - A service that repeats the credential's own header in its answer shows it to the job.
 - A job that obtains another running job's placeholder, on the same Runner, can use it until that job ends.
 - Databases, SSH, signed requests such as AWS's, query strings, request bodies and WebSocket are not served.
-- Replacing `BETTER_AUTH_SECRET` outright makes stored Secrets unreadable, and they must be set again.
+- Replacing `BETTER_AUTH_SECRET` makes stored Secrets unreadable. Jobs that use one fail and say so, until it is set again.
 
 ## When to reconsider
 

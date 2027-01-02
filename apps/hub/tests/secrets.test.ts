@@ -118,6 +118,16 @@ test("a job waits for its Secrets and a Runner that gives them, which alone read
   const [read] = await api.readJobSecrets({ id });
   expect(read).toMatchObject({ value: "rotated", setAt: rotated?.secrets[0]?.setAt });
   expect(read?.setAt).not.toBe(given.setAt);
+
+  // As after the hub's own key was replaced. The Runner then fails the job with these words.
+  await using db = openDatabase(inject("databaseUrl"));
+  const encryptedValue = "00".repeat(40);
+  await db.withSchema("elflodge").updateTable("secret").set({ encryptedValue }).execute();
+  await expect(api.readJobSecrets({ id })).rejects.toMatchObject({
+    code: "CONFLICT",
+    message: expect.stringContaining("GITHUB_TOKEN cannot be decrypted"),
+  });
+
   await owner.secrets.delete({ name: GITHUB.name });
   expect((await sync(0, held)).runs).toMatchObject([{ jobId: id, secrets: [] }]);
   expect(await api.readJobSecrets({ id })).toEqual([]);

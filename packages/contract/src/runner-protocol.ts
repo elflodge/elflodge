@@ -1,3 +1,4 @@
+import { error } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
 import * as z from "zod/mini";
 
@@ -572,6 +573,12 @@ export const registeredRunnerSchema = z.object({ id: z.string(), key: z.string()
 export type RegisteredRunner = z.infer<typeof registeredRunnerSchema>;
 
 /**
+ * A job's Secret the hub can no longer decrypt; its message names it. Reading again cannot help, so
+ * the job fails.
+ */
+export const SecretUnreadable = error("CONFLICT");
+
+/**
  * The HTTP calls only a Runner makes, beside its socket, and governed with it by the Runner
  * protocol's version (ADR 0026), not by the public API's compatibility: registering, which a Runner
  * does with a registration key, reading its jobs' Input files and uploading their artifacts. They are kept out of `apiContract`,
@@ -614,13 +621,13 @@ export const runnerHttpContract = {
     )
     .output(fileDownloadSchema),
   readJobSecrets: api
-    .errors({ [NotFound.code]: NotFound })
+    .errors({ [NotFound.code]: NotFound, [SecretUnreadable.code]: SecretUnreadable })
     .meta(
       openapi({
         method: "GET",
         path: "/jobs/{id}/secrets",
         description:
-          "Reads the Secrets a job may use, with their values, for the Runner the job is placed on, called with that Runner's own key. One deleted since its Batch was created is left out. Not found when the job is not placed on the calling Runner.",
+          "Reads the Secrets a job may use, with their values, for the Runner the job is placed on, called with that Runner's own key. One deleted since its Batch was created is left out. Refused when one can no longer be decrypted. Not found when the job is not placed on the calling Runner.",
       }),
       ...byKey({ runner: ["actAs"] }),
     )
