@@ -14,7 +14,6 @@
   },
   "dependencies": {
     "@better-auth/api-key": "catalog:",
-    "@effect-aws/client-s3": "catalog:",
     "@effect/platform-node-shared": "catalog:",
     "@hono/node-server": "catalog:",
     "@orpc/effect": "catalog:",
@@ -23,9 +22,9 @@
     "@orpc/server": "catalog:",
     "@orpc/shared": "catalog:",
     "@orpc/zod": "catalog:",
-    "@smithy/fetch-http-handler": "catalog:",
     "@standard-schema/utils": "catalog:",
     "@standard-server/core": "catalog:",
+    "aws4fetch": "catalog:",
     "better-auth": "catalog:",
     "canonicalize": "catalog:",
     "contract": "workspace:*",
