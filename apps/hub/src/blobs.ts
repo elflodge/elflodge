@@ -6,7 +6,7 @@ import { type Expression, type ExpressionBuilder, expressionBuilder, type Kysely
 
 import { Db, greatest } from "./db/database.ts";
 import { BlobSha256, type Database, type OrganizationId, UploadId } from "./db/types.ts";
-import { FileStore } from "./file-store.ts";
+import { type ByteRange, FileStore } from "./file-store.ts";
 import { InvalidInput } from "./invalid-input.ts";
 
 // Blobs, uploaded before the jobs that name them (ADR 0035): a check tells a caller which of its
@@ -90,7 +90,7 @@ export function heldBy(eb: ExpressionBuilder<Database, "blob">, organizationId: 
 
 /**
  * Whether anything keeps the blob in the row `eb` selects from: an Input file of a job or of a
- * Batch's agent, a job's artifact, or an Organization's upload that has not expired.
+ * Batch's agent, a job's artifact or archive, or an Organization's upload that has not expired.
  */
 export function inUse(eb: ExpressionBuilder<Database, "blob">) {
   return eb.or([
@@ -111,6 +111,9 @@ export function inUse(eb: ExpressionBuilder<Database, "blob">) {
         .selectFrom("artifact")
         .select("artifact.jobId")
         .whereRef("artifact.sha256", "=", "blob.sha256"),
+    ),
+    eb.exists(
+      eb.selectFrom("job").select("job.id").whereRef("job.archiveSha256", "=", "blob.sha256"),
     ),
     eb.exists(
       eb
@@ -352,9 +355,28 @@ async function publishUpload(
     .executeTakeFirstOrThrow();
 }
 
-/** The bytes of the published upload `uploadId`, read as they are asked for. */
-export function readUpload(uploadId: UploadId) {
-  return FileStore.use((files) => files.get(fileKey(uploadId)));
+/**
+ * The ID of the upload that holds the archive `sha256`, to select beside what else is read of its
+ * job: the file outlasts a deletion of the job until the next sweep, so a read under way still ends.
+ */
+export function archiveUploadOf(sha256: Expression<BlobSha256 | null>) {
+  return expressionBuilder<Database>()
+    .selectFrom("upload")
+    .select("upload.id")
+    .whereRef("upload.sha256", "=", sha256)
+    .$asScalar();
+}
+
+/** The text in `range` of the published upload `uploadId`. */
+export function readUploadText(uploadId: UploadId, range: ByteRange) {
+  return readUpload(uploadId, range).pipe(
+    Effect.flatMap((body) => Effect.promise(() => new Response(body).text())),
+  );
+}
+
+/** The bytes of the published upload `uploadId`, or those of `range`, read as they are asked for. */
+export function readUpload(uploadId: UploadId, range?: ByteRange) {
+  return FileStore.use((files) => files.get(fileKey(uploadId), range));
 }
 
 /**

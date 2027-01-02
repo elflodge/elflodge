@@ -338,8 +338,8 @@ const jobBaseSchema = z.object({
   /**
    * When the hub prunes a finished job, to within about an hour: 30 days after it recorded the job's
    * end, started afresh by a resume and its next end. Pruning deletes the job's bulky data for good:
-   * its input, Input files, events and artifacts. Absent while the job is not finished, and once it
-   * is pruned.
+   * its input, Input files, events and artifacts. Absent while the job is not finished, once it is
+   * pruned, and where the hub keeps files in a bucket, which then keeps jobs whole.
    */
   pruneAfter: z.optional(z.date()),
   /**
@@ -1471,7 +1471,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           method: "GET",
           path: "/jobs/{id}/inputs",
           description:
-            "Reads what a job gave its Batch's agent to work on, which never changes: its input text and the list of its Input files. Submitting one of the files again takes its `path`, `digest` and `sizeBytes`. `GET /batches/{id}/agent` reads what the agent was told. Not found once the job is deleted, and gone once it is pruned, 30 days after it ended.",
+            "Reads what a job gave its Batch's agent to work on, which never changes: its input text and the list of its Input files. Submitting one of the files again takes its `path`, `digest` and `sizeBytes`. `GET /batches/{id}/agent` reads what the agent was told. Not found once the job is deleted, and gone once it is pruned, which its `pruneAfter` dates.",
         }),
         ...byKeyOrMember({ job: ["read"] }),
       )
@@ -1486,7 +1486,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           outputStructure: "detailed",
           responseBodyHint: "octet-stream",
           description:
-            "Downloads one of a job's Input files, as it was uploaded, by its path in the job's `inputs`. A browser shows a file whose entry there has an `inlineMediaType`, text always as plain text, and saves any other. Not found once the job is deleted, and gone once it is pruned, 30 days after it ended.",
+            "Downloads one of a job's Input files, as it was uploaded, by its path in the job's `inputs`. A browser shows a file whose entry there has an `inlineMediaType`, text always as plain text, and saves any other. Not found once the job is deleted, and gone once it is pruned, which its `pruneAfter` dates.",
         }),
         ...byKeyOrMember({ job: ["read"] }),
       )
@@ -1506,7 +1506,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           outputStructure: "detailed",
           responseBodyHint: "octet-stream",
           description:
-            "Downloads one of a succeeded job's artifacts, the files its agent left for the caller, by its path in the job's `artifacts`, always as an attachment. Not found while the job has not succeeded: a failed or cancelled job's files stay on its Runner while it can be resumed, and resuming it can deliver them. Gone once the job is pruned, 30 days after it ended.",
+            "Downloads one of a succeeded job's artifacts, the files its agent left for the caller, by its path in the job's `artifacts`, always as an attachment. Not found while the job has not succeeded: a failed or cancelled job's files stay on its Runner while it can be resumed, and resuming it can deliver them. Gone once the job is pruned, which its `pruneAfter` dates.",
         }),
         ...byKeyOrMember({ job: ["read"] }),
       )
@@ -1584,7 +1584,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           method: "DELETE",
           path: "/jobs/{id}",
           description:
-            "Deletes a finished job and answers with the job as it now reads. Its content goes from the hub at once, its Input files' Blobs included unless an upload under seven days old still holds them, and from its host once its Runner has deleted its journal and Workspace; until then the job reads without its content, with `deletedAt` and a waiting `delete`, and then as not found. Its Usage record stays, and so does its Batch, with the agent's instructions and Output contract. An unfinished job is refused: cancel it first.",
+            "Deletes a finished job and answers with the job as it now reads. Its content goes from the hub at once, except that files, and the input and events a hub with a bucket has archived, go at the next hourly sweep, or a later one when thousands are waiting, and a file only once no upload under seven days old holds it. It goes from its host once its Runner has deleted its journal and Workspace; until then the job reads without its content, with `deletedAt` and a waiting `delete`, and then as not found. Its Usage record stays, and so does its Batch, with the agent's instructions and Output contract. An unfinished job is refused: cancel it first.",
         }),
         ...byKeyOrMember({ job: ["delete"] }),
       )
@@ -1597,7 +1597,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           method: "GET",
           path: "/jobs/{id}/events",
           description:
-            "Reads a job's events, oldest first unless `order` is desc. With `order` desc and `limit` 2 returning IDs 98 and 93, pass `after` 93 in the same order for older events, and `after` 98 in ascending order to follow new ones, or `after` 0 if the first page was empty. `hasMore` says whether more events are stored in that order. When following, read again at once while `hasMore` is true, or after a few seconds otherwise, and stop when an ascending page has a final `status` and `hasMore` is false. The Events have a 1 MiB budget. The first eligible event is always included, even if it alone exceeds the budget. Events lost with a host may be missing. Gone once the job is pruned, 30 days after it ended.",
+            "Reads a job's events, oldest first unless `order` is desc. With `order` desc and `limit` 2 returning IDs 98 and 93, pass `after` 93 in the same order for older events, and `after` 98 in ascending order to follow new ones, or `after` 0 if the first page was empty. `hasMore` says whether more events are stored in that order. When following, read again at once while `hasMore` is true, or after a few seconds otherwise, and stop when an ascending page has a final `status` and `hasMore` is false. The Events have a 1 MiB budget. The first eligible event is always included, even if it alone exceeds the budget. Events lost with a host may be missing. Gone once the job is pruned, which its `pruneAfter` dates.",
         }),
         ...byKeyOrMember({ job: ["read"] }),
       )

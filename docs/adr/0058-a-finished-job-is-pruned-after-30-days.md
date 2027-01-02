@@ -1,6 +1,6 @@
 # A finished job is pruned after 30 days, and keeps its output
 
-The hub keeps a finished job for good, with what it came to: its output, or why it failed, its custom ID, labels, status, times and usage. Thirty days after the job ended, the hub prunes it: it deletes the job's bulky data, which is its input text, Input files, events and artifacts. A job that is queued, running or paused keeps everything, however old. There is no setting.
+A hub keeps a finished job for good, with what it came to: its output, or why it failed, its custom ID, labels, status, times and usage. Thirty days after the job ended, a hub that keeps files in a folder prunes it: it deletes the job's bulky data, which is its input text, Input files, events and artifacts. A job that is queued, running or paused keeps everything, however old. There is no setting. A hub with a bucket archives finished jobs there instead, and prunes none (ADR 0059).
 
 ## Why
 

@@ -4,7 +4,9 @@ import { getMimeType } from "hono/utils/mime";
 import type { Kysely } from "kysely";
 import { jsonArrayFrom } from "kysely/helpers/postgres";
 
+import { readArchivedInput } from "./archive.ts";
 import {
+  archiveUploadOf,
   digestOf,
   digestText,
   readUpload,
@@ -116,7 +118,7 @@ export async function storeInputFiles(
 }
 
 /**
- * Locks the blobs of the job `jobId`'s Input files and artifacts in the transaction `trx`, before
+ * Locks the blobs of the job `jobId`'s Input files, artifacts and archive in the transaction `trx`, before
  * the job is deleted, so nothing can start using them unseen; returns their addresses, for
  * `deleteUnusedBlobs` once the job is gone.
  */
@@ -131,6 +133,14 @@ export async function lockJobBlobs(trx: Kysely<Database>, jobId: JobId): Promise
         .where("inputFile.jobId", "=", jobId)
         .union(
           eb.selectFrom("artifact").select("artifact.sha256").where("artifact.jobId", "=", jobId),
+        )
+        .union(
+          eb
+            .selectFrom("job")
+            .select("job.archiveSha256 as sha256")
+            .where("job.id", "=", jobId)
+            .where("job.archiveSha256", "is not", null)
+            .$narrowType<{ sha256: BlobSha256 }>(),
         ),
     )
     .orderBy("sha256")
@@ -193,6 +203,23 @@ export function readJobInputs(jobId: JobId) {
         .select((eb) => [
           "job.input",
           "job.prunedAt",
+          archiveUploadOf(eb.ref("job.archiveSha256")).as("archiveId"),
+          // The input's line, which the archive begins with, ends where its events begin.
+          eb
+            .selectFrom("blob")
+            .select((archive) =>
+              archive.fn
+                .coalesce(
+                  archive
+                    .selectFrom("jobEventChunk")
+                    .select((chunk) => chunk.fn.min("startByte").as("startByte"))
+                    .whereRef("jobEventChunk.jobId", "=", "job.id"),
+                  "blob.originalSizeBytes",
+                )
+                .as("inputBytes"),
+            )
+            .whereRef("blob.sha256", "=", "job.archiveSha256")
+            .as("archivedInputBytes"),
           jsonArrayFrom(
             eb
               .selectFrom("inputFile")
@@ -210,8 +237,12 @@ export function readJobInputs(jobId: JobId) {
     );
     if (!inputs) return yield* Effect.fail(new NotFound());
     if (inputs.prunedAt !== null) return yield* Effect.fail(new JobPruned());
+    const { archiveId, archivedInputBytes } = inputs;
     return {
-      input: inputs.input ?? undefined,
+      input:
+        archiveId !== null && archivedInputBytes !== null
+          ? yield* readArchivedInput(archiveId, archivedInputBytes)
+          : (inputs.input ?? undefined),
       files: Array.sortWith(inputs.files, ({ path }) => path, Order.String).map((file) => ({
         ...file,
         inlineMediaType: getMimeType(file.path, SHOWN_MEDIA_TYPES),

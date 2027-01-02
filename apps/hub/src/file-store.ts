@@ -7,6 +7,12 @@ import type { S3Settings } from "./settings.ts";
 // Where files' bytes are, apart from the database that names them: a folder on the hub's disk in
 // Docker (`node/folder-store.ts`), or an S3-compatible bucket on either platform (ADR 0031).
 
+/** The bytes of a file from `start` up to, not including, `end`. */
+export interface ByteRange {
+  start: number;
+  end: number;
+}
+
 /**
  * Keeps each file whole, under a key never used twice. Both stores name a file alike, so an operator
  * can move from one to the other by copying the files. Any failure is a defect, a missing file
@@ -15,6 +21,11 @@ import type { S3Settings } from "./settings.ts";
 export class FileStore extends Context.Service<
   FileStore,
   {
+    /**
+     * Whether the hub prunes finished jobs, as files on its own disk would fill it (ADR 0058). Where
+     * files have room of their own, it archives the jobs there for good instead (ADR 0059).
+     */
+    readonly prunes: boolean;
     /**
      * Keeps the `sizeBytes` bytes that `body` carries under `key`, reading them no faster than the
      * store takes them. Once it succeeds, they outlast a crash of the hub. One that fails can leave
@@ -25,8 +36,8 @@ export class FileStore extends Context.Service<
       sizeBytes: number,
       body: ReadableStream<Uint8Array>,
     ) => Effect.Effect<void>;
-    /** The bytes kept under `key`, read as they are asked for. */
-    readonly get: (key: string) => Effect.Effect<ReadableStream<Uint8Array>>;
+    /** The bytes kept under `key`, or those of `range`, read as they are asked for. */
+    readonly get: (key: string, range?: ByteRange) => Effect.Effect<ReadableStream<Uint8Array>>;
     /** Deletes what is kept under `key`, if anything. */
     readonly delete: (key: string) => Effect.Effect<void>;
   }
@@ -47,6 +58,7 @@ export function bucketStoreLayer(
     Effect.gen(function* () {
       const s3 = yield* S3;
       return {
+        prunes: false,
         put: (Key, sizeBytes, body) =>
           s3
             .putObject({
@@ -56,15 +68,17 @@ export function bucketStoreLayer(
               ContentLength: sizeBytes,
             })
             .pipe(Effect.asVoid, Effect.orDie),
-        get: (Key) =>
-          s3.getObject({ Bucket, Key }).pipe(
-            Effect.map(({ Body }) => {
-              if (!Body) throw new Error(`The bucket answered without the file ${Key}`);
-              const body: ReadableStream<Uint8Array> = Body.transformToWebStream();
-              return body;
-            }),
-            Effect.orDie,
-          ),
+        get: (Key, range) =>
+          s3
+            .getObject({ Bucket, Key, Range: range && `bytes=${range.start}-${range.end - 1}` })
+            .pipe(
+              Effect.map(({ Body }) => {
+                if (!Body) throw new Error(`The bucket answered without the file ${Key}`);
+                const body: ReadableStream<Uint8Array> = Body.transformToWebStream();
+                return body;
+              }),
+              Effect.orDie,
+            ),
         // Google's store answers 404 for a file already deleted, where S3 answers as for any other,
         // so the client's types leave that error out.
         delete: (Key) =>

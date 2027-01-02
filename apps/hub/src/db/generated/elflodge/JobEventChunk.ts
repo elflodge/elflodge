@@ -15,9 +15,13 @@ export default interface JobEventChunkTable {
 
   lastId: ColumnType<JobEventChunkLastId, JobEventChunkLastId, JobEventChunkLastId>;
 
-  events: ColumnType<string, string, string>;
+  events: ColumnType<string | null, string | null, string | null>;
 
   recordedAt: ColumnType<Date, Date | string | undefined, Date | string>;
+
+  startByte: ColumnType<number | null, number | null, number | null>;
+
+  endByte: ColumnType<number | null, number | null, number | null>;
 }
 
 export type JobEventChunk = Selectable<JobEventChunkTable>;

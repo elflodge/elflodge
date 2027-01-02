@@ -16,6 +16,7 @@ import { FileStore } from "../file-store.ts";
 export function folderStoreLayer(root: string): Layer.Layer<FileStore, Error> {
   const fileAt = (key: string) => path.join(root, key);
   const store = {
+    prunes: true,
     put: (key, _sizeBytes, body) =>
       Effect.tryPromise(async (signal) => {
         const file = fileAt(key);
@@ -24,12 +25,15 @@ export function folderStoreLayer(root: string): Layer.Layer<FileStore, Error> {
         // `flush` has the disk hold the bytes before the database names them.
         await pipeline(body, createWriteStream(file, { flags: "wx", flush: true }), { signal });
       }).pipe(Effect.orDie),
-    get: (key) =>
+    get: (key, range) =>
       // Opened before answering, so a missing file fails the request rather than its body.
       Effect.promise(async () => {
         const handle = await open(fileAt(key));
         return Stream.toReadableStream(
-          Stream.fromAsyncIterable<Uint8Array, Error>(handle.createReadStream(), ensureError),
+          Stream.fromAsyncIterable<Uint8Array, Error>(
+            handle.createReadStream(range && { start: range.start, end: range.end - 1 }),
+            ensureError,
+          ),
         );
       }),
     delete: (key) => Effect.promise(() => rm(fileAt(key), { force: true })),

@@ -47,9 +47,10 @@ import {
 import { jsonArrayFrom, jsonBuildObject, jsonObjectFrom } from "kysely/helpers/postgres";
 import * as z from "zod/mini";
 
+import { archiveEach } from "./archive.ts";
 import { artifactsOf } from "./artifacts.ts";
 import type { Caller } from "./auth/auth.ts";
-import { deleteUnusedBlobs } from "./blobs.ts";
+import { archiveUploadOf, deleteUnusedBlobs, readUploadText } from "./blobs.ts";
 import { Db, DB_SCHEMA, greatest, plusDuration } from "./db/database.ts";
 import {
   type ApikeyId,
@@ -69,6 +70,7 @@ import {
   type UsageRecordId,
   type UserId,
 } from "./db/types.ts";
+import { FileStore } from "./file-store.ts";
 import { lockJobBlobs } from "./input-files.ts";
 import { modelUnavailable } from "./models.ts";
 import { connectedOf, GONE_AFTER_MS } from "./runners.ts";
@@ -453,16 +455,26 @@ function endRecordedAtOf(jobId: Expression<JobId>) {
 const PRUNE_DELAY = Duration.days(30);
 
 /**
- * From when the hub prunes an ended job, by the sweep after it, or null when the job has not ended or
- * is pruned.
+ * From when the hub prunes an ended job, by the sweep after it, or null when the job has not ended, is
+ * pruned or archived, or never will be pruned, as `prunes` says of the hub.
  */
-function pruneAfterOf(job: {
-  [Column in "id" | "status" | "prunedAt"]: Expression<JobRow[Column]>;
-}) {
+function pruneAfterOf(
+  job: {
+    [Column in "id" | "status" | "prunedAt" | "archiveSha256"]: Expression<JobRow[Column]>;
+  },
+  prunes: boolean,
+) {
   const eb = expressionBuilder<Database>();
   return eb
     .case()
-    .when(eb.and([eb(job.status, "in", FINAL_STATUSES), eb(job.prunedAt, "is", null)]))
+    .when(
+      eb.and([
+        eb.val(prunes),
+        eb(job.status, "in", FINAL_STATUSES),
+        eb(job.prunedAt, "is", null),
+        eb(job.archiveSha256, "is", null),
+      ]),
+    )
     .then(plusDuration(endRecordedAtOf(job.id), PRUNE_DELAY))
     .end();
 }
@@ -513,10 +525,13 @@ function resumableUntilOf(
     .end();
 }
 
+/** Whether the hub prunes finished jobs, rather than archiving them. */
+export const hubPrunes = FileStore.useSync(({ prunes }) => prunes);
+
 /** The statuses of a job that has not ended. */
 export const UNFINISHED = ["queued", "running", "paused"] as const satisfies readonly JobStatus[];
 
-function selectJobs(db: Kysely<Database>, now = new Date()) {
+function selectJobs(db: Kysely<Database>, prunes: boolean, now = new Date()) {
   return db
     .selectFrom("job as j")
     .innerJoin("jobProgress as p", "p.jobId", "j.id")
@@ -539,7 +554,7 @@ function selectJobs(db: Kysely<Database>, now = new Date()) {
       runnerOf(eb.ref("j.runnerId"), now).as("runner"),
       artifactsOf(eb.ref("j.id"), eb.ref("j.status")).as("artifacts"),
       resumableUntilOf(resumableJobOf(eb), now).as("resumableUntil"),
-      pruneAfterOf(endedJobOf(eb)).as("pruneAfter"),
+      pruneAfterOf(endedJobOf(eb), prunes).as("pruneAfter"),
       statusUnknownOf(
         {
           status: eb.ref("j.status"),
@@ -558,6 +573,7 @@ function endedJobOf(eb: ExpressionBuilder<Database & { j: JobRow }, "j">) {
     id: eb.ref("j.id"),
     status: eb.ref("j.status"),
     prunedAt: eb.ref("j.prunedAt"),
+    archiveSha256: eb.ref("j.archiveSha256"),
   };
 }
 
@@ -574,8 +590,8 @@ function resumableJobOf(eb: ExpressionBuilder<Database & { j: JobRow }, "j">) {
 }
 
 /** The job `id`, read whole. */
-function jobById(db: Kysely<Database>, id: JobId, now: Date) {
-  return selectJobs(db, now).where("j.id", "=", id);
+function jobById(db: Kysely<Database>, prunes: boolean, id: JobId, now: Date) {
+  return selectJobs(db, prunes, now).where("j.id", "=", id);
 }
 
 /** What every job reports whatever its status. */
@@ -744,7 +760,10 @@ export function contentHashOf(content: object) {
 export function getJob(jobId: JobId) {
   return Effect.gen(function* () {
     const database = yield* Db;
-    const job = yield* database.query((db) => jobById(db, jobId, new Date()).executeTakeFirst());
+    const prunes = yield* hubPrunes;
+    const job = yield* database.query((db) =>
+      jobById(db, prunes, jobId, new Date()).executeTakeFirst(),
+    );
     if (job) return toApiJob(job);
     const deleted = yield* database.query((db) => readDeletedJob(db, jobId));
     if (!deleted) return yield* Effect.fail(new NotFound());
@@ -937,6 +956,7 @@ export function controlJob(jobId: JobId, control: Control, given: GivenLimits = 
     eb.cast<number>(eb.val(given.modelBudgetUsd ?? null), "numeric");
   return Effect.gen(function* () {
     const database = yield* Db;
+    const prunes = yield* hubPrunes;
     const controlled = yield* database.query((db) =>
       db.transaction().execute(async (trx) => {
         // A resume is decided on its Batch's cancel, which waits for this resume or comes first,
@@ -1013,7 +1033,7 @@ export function controlJob(jobId: JobId, control: Control, given: GivenLimits = 
         const now = new Date();
         // A statement of its own: the one that waits for the job's lock would miss the Usage record of
         // an end that came meanwhile, and count from the end before it.
-        const shown = await jobById(trx, jobId, now).executeTakeFirstOrThrow();
+        const shown = await jobById(trx, prunes, jobId, now).executeTakeFirstOrThrow();
         const { resumableUntil } = shown;
         const decision = decide(control, { ...job, resumableUntil }, now, given);
         if (decision.kind !== "changed") return { decision, job: toApiJob(shown) };
@@ -1040,7 +1060,7 @@ export function controlJob(jobId: JobId, control: Control, given: GivenLimits = 
           await withdrawCountedFailure(trx, job.batchUid, jobId);
         }
         // The job as the control left it.
-        const left = await jobById(trx, jobId, now).executeTakeFirstOrThrow();
+        const left = await jobById(trx, prunes, jobId, now).executeTakeFirstOrThrow();
         return { decision, job: toApiJob(left) };
       }),
     );
@@ -1521,6 +1541,10 @@ export function deleteJob(jobId: JobId) {
   });
 }
 
+function hourAgo() {
+  return new Date(Date.now() - Duration.toMillis(Duration.hours(1)));
+}
+
 /**
  * How many jobs one statement of `sweepRunnerFiles` marks: few enough to stay far below Hyperdrive's
  * 60 seconds for a query, and many enough that the first sweep after an upgrade reads the jobs only
@@ -1537,7 +1561,7 @@ export const sweepRunnerFiles = Db.use((database) =>
   database.query(async (db) => {
     // A job resumed just before its deadline could end again while this statement runs, which would
     // see only its old end. An hour later, no such resume can still be under way.
-    const anHourAgo = new Date(Date.now() - Duration.toMillis(Duration.hours(1)));
+    const anHourAgo = hourAgo();
     for (;;) {
       const { numUpdatedRows } = await db
         .with("closed", (qb) =>
@@ -1593,6 +1617,8 @@ export const pruneJobs = Db.use((database) =>
             .select("job.id")
             .where("job.status", "in", FINAL_STATUSES)
             .where("job.prunedAt", "is", null)
+            // Archived in a bucket the hub has since left: it was kept for good.
+            .where("job.archiveSha256", "is", null)
             .where((eb) => eb(endRecordedAtOf(eb.ref("job.id")), "<=", cutoff))
             .limit(PRUNE_BATCH)
             .forUpdate()
@@ -1873,8 +1899,10 @@ function lastReportedAtOf(jobId: Expression<JobId>) {
  * `query.limit` of them, without their content, and whether more follow.
  */
 export function listJobs(query: JobListQuery) {
-  return Db.use((database) =>
-    database.query(async (db) => {
+  return Effect.gen(function* () {
+    const database = yield* Db;
+    const prunes = yield* hubPrunes;
+    return yield* database.query(async (db) => {
       const { statuses, labels, batchId, customId, runnerId, statusUnknown, after, limit } = query;
       const now = new Date();
       let selection = db.selectFrom("job as j").select("j.id");
@@ -1939,7 +1967,7 @@ export function listJobs(query: JobListQuery) {
           runnerOf(eb.ref("j.runnerId"), now).as("runner"),
           statusUnknownOf(listedJobOf(eb), now).as("statusUnknown"),
           resumableUntilOf(resumableJobOf(eb), now).as("resumableUntil"),
-          pruneAfterOf(endedJobOf(eb)).as("pruneAfter"),
+          pruneAfterOf(endedJobOf(eb), prunes).as("pruneAfter"),
         ])
         .orderBy("page.id", "desc")
         .execute();
@@ -1956,8 +1984,8 @@ export function listJobs(query: JobListQuery) {
         ),
         hasMore: rows.length > limit,
       } satisfies JobsPage;
-    }),
-  );
+    });
+  });
 }
 
 /** What a list reads of a job's row: its columns without its output and its failure's message. */
@@ -2040,9 +2068,9 @@ function hasJob(row: Nullable<SelectedJob>): row is SelectedJob {
 
 /**
  * A page of a job's events, or a 404 if the job is missing and a 410 once it is pruned.
- * Each stored row holds one report. Split the selected rows into events and skip those at or before
- * the cursor in the requested order (IDs at or below it for ascending, at or above it for
- * descending). Zero starts the read.
+ * Each stored row holds one report, or says where a part of the job's archive is. Split the selected
+ * rows into events and skip those at or before the cursor in the requested order (IDs at or below it
+ * for ascending, at or above it for descending). Zero starts the read.
  */
 export function readJobEvents(
   jobId: JobId,
@@ -2053,16 +2081,30 @@ export function readJobEvents(
   return Effect.gen(function* () {
     const database = yield* Db;
     const descending = order === "desc";
+    const prunes = yield* hubPrunes;
     const row = yield* database.query((db) => {
       const chunks = db.selectFrom("jobEventChunk").where("jobId", "=", jobId);
       const next = chunks
-        .select((eb) => ["lastId", "events", eb.fn<number>("octet_length", ["events"]).as("size")])
+        .select((eb) => [
+          "lastId",
+          "events",
+          "startByte",
+          "endByte",
+          eb.fn
+            .coalesce(
+              eb.fn<number>("octet_length", ["events"]),
+              eb("endByte", "-", eb.ref("startByte")),
+            )
+            .as("size"),
+        ])
         .$if(after > 0, (qb) => qb.where("lastId", descending ? "<" : ">", after))
         .orderBy("lastId", order)
         .limit(limit);
       const sized = db.selectFrom(next.as("next")).select((eb) => [
         "next.lastId",
         "next.events",
+        "next.startByte",
+        "next.endByte",
         eb(
           eb.fn.sum<number>("next.size").over((over) => over.orderBy("next.lastId", order)),
           "-",
@@ -2072,10 +2114,11 @@ export function readJobEvents(
       const journal = db
         .selectFrom("job")
         .where("id", "=", jobId)
-        .select([
+        .select((eb) => [
           "id",
           "status",
           "prunedAt",
+          archiveUploadOf(eb.ref("job.archiveSha256")).as("archiveId"),
           chunks
             .select("lastId")
             .orderBy("lastId", descending ? "asc" : "desc")
@@ -2087,7 +2130,7 @@ export function readJobEvents(
           .with("pageChunks", (qb) =>
             qb
               .selectFrom(sized.as("sized"))
-              .select(["sized.lastId", "sized.events"])
+              .select(["sized.lastId", "sized.events", "sized.startByte", "sized.endByte"])
               // Include the first row even when one Event alone exceeds the budget.
               .where("sized.before", "<", MAX_PAGE_BYTES),
           )
@@ -2097,7 +2140,7 @@ export function readJobEvents(
           // Workers WebSocket message. Activity has no smaller byte cap, and names come from
           // separate writes. Read the job only when the page can reach the newest end. Splitting
           // its chunks into Events below can still exhaust the page's count or byte budget.
-          .leftJoin(selectJobs(db).as("shown"), (join) =>
+          .leftJoin(selectJobs(db, prunes).as("shown"), (join) =>
             join.onRef("shown.id", "=", "journal.id").on((eb) => {
               if (descending) return eb.lit(after === 0);
               const ids = eb.selectFrom("pageChunks").select("lastId");
@@ -2110,6 +2153,7 @@ export function readJobEvents(
             "journal.endChunkId",
             "journal.status as pageStatus",
             "journal.prunedAt as eventsPrunedAt",
+            "journal.archiveId",
           ])
           .select((eb) => [
             jsonArrayFrom(eb.selectFrom("pageChunks").selectAll()).as("chunks"),
@@ -2118,7 +2162,7 @@ export function readJobEvents(
             descending && after > 0
               ? jsonObjectFrom(
                   chunks
-                    .select(["lastId", "events"])
+                    .select(["lastId", "events", "startByte", "endByte"])
                     .where("lastId", ">=", after)
                     .orderBy("lastId")
                     .limit(1),
@@ -2130,7 +2174,15 @@ export function readJobEvents(
     });
     if (!row) return yield* Effect.fail(new NotFound());
 
-    const { chunks: stored, boundary, endChunkId, pageStatus, eventsPrunedAt, ...job } = row;
+    const {
+      chunks: stored,
+      boundary,
+      endChunkId,
+      pageStatus,
+      eventsPrunedAt,
+      archiveId,
+      ...job
+    } = row;
     if (eventsPrunedAt !== null) return yield* Effect.fail(new JobPruned());
     const events: JobEvent[] = [];
     const page = (hasMore: boolean): JobEventsPage => ({
@@ -2148,7 +2200,11 @@ export function readJobEvents(
     );
     let bytes = 0;
     for (const chunk of chunks) {
-      const lines = String.linesIterator(chunk.events);
+      const text =
+        archiveId !== null && chunk.startByte !== null && chunk.endByte !== null
+          ? yield* readUploadText(archiveId, { start: chunk.startByte, end: chunk.endByte })
+          : (chunk.events ?? "");
+      const lines = String.linesIterator(text);
       for (const line of descending ? Array.reverse(lines) : lines) {
         const event = z.parse(jobEventSchema, JSON.parse(line));
         if (after > 0 && (descending ? event.id >= after : event.id <= after)) continue;
@@ -2167,3 +2223,38 @@ export function readJobEvents(
     return page(lastChunk !== undefined && lastChunk.lastId !== endChunkId);
   });
 }
+
+/**
+ * How many closed jobs a sweep archives at most. Each takes one of the 10,000 requests Cloudflare
+ * allows a run of the Cron Trigger, which also deletes files.
+ */
+const ARCHIVE_BATCH = 4000;
+
+/**
+ * Archives jobs once they are closed: ended, and no longer resumable (`resumableUntilOf`), so that
+ * nothing adds to their events.
+ */
+export const archiveJobs = Effect.gen(function* () {
+  const database = yield* Db;
+  const closed = yield* database.query((db) =>
+    db
+      .selectFrom("job as j")
+      .select(["j.id", "j.runId"])
+      .where("j.status", "in", FINAL_STATUSES)
+      .where("j.archiveSha256", "is", null)
+      // An hour after the deadline, as the instance that allows a resume may have a slower clock.
+      .where((eb) => eb(resumableUntilOf(resumableJobOf(eb), hourAgo()), "is", null))
+      .where((eb) =>
+        eb.or([
+          eb("j.input", "is not", null),
+          eb.exists(
+            eb.selectFrom("jobEventChunk as c").select("c.jobId").whereRef("c.jobId", "=", "j.id"),
+          ),
+        ]),
+      )
+      .orderBy("j.id")
+      .limit(ARCHIVE_BATCH)
+      .execute(),
+  );
+  yield* archiveEach(closed);
+});
