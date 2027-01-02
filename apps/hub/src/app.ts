@@ -303,7 +303,7 @@ const router = implement<typeof hubContract, ApiContext>(hubContract)
       create: os.batches.create.effect(function* ({ input, context, errors }) {
         const organizationId = yield* callerOrganizationId(context.caller);
         const submitter = yield* submitterOf(context.caller);
-        yield* requireSecretUse(context.caller, input.agent.secrets ?? []);
+        yield* requireSecretUse(context.caller, input.agent.secrets ?? {});
         return yield* createBatch(input, organizationId, submitter, yield* JobLimitSettings).pipe(
           Effect.catchTag("InvalidInput", ({ problems }) =>
             Effect.fail(invalidInput(errors, input, problems)),

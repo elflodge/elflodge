@@ -16,7 +16,7 @@ afterAll(() => system.stop());
 
 const VALUE = "ghp_the-real-value";
 const GITHUB = { name: "GITHUB_TOKEN", hosts: ["api.github.com", "github.com"] };
-const AGENT = { outputContract: { schema: {} }, secrets: [GITHUB.name] };
+const AGENT = { outputContract: { schema: {} }, secrets: { [GITHUB.name]: GITHUB.name } };
 const JOB = { customId: "only", input: "Open an issue.", files: [], labels: {} };
 const USING = { job: ["create", "read", "cancel"], secret: ["use"] };
 
@@ -74,12 +74,12 @@ test("a key submits jobs that use Secrets only with secret:use, also to a Batch 
 
   const { client } = await system.createApiKey({ permissions: USING });
   const { id } = await submit(client);
-  expect(await client.batches.agent({ id })).toMatchObject({ secrets: [GITHUB.name] });
+  expect(await client.batches.agent({ id })).toMatchObject({ secrets: AGENT.secrets });
   const jobs = [{ ...JOB, customId: "second" }];
   await expect(plain.batches.addJobs({ id, jobs })).rejects.toMatchObject(refused);
   await client.batches.addJobs({ id, jobs });
 
-  await expect(submit(client, { secrets: ["NO_SUCH"] })).rejects.toMatchObject({
+  await expect(submit(client, { secrets: { [GITHUB.name]: "NO_SUCH" } })).rejects.toMatchObject({
     code: "BAD_REQUEST",
   });
   await client.batches.cancel({ id });
@@ -154,7 +154,8 @@ describe.runIf(process.platform === "linux")("with a Runner", () => {
   afterAll(() => service.close());
 
   test("a job signs in to a service with a Secret that neither its events nor its output shows", async () => {
-    await system.owner().secrets.set({ name: GITHUB.name, value: VALUE, hosts: [service.host] });
+    const name = "GITHUB_TOKEN_STAGING";
+    await system.owner().secrets.set({ name, value: VALUE, hosts: [service.host] });
     // The service answers with the headers it was sent, whose length says which it got.
     const sent = `curl -sS -H "Authorization: Bearer $${GITHUB.name}" https://${service.host}/`;
     const length = `node -pe 'JSON.parse(fs.readFileSync(0)).authorization.length'`;
@@ -164,7 +165,7 @@ describe.runIf(process.platform === "linux")("with a Runner", () => {
       (context) => callTool("submit_output", { value: lastToolResult(context.messages).text }),
     ]);
     const { client } = await system.createApiKey({ permissions: USING });
-    const id = (await submit(client)).jobs[0]?.job.id ?? "";
+    const id = (await submit(client, { secrets: { [GITHUB.name]: name } })).jobs[0]?.job.id ?? "";
     await untilStatus(client, id, "succeeded", 20_000);
     const job = await client.jobs.get({ id });
     assert(job.status === "succeeded");

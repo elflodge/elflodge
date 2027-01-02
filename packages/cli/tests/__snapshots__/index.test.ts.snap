@@ -57,7 +57,7 @@ exports[`the commands and their flags 1`] = `
           "options": [
             {
               "attributeName": "name",
-              "description": "The Secret's name, which is the environment variable jobs find it under, such as \`GITHUB_TOKEN\`: capital letters, digits and \`_\`, a letter first.; Max length: 128; Pattern: ^[A-Z][A-Z0-9_]*$",
+              "description": "The Secret's name, such as \`GITHUB_TOKEN\`: capital letters, digits and \`_\`, a letter first, as jobs mostly find it under an environment variable of the same name.; Max length: 128; Pattern: ^[A-Z][A-Z0-9_]*$",
               "flags": "--name <string>",
               "name": "name",
               "negate": false,
@@ -107,7 +107,7 @@ exports[`the commands and their flags 1`] = `
           "options": [
             {
               "attributeName": "name",
-              "description": "The Secret's name, which is the environment variable jobs find it under, such as \`GITHUB_TOKEN\`: capital letters, digits and \`_\`, a letter first.; Max length: 128; Pattern: ^[A-Z][A-Z0-9_]*$",
+              "description": "The Secret's name, such as \`GITHUB_TOKEN\`: capital letters, digits and \`_\`, a letter first, as jobs mostly find it under an environment variable of the same name.; Max length: 128; Pattern: ^[A-Z][A-Z0-9_]*$",
               "flags": "--name <string>",
               "name": "name",
               "negate": false,
@@ -541,7 +541,7 @@ exports[`the commands and their flags 1`] = `
             },
             {
               "attributeName": "secrets",
-              "description": "The Secret's name, which is the environment variable jobs find it under, such as \`GITHUB_TOKEN\`: capital letters, digits and \`_\`, a letter first.; Type: string; Max length: 128; Pattern: ^[A-Z][A-Z0-9_]*$ The names of the Secrets every job may use, such as GITHUB_TOKEN LINEAR_KEY. elflodge secrets list shows them.; Max items: 50 array",
+              "description": "Type: string The Secrets every job may use, such as GITHUB_TOKEN LINEAR_KEY, each in the environment variable of its name; GITHUB_TOKEN=GITHUB_TOKEN_STAGING puts the Secret GITHUB_TOKEN_STAGING in GITHUB_TOKEN. elflodge secrets list shows them. array",
               "flags": "--secrets [values...]",
               "name": "secrets",
               "negate": false,

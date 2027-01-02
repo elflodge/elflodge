@@ -233,7 +233,7 @@ export const AN_AGENT: BatchAgent = {
   outputContract: { schema: { type: "integer" } },
   runTimeoutSeconds: 3600,
   modelBudgetUsd: 1,
-  secrets: [],
+  secrets: {},
 };
 
 /**

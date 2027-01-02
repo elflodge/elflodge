@@ -45,7 +45,7 @@ import {
 } from "./runner-protocol.ts";
 import {
   secretNameSchema,
-  secretNamesSchema,
+  batchSecretsSchema,
   secretSchema,
   secretSettingSchema,
 } from "./secret.ts";
@@ -436,9 +436,9 @@ export const agentSchema = z
       ),
     ),
     secrets: z.optional(
-      secretNamesSchema.check(
+      batchSecretsSchema.check(
         z.describe(
-          "The names of the Secrets every job of the Batch may use, as `GET /secrets` lists them; none by default. Each job finds a placeholder in the environment variable of that name, and the Secret's value takes its place in the Secret's header of the job's HTTPS requests to its hosts. An API key needs `secret:use` to name any, and to add jobs to a Batch that does.",
+          'The Secrets every job of the Batch may use, none by default: the environment variable jobs find each under, and the Secret\'s name as `GET /secrets` lists it, such as `{"GITHUB_TOKEN": "GITHUB_TOKEN"}`. The two differ to give a tool the variable it reads when there are several credentials for it, as in `{"GITHUB_TOKEN": "GITHUB_TOKEN_STAGING"}`. The variable holds a placeholder, and the Secret\'s value takes its place in the Secret\'s header of the job\'s HTTPS requests to its hosts. An API key needs `secret:use` to name any, and to add jobs to a Batch that does.',
         ),
       ),
     ),
@@ -476,8 +476,8 @@ const batchAgentSchema = z
     model: modelSchema,
     /** How hard the model thinks before it answers. */
     thinkingLevel: thinkingLevelSchema,
-    /** The names of the Secrets every job of the Batch may use; empty for none. */
-    secrets: secretNamesSchema,
+    /** The Secrets every job of the Batch may use, each one's name by its variable; empty for none. */
+    secrets: batchSecretsSchema,
     outputContract: outputContractSchema,
     /** The timeout and model budget each job took when it was added; a job's resume may give it others. */
     runTimeoutSeconds: runTimeoutSecondsSchema,

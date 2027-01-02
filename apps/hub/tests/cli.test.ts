@@ -203,9 +203,10 @@ test("secrets set stores the value piped in, and a Batch submitted with --secret
 
   await writeFile(path.join(dir, "schema.json"), JSON.stringify({ type: "string" }));
   await writeFile(path.join(dir, "jobs.jsonl"), '{"customId":"one","input":"Sign in."}\n');
-  const options = ["--id", "signs-in", "--output-schema", "schema.json", "--secrets", "API_TOKEN"];
-  expect(await run(["batches", "submit", "jobs.jsonl", ...options])).toMatchObject({ exitCode: 0 });
+  const options = ["--id", "signs-in", "--output-schema", "schema.json", "--secrets"];
+  const submit = ["batches", "submit", "jobs.jsonl", ...options];
+  expect(await run([...submit, "API_TOKEN", "KEY=API_TOKEN"])).toMatchObject({ exitCode: 0 });
   expect(await run(["batches", "agent", "--id", "signs-in"])).toMatchObject({
-    lines: [{ secrets: ["API_TOKEN"] }],
+    lines: [{ secrets: { API_TOKEN: "API_TOKEN", KEY: "API_TOKEN" } }],
   });
 });

@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
-import { FieldControl } from "@ui-sdk/solid/field";
+import { Field as UIField, FieldControl } from "@ui-sdk/solid/field";
 import { asError } from "contract";
-import { For, Show } from "solid-js";
+import { For, Show, createSignal, flush } from "solid-js";
 
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
@@ -12,7 +12,7 @@ import { fieldText } from "../form.ts";
 import { USD_THRESHOLD, formatCount } from "../format.ts";
 import { useJobLimits } from "../job-limits.ts";
 import { useSecrets } from "../secrets.ts";
-import { Field, FieldGroup } from "./Field.tsx";
+import { Field, FieldGroup, RefusalDescription } from "./Field.tsx";
 import { ModelFields, modelSettingsIn } from "./ModelFields.tsx";
 
 /** The names of the agent's fields, which are the paths of the creation's input they edit. */
@@ -31,8 +31,7 @@ export const agentFields = {
  * locate a bad Output schema at the schema itself.
  */
 export const agentControls = Object.fromEntries(
-  // The hub locates a Secret it does not have at its place among those chosen.
-  Object.values(agentFields).map((name) => [name, [name, `${name}[]`]]),
+  Object.values(agentFields).map((name) => [name, [name]]),
 );
 
 const startingSchema = `{
@@ -56,6 +55,7 @@ export function figureIn(form: HTMLFormElement, name: string) {
 
 /**
  * The agent `form`'s fields give, read from `data`, a snapshot of it, with its Output schema parsed.
+ * `controls` are those of its Secrets' variables, as `formRefusal` takes them.
  * When the schema's text is not JSON, `schemaRefusal` says why, and the agent holds the text as
  * typed, which is what it would send.
  */
@@ -64,8 +64,10 @@ export function agentOf(
   data: FormData,
 ): {
   agent: DraftAgent;
+  controls: Record<string, string[]>;
   schemaRefusal?: string;
 } {
+  const { secrets, controls } = secretsIn(data);
   const text = fieldText(data, agentFields.outputSchema);
   let schema: unknown = text;
   let schemaRefusal: string | undefined;
@@ -81,47 +83,112 @@ export function agentOf(
       ...modelSettingsIn(data, agentFields),
       modelBudgetUsd: figureIn(form, agentFields.modelBudgetUsd),
       runTimeoutSeconds: figureIn(form, agentFields.runTimeoutSeconds),
-      secrets: secretsIn(data),
+      secrets,
     },
+    controls,
     schemaRefusal,
   };
 }
 
+/** The control of the variable jobs find the Secret `name` under. */
+const variableName = (name: string) => `${agentFields.secrets}[${name}]`;
+
+/** The chosen Secrets by variable, or undefined for none, and the control of each one's variable. */
 function secretsIn(data: FormData) {
-  const names = data.getAll(agentFields.secrets).map(String);
-  return names.length > 0 ? names : undefined;
+  const secrets: Record<string, string> = {};
+  const controls: Record<string, string[]> = {};
+  for (const name of data.getAll(agentFields.secrets).map(String)) {
+    const variable = fieldText(data, variableName(name));
+    secrets[variable] = name;
+    controls[variableName(name)] = [`${agentFields.secrets}[${variable}]`];
+  }
+  return { secrets: Object.keys(secrets).length ? secrets : undefined, controls };
 }
 
-/** The Secrets jobs may use, a checkbox each. An Organization without any sees nothing of them. */
-function SecretsField(props: { error: string | undefined; pending: boolean; whose: string }) {
+/**
+ * The Secrets jobs may use, a checkbox each, and for one chosen the variable jobs find it under. Two
+ * of one variable cannot both be sent, so the browser's own validation refuses the later one. An
+ * Organization without any Secret sees nothing of them.
+ */
+function SecretsField(props: {
+  refused: (name: string) => string | undefined;
+  pending: boolean;
+  whose: string;
+}) {
   const secrets = useSecrets();
+  let list: HTMLDivElement | undefined;
+  function markRepeatedVariables() {
+    const seen = new Set<string>();
+    for (const input of list?.querySelectorAll<HTMLInputElement>("input[data-variable]") ?? []) {
+      input.setCustomValidity(seen.has(input.value) ? "Another Secret has this variable" : "");
+      seen.add(input.value);
+    }
+  }
+  const error = () => props.refused(agentFields.secrets);
   return (
-    <Show when={secrets.held()?.length || secrets.query.isError || props.error}>
+    <Show when={secrets.held()?.length || secrets.query.isError || error()}>
       <FieldGroup
         name={agentFields.secrets}
         label="Secrets"
         hint={
           secrets.held()
-            ? `Optional. Those ${props.whose} programs may use, each as an environment variable of its name.`
+            ? `Optional. Credentials ${props.whose} programs may use, each in the environment variable beside it.`
             : "The Secrets could not be read."
         }
-        error={props.error}
+        error={error()}
       >
-        <div class="flex flex-wrap gap-x-4">
+        <div
+          class="flex flex-wrap gap-x-4 gap-y-1"
+          ref={(element) => {
+            list = element;
+          }}
+          onInput={markRepeatedVariables}
+        >
           <For each={secrets.held()} keyed={(secret) => secret.name}>
-            {(secret) => (
-              <label class="check">
-                <input
-                  type="checkbox"
-                  name={agentFields.secrets}
-                  value={secret().name}
-                  onClick={(event) => {
-                    if (props.pending) event.preventDefault();
-                  }}
-                />
-                <span class="font-mono wrap-anywhere">{secret().name}</span>
-              </label>
-            )}
+            {(secret) => {
+              const [chosen, setChosen] = createSignal(false);
+              const refusal = () => props.refused(variableName(secret().name));
+              return (
+                <div class={["flex flex-wrap items-center gap-x-3", { "basis-full": chosen() }]}>
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      name={agentFields.secrets}
+                      value={secret().name}
+                      onClick={(event) => {
+                        if (props.pending) event.preventDefault();
+                      }}
+                      onInput={(event) => {
+                        setChosen(event.currentTarget.checked);
+                        // Its variable is in the form before the form's own handlers read it.
+                        flush();
+                      }}
+                    />
+                    <span class="font-mono wrap-anywhere">{secret().name}</span>
+                  </label>
+                  <Show when={chosen()}>
+                    <UIField invalid={refusal() !== undefined} class="min-w-0 space-y-1">
+                      <label class="flex items-center gap-2">
+                        as
+                        <Input
+                          name={variableName(secret().name)}
+                          aria-label={`Variable of ${secret().name}`}
+                          class="font-mono"
+                          required
+                          autocomplete="off"
+                          autocapitalize="characters"
+                          spellcheck={false}
+                          readonly={props.pending}
+                          defaultValue={secret().name}
+                          data-variable
+                        />
+                      </label>
+                      <RefusalDescription error={refusal()} />
+                    </UIField>
+                  </Show>
+                </div>
+              );
+            }}
           </For>
         </div>
       </FieldGroup>
@@ -198,11 +265,7 @@ export function AgentFields(props: {
       </Field>
       {props.afterSchema}
       <ModelFields names={agentFields} pending={props.pending} refused={props.refused} />
-      <SecretsField
-        whose={words().output}
-        pending={props.pending}
-        error={props.refused(agentFields.secrets)}
-      />
+      <SecretsField whose={words().output} pending={props.pending} refused={props.refused} />
       <Field
         label="Model budget"
         unit={words().budget}

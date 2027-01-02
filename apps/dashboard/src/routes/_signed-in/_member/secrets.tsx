@@ -210,7 +210,7 @@ function Secrets() {
             <Show when={!replaced}>
               <Field
                 label="Name"
-                hint="The environment variable jobs find it under, such as GITHUB_TOKEN."
+                hint="Such as GITHUB_TOKEN. Jobs find it in an environment variable of this name, unless their Batch gives it another."
                 error={fields.refused("name")}
               >
                 <Input

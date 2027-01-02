@@ -61,15 +61,21 @@ test("a job names the Secrets chosen for it, and one the hub lacks is refused be
   hub.jobs.limits.answers(JOB_LIMITS);
   const page = await open("jobs/new");
   await page.getByLabelText("Input", { exact: true }).fill("Publish it.");
+  await page.getByRole("checkbox", { name: "GITHUB_TOKEN" }).click();
   await page.getByRole("checkbox", { name: "NPM_TOKEN" }).click();
+  // Each has a variable of its own name until the member gives it another, which no other may have.
+  const variable = page.getByRole("textbox", { name: "Variable of NPM_TOKEN" });
+  await expect.element(variable).toHaveValue("NPM_TOKEN");
+  await variable.fill("GITHUB_TOKEN");
+  await expect.element(variable).toBeInvalid();
+  await page.getByRole("checkbox", { name: "GITHUB_TOKEN" }).click();
+  await expect.element(variable).toBeValid();
   hub.batches.create.refusesInput([
-    { message: "There is no such Secret", path: ["agent", "secrets", 0] },
+    { message: "There is no such Secret", path: ["agent", "secrets", "GITHUB_TOKEN"] },
   ]);
   const sent = hub.batches.create.hold();
   await page.getByRole("button", { name: "Submit job" }).click();
-  expect(await sent.arrived).toMatchObject({ agent: { secrets: ["NPM_TOKEN"] } });
+  expect(await sent.arrived).toMatchObject({ agent: { secrets: { GITHUB_TOKEN: "NPM_TOKEN" } } });
   sent.release();
-  await expect
-    .element(page.getByRole("group", { name: "Secrets" }))
-    .toMatchTextContent("There is no such Secret");
+  await expect.element(variable).toHaveAccessibleDescription("There is no such Secret");
 });

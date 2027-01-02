@@ -70,7 +70,7 @@ function SubmitJob() {
   const { pending, onSubmit } = createFormAction(async (form) => {
     submission.sending();
     const data = new FormData(form);
-    const { agent, schemaRefusal } = agentOf(form, data);
+    const { agent, controls: secretControls, schemaRefusal } = agentOf(form, data);
     if (schemaRefusal) {
       setFailure({
         fields: new Map([[agentFields.outputSchema, schemaRefusal]]),
@@ -79,7 +79,7 @@ function SubmitJob() {
       return;
     }
     const labels = labelsOf(data);
-    const placed = { ...controls, ...labels.controls };
+    const placed = { ...controls, ...secretControls, ...labels.controls };
     const id = submission.takeId(fieldText(data, "id"));
     // Checked here, not by oRPC's RequestValidationPlugin, which would check every dashboard call:
     // the schema's text is parsed first, and the page must know whether anything was sent.

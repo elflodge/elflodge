@@ -8,7 +8,6 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn("organizationId", "text", (col) =>
       col.notNull().references("organization.id").onDelete("cascade"),
     )
-    // The environment variable jobs find it under.
     .addColumn("name", "text", (col) => col.notNull())
     // Encrypted under the key Better Auth signs sessions with (ADR 0060).
     .addColumn("encryptedValue", "text", (col) => col.notNull())
@@ -20,13 +19,13 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn("setAt", "timestamptz", (col) => col.notNull())
     .addPrimaryKeyConstraint("secret_pkey", ["organizationId", "name"])
     .execute();
-  // The names of the Secrets the Batch's jobs may use, fixed as it is created. Names, not
-  // references: a Secret deleted and set again serves the Batches that name it.
+  // The Secrets the Batch's jobs may use, fixed as it is created: each one's name, by the environment
+  // variable jobs find it under. Names, not references: a Secret deleted and set again serves the Batches that name it.
   // While a Workers upgrade deploys, the previous release may still send a job of such a Batch to a
   // Runner without its Secrets: the job runs and cannot sign in. Only a Batch created during the
   // upgrade is affected.
   await schema
     .alterTable("batch")
-    .addColumn("secrets", sql`text[]`, (col) => col.notNull().defaultTo(sql`'{}'::text[]`))
+    .addColumn("secrets", "jsonb", (col) => col.notNull().defaultTo(sql`'{}'::jsonb`))
     .execute();
 }

@@ -42,9 +42,13 @@ export function AgentFacts(props: { batchId: string; waiting?: boolean }) {
           </dd>
           <dt>Thinking</dt>
           <dd>{read.thinkingLevel}</dd>
-          <Show when={read.secrets.length > 0}>
+          <Show when={Object.keys(read.secrets).length > 0}>
             <dt>Secrets</dt>
-            <dd class="font-mono wrap-anywhere">{read.secrets.join(", ")}</dd>
+            <dd class="font-mono wrap-anywhere">
+              {Object.entries(read.secrets)
+                .map(([variable, name]) => (variable === name ? name : `${name} as ${variable}`))
+                .join(", ")}
+            </dd>
           </Show>
         </>
       )}

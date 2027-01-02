@@ -23,7 +23,7 @@ import {
   uploadRequestShape,
 } from "./job.ts";
 import { api, byKey, forOrganization, NotFound } from "./procedure.ts";
-import { jobSecretSchema, secretNameSchema } from "./secret.ts";
+import { jobSecretSchema, secretNameSchema, secretVariableSchema } from "./secret.ts";
 
 // The protocol between a Runner and the hub (ADR 0026): the Runner's WebSocket and its HTTP
 // calls, `runnerHttpContract`. The socket carries JSON-RPC 2.0, one object per text message, with
@@ -120,11 +120,17 @@ const runSchema = z.object({
   /** The job's `modelBudgetUsd`, which its usage is checked against before each model call. */
   modelBudgetUsd: modelBudgetUsdSchema,
   /**
-   * The Secrets the job's Batch names, with when each was last set, or null for one that is deleted,
-   * which the Runner forgets. Never their values, which the Runner reads apart
+   * The Secrets the job's Batch names, each with the variable the job finds it under, and when it was
+   * last set, or null for one that is deleted, which the Runner forgets. Never their values, which the Runner reads apart
    * (`runnerHttpContract.readJobSecrets`) when it holds none or an earlier one.
    */
-  secrets: z.array(z.object({ name: secretNameSchema, setAt: z.nullable(z.string()) })),
+  secrets: z.array(
+    z.object({
+      variable: secretVariableSchema,
+      name: secretNameSchema,
+      setAt: z.nullable(z.string()),
+    }),
+  ),
 });
 export type Run = z.infer<typeof runSchema>;
 

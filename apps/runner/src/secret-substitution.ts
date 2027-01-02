@@ -9,7 +9,10 @@ import type { JobSecret } from "contract";
 // that runs it, which starts a proxy as it loads.
 
 /** What a job's placeholder stands for. */
-export type Grant = Pick<JobSecret, "name" | "value" | "hosts" | "header">;
+export interface Grant extends Pick<JobSecret, "value" | "hosts" | "header"> {
+  /** The variable the job finds it under, by which its agent knows it. */
+  variable: string;
+}
 
 const PLACEHOLDERS = /elf_secret_[0-9a-f]{64}/g;
 const BASIC = /^Basic +([A-Za-z0-9+/]+={0,2})$/i;
@@ -44,16 +47,16 @@ export function substituteSecrets(grants: ReadonlyMap<string, Grant>): FilterReq
           return refuse("This Secret has been deleted or is being replaced, or is not this job's.");
         if (name !== grant.header) {
           return refuse(
-            `The Secret ${grant.name} is sent in the ${grant.header} header, not ${name}.`,
+            `The Secret in $${grant.variable} is sent in the ${grant.header} header, not ${name}.`,
           );
         }
         if (info?.scheme !== "https" || info.target === undefined) {
-          return refuse(`The Secret ${grant.name} is sent only over HTTPS.`);
+          return refuse(`The Secret in $${grant.variable} is sent only over HTTPS.`);
         }
         const host = hostOf(info.target);
         if (!grant.hosts.includes(host)) {
           return refuse(
-            `The Secret ${grant.name} may be sent to ${grant.hosts.join(", ")}, not to ${host}.`,
+            `The Secret in $${grant.variable} may be sent to ${grant.hosts.join(", ")}, not to ${host}.`,
           );
         }
       }

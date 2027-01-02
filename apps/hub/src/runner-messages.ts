@@ -1,4 +1,5 @@
 import {
+  type BatchSecrets,
   createJsonRpcServer,
   hubNotifications,
   JOB_CANCELLED,
@@ -896,7 +897,7 @@ async function placeAndReadIn(
               // blockedByOf's rules for Secrets: one deleted, or a Runner that gives none.
               .where((eb) =>
                 eb.or([
-                  eb("batch.secrets", "=", sql<string[]>`'{}'`),
+                  eb("batch.secrets", "=", sql<BatchSecrets>`'{}'`),
                   eb.and([
                     eb.not(secretMissing(eb.ref("batch.secrets"))),
                     eb.exists(

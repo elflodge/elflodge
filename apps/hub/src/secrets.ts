@@ -1,5 +1,6 @@
 import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
 import {
+  type BatchSecrets,
   DEFAULT_SECRET_HEADER,
   Forbidden,
   NotFound,
@@ -7,7 +8,7 @@ import {
   SecretUnreadable,
 } from "contract";
 import { Effect } from "effect";
-import { type Expression, expressionBuilder, type Kysely, sql, type SqlBool } from "kysely";
+import { type Expression, expressionBuilder, type Kysely, type SqlBool } from "kysely";
 import { jsonArrayFrom } from "kysely/helpers/postgres";
 import type * as z from "zod/mini";
 
@@ -41,8 +42,8 @@ export function requireSecretSetter(caller: Caller) {
  * Refuses an API key that submits jobs which may use `secrets` without the `secret:use` permission.
  * A member may submit them, as they may any job (ADR 0045).
  */
-export function requireSecretUse(caller: Caller, secrets: readonly string[]) {
-  if (secrets.length === 0 || caller.kind !== "key") return Effect.void;
+export function requireSecretUse(caller: Caller, secrets: BatchSecrets) {
+  if (Object.keys(secrets).length === 0 || caller.kind !== "key") return Effect.void;
   if (caller.key.permissions?.secret?.includes("use")) return Effect.void;
   return Effect.fail(
     new Forbidden({ message: "The Batch's jobs use Secrets, and the key lacks secret:use" }),
@@ -50,14 +51,15 @@ export function requireSecretUse(caller: Caller, secrets: readonly string[]) {
 }
 
 /** What is wrong with the Secrets a new Batch names: those that do not exist. */
-export async function unknownSecretProblems(db: Kysely<Database>, names: readonly string[]) {
-  if (names.length === 0) return [];
+export async function unknownSecretProblems(db: Kysely<Database>, secrets: BatchSecrets) {
+  const named = Object.entries(secrets);
+  if (named.length === 0) return [];
   const rows = await db.selectFrom("secret").select("name").execute();
   const known = new Set<string>(rows.map(({ name }) => name));
-  return names.flatMap((name, index) =>
+  return named.flatMap(([variable, name]) =>
     known.has(name)
       ? []
-      : [{ message: `There is no Secret ${name}`, path: ["agent", "secrets", index] }],
+      : [{ message: `There is no Secret ${name}`, path: ["agent", "secrets", variable] }],
   );
 }
 
@@ -112,45 +114,33 @@ export function deleteSecret(name: string) {
   });
 }
 
-/** The Secrets a Batch with `names` may use now of those it names. */
-function secretsNamed(names: Expression<BatchRow["secrets"]>) {
+/** What a Batch's `secrets` names, a row each: the variable as `key`, the Secret's name as `value`. */
+function secretsNamed(secrets: Expression<BatchRow["secrets"]>) {
   return expressionBuilder<Database>()
-    .selectFrom("secret")
-    .where((eb) => eb("secret.name", "=", eb.fn.any(eb.cast<SecretName[]>(names, sql`text[]`))))
-    .orderBy("secret.name");
+    .fn<{ key: string; value: SecretName }>("jsonb_each_text", [secrets])
+    .as("named");
 }
 
-/** What a run tells its Runner of the Secrets `names` (`Run["secrets"]`). */
-export function runSecretsOf(names: Expression<BatchRow["secrets"]>) {
-  const eb = expressionBuilder<Database>();
+/** What a run tells its Runner of its Batch's `secrets` (`Run["secrets"]`). */
+export function runSecretsOf(secrets: Expression<BatchRow["secrets"]>) {
   return jsonArrayFrom(
-    eb
-      .selectFrom(eb.fn<{ named: SecretName }>("unnest", [names]).as("named"))
-      .leftJoin("secret", "secret.name", "named.named")
-      .select(["named.named as name", "secret.setAt"])
-      .orderBy("named.named"),
+    expressionBuilder<Database>()
+      .selectFrom(secretsNamed(secrets))
+      .leftJoin("secret", "secret.name", "named.value")
+      .select(["named.key as variable", "named.value as name", "secret.setAt"])
+      .orderBy("named.key"),
   );
 }
 
-/** Whether one of the Secrets a Batch names has been deleted. */
-export function secretMissing(names: Expression<BatchRow["secrets"]>): Expression<SqlBool> {
+/** Whether one of a Batch's `secrets` has been deleted. */
+export function secretMissing(secrets: Expression<BatchRow["secrets"]>): Expression<SqlBool> {
   const eb = expressionBuilder<Database>();
-  // A subquery of no outer column: Postgres reads the table once for a whole queue.
-  return eb.not(
-    eb(
-      names,
-      "<@",
-      eb
-        .selectFrom("secret")
-        .select((all) =>
-          all.fn
-            .coalesce(
-              all.fn.agg<string[]>("array_agg", [all.cast<string>("secret.name", "text")]),
-              sql<string[]>`'{}'::text[]`,
-            )
-            .as("names"),
-        ),
-    ),
+  return eb.exists(
+    eb
+      .selectFrom(secretsNamed(secrets))
+      .select("named.key")
+      // A subquery of no outer column: Postgres reads the table once for a whole queue.
+      .where("named.value", "not in", (all) => all.selectFrom("secret").select("secret.name")),
   );
 }
 
@@ -193,13 +183,19 @@ export function readJobSecrets(runnerId: RunnerId, jobId: JobId) {
           .innerJoin("batch", "batch.uid", "job.batchUid")
           .select((eb) =>
             jsonArrayFrom(
-              secretsNamed(eb.ref("batch.secrets")).select([
-                "secret.name",
-                "secret.hosts",
-                "secret.header",
-                "secret.setAt",
-                "secret.encryptedValue",
-              ]),
+              eb
+                .selectFrom("secret")
+                .select([
+                  "secret.name",
+                  "secret.hosts",
+                  "secret.header",
+                  "secret.setAt",
+                  "secret.encryptedValue",
+                ])
+                .where("secret.name", "in", (named) =>
+                  named.selectFrom(secretsNamed(named.ref("batch.secrets"))).select("named.value"),
+                )
+                .orderBy("secret.name"),
             ).as("secrets"),
           )
           .where("job.id", "=", jobId)

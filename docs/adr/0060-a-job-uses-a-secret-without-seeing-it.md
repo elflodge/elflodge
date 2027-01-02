@@ -1,10 +1,11 @@
 # A job uses a Secret without seeing it
 
-Jobs need credentials to open a pull request, install a private package or call a paid API. An agent reads documents and pages nobody vetted, and one of them can talk it into sending what it holds somewhere else. So a job never holds the credential. The Organization stores it as a Secret, with the hosts it may be sent to. A job whose Batch names the Secret finds a placeholder in the environment variable of that name, and the proxy the job already reaches the network through (ADR 0041) puts the value in the placeholder's place on the way out.
+Jobs need credentials to open a pull request, install a private package or call a paid API. An agent reads documents and pages nobody vetted, and one of them can talk it into sending what it holds somewhere else. So a job never holds the credential. The Organization stores it as a Secret, with the hosts it may be sent to. A job whose Batch names the Secret finds a placeholder in an environment variable, and the proxy the job already reaches the network through (ADR 0041) puts the value in the placeholder's place on the way out.
 
 ## Why it works as it does
 
 - **A Secret is sent in one header**, `authorization` unless it names another. Services repeat other headers in their answers, a request's ID or its origin among them, and a job could read the value there. Within the header the placeholder may stand anywhere, also inside Basic sign-in's encoding, as services have forms of their own.
+- **A Batch says which variable holds which Secret**, by default the one of its name. The stored name says which credential it is, and the variable is the one a tool reads, so a staging and a production token can each be the `GITHUB_TOKEN` of some Batch. The API takes them as one map, which cannot hold a variable twice.
 - **Hosts are exact, over HTTPS only.** A wildcard would include hosts nobody thought of, and plain HTTP shows the value to everyone on the way.
 - **A misplaced placeholder is refused, with the reason.** Passed on, it would come back as a sign-in error that names no cause. Bodies and addresses are not looked into: services show those to others.
 - **Jobs with Secrets have a proxy of their own.** sandbox-runtime chooses by host which HTTPS its proxy opens, never by job, and HTTPS it has opened carries no WebSocket or HTTP/2. A second copy of it runs in a worker thread, started for the first job with Secrets, so other jobs' traffic stays closed. The worker has a temp directory of its own, as sandbox-runtime names a socket there for the process's ID alone.
@@ -27,6 +28,7 @@ A queued job waits, and says why, while one of its Secrets is missing or no Runn
 - **A process of its own for the second copy.** It works alike, at about three times the worker thread's memory, and needs care to end with the Runner.
 - **sandbox-runtime's own masked credentials** (`credentials`, with `mode: "mask"`). They fill every header and the body, where a job could publish the value, as in an issue's text, and miss Basic sign-in's encoding. They are also set for the whole proxy, not for each job.
 - **Any header, or several.** Fewer settings, but a repeated header shows the job the value.
+- **The stored name as the variable.** One name less, but of two credentials for one tool only one could have the variable the tool reads.
 - **Naming Secrets by an ID that is never reused**, so that a Batch could not come to use another credential added under an old name. But a Secret deleted by mistake could then not be restored for the Batches that named it, and callers would look up IDs. Only owners, admins and keys they allowed can add one.
 - **Permission for each Secret.** sandbox-runtime does not tell its request filter which job a request is from (anthropics/sandbox-runtime#980), so the Runner could not hold jobs to it.
 

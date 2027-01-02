@@ -152,7 +152,7 @@ export interface RunSecrets {
 interface OpenRun {
   /** Its Secrets as the hub's last answer names them. */
   named: Run["secrets"];
-  /** When each one the proxy has the value of was set, by name. */
+  /** When each one the proxy has the value of was set, by variable. */
   readonly given: Map<string, string>;
   readonly worker: SecretWorker;
   readonly scope: Scope.Scope;
@@ -204,11 +204,11 @@ export class JobSecrets {
   }
 
   /**
-   * The placeholder a job finds under `name`: the same whenever it runs on this Runner, as a
+   * The placeholder a job finds in `variable`: the same whenever it runs on this Runner, as a
    * program may have saved it in the Workspace, such as in an `.npmrc`.
    */
-  #placeholder(jobId: string, name: string) {
-    const hash = createHmac("sha256", this.#options.key).update(`${jobId}:${name}`);
+  #placeholder(jobId: string, variable: string) {
+    const hash = createHmac("sha256", this.#options.key).update(`${jobId}:${variable}`);
     return placeholderOf(hash.digest("hex"));
   }
 
@@ -245,15 +245,15 @@ export class JobSecrets {
         ({ given }) =>
           Effect.sync(() => {
             this.#open.delete(run.runId);
-            for (const name of given.keys()) {
-              worker.grant(this.#placeholder(run.jobId, name), undefined);
+            for (const variable of given.keys()) {
+              worker.grant(this.#placeholder(run.jobId, variable), undefined);
             }
           }),
       );
       const secrets = yield* this.#give(run.jobId, open);
       return {
         variables: Object.fromEntries(
-          run.secrets.map(({ name }) => [name, this.#placeholder(run.jobId, name)]),
+          run.secrets.map(({ variable }) => [variable, this.#placeholder(run.jobId, variable)]),
         ),
         note: noteOn(run.secrets, secrets),
         sandbox: worker,
@@ -271,11 +271,11 @@ export class JobSecrets {
     if (!open) return;
     open.named = run.secrets;
     const changed = run.secrets.filter(
-      ({ name, setAt }) => (open.given.get(name) ?? null) !== setAt,
+      ({ variable, setAt }) => (open.given.get(variable) ?? null) !== setAt,
     );
-    for (const { name } of changed) {
-      open.given.delete(name);
-      open.worker.grant(this.#placeholder(run.jobId, name), undefined);
+    for (const { variable } of changed) {
+      open.given.delete(variable);
+      open.worker.grant(this.#placeholder(run.jobId, variable), undefined);
     }
     if (open.reading || changed.every(({ setAt }) => setAt === null)) return;
     const reading = this.#give(run.jobId, open).pipe(
@@ -308,12 +308,15 @@ export class JobSecrets {
       ),
       Effect.tap((secrets) =>
         Effect.sync(() => {
-          for (const { name, setAt } of open.named) {
+          for (const { variable, name, setAt } of open.named) {
             const read = secrets.find((secret) => secret.name === name);
             const current = read && setAt && Date.parse(read.setAt) >= Date.parse(setAt);
-            open.worker.grant(this.#placeholder(jobId, name), current ? read : undefined);
-            if (current) open.given.set(name, read.setAt);
-            else open.given.delete(name);
+            open.worker.grant(
+              this.#placeholder(jobId, variable),
+              current ? { ...read, variable } : undefined,
+            );
+            if (current) open.given.set(variable, read.setAt);
+            else open.given.delete(variable);
           }
         }),
       ),
@@ -328,11 +331,11 @@ export class JobSecrets {
 
 /** What the agent is told of its Secrets: how each is used, and never its placeholder. */
 function noteOn(named: Run["secrets"], secrets: readonly JobSecret[]) {
-  const each = named.map(({ name }) => {
+  const each = named.map(({ variable, name }) => {
     const secret = secrets.find((read) => read.name === name);
     return secret
-      ? `\`$${name}\` for ${secret.hosts.join(" and ")}, in the \`${secret.header}\` header`
-      : `\`$${name}\`, which was deleted, so it serves nowhere until it is set again`;
+      ? `\`$${variable}\` for ${secret.hosts.join(" and ")}, in the \`${secret.header}\` header`
+      : `\`$${variable}\`, which was deleted, so it serves nowhere until it is set again`;
   });
   return `You have credentials, each in an environment variable that holds a placeholder: ${each.join("; ")}. Use the variable as you would the credential itself, in a command or a tool's own settings. The real one takes its place on the way out, only over HTTPS, only to those hosts and only in that header. In another header, or sent to another host, the request is refused; in an address or a body the placeholder stays as it is.`;
 }

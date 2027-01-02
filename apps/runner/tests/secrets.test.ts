@@ -79,7 +79,7 @@ describe.runIf(onLinux)("a job's Secrets", () => {
     position: 0,
     runTimeoutSeconds: 60,
     modelBudgetUsd: 1,
-    secrets: stored.map(({ name, setAt }) => ({ name, setAt })),
+    secrets: stored.map(({ name, setAt }) => ({ variable: name, name, setAt })),
   });
 
   const openIn = (scope: Scope.Scope, held: Run) =>
@@ -196,7 +196,10 @@ describe.runIf(onLinux)("a job's Secrets", () => {
       secrets.update(runOf(held.jobId));
       await expect.poll(() => sh(command)).toContain("Bearer rotated-value");
       stored = [];
-      const deleted = { ...runOf(held.jobId), secrets: [{ name: "API_TOKEN", setAt: null }] };
+      const deleted = {
+        ...runOf(held.jobId),
+        secrets: [{ variable: "API_TOKEN", name: "API_TOKEN", setAt: null }],
+      };
       secrets.update(deleted);
       await expect.poll(() => sh(command)).toContain("has been deleted");
       // A job picked up meanwhile has the variable too, for when the Secret is set again.

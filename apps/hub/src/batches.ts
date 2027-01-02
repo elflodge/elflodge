@@ -522,7 +522,7 @@ export function createBatch(
     const { batch, jobs: added } = yield* submissionTransaction(async (trx) => {
       const now = new Date();
       const model = await modelForNewBatch(trx, agent);
-      const unknownSecrets = await unknownSecretProblems(trx, agent.secrets ?? []);
+      const unknownSecrets = await unknownSecretProblems(trx, agent.secrets ?? {});
       // A concurrent creation with the same ID waits here for the first to commit, then inserts
       // nothing; the select after it sees the committed Batch.
       const inserted = await trx
@@ -536,7 +536,7 @@ export function createBatch(
           modelProvider: model.settings.provider,
           modelId: model.settings.modelId,
           thinkingLevel: model.settings.thinkingLevel,
-          secrets: agent.secrets ?? [],
+          secrets: agent.secrets ?? {},
           outputContract: agent.outputContract,
           runTimeoutSeconds: agent.runTimeoutSeconds ?? settings.runTimeoutSeconds.default,
           modelBudgetUsd: agent.modelBudgetUsd ?? settings.modelBudgetUsd.default,

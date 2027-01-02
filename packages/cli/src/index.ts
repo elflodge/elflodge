@@ -1415,9 +1415,26 @@ function submitBatchCommand() {
               "How hard the model thinks before it answers: a level the model has. Left out, it is the level set with the default model, if the Batch takes that model and a level was set with it, and otherwise medium, or on a model without it the next one up, or else down.",
             ),
           ),
-          secrets: agentSchema.shape.secrets.check(
-            z.describe(
-              "The names of the Secrets every job may use, such as GITHUB_TOKEN LINEAR_KEY. elflodge secrets list shows them.",
+          secrets: z.optional(
+            z.pipe(
+              z
+                .array(z.string())
+                .check(
+                  z.describe(
+                    "The Secrets every job may use, such as GITHUB_TOKEN LINEAR_KEY, each in the environment variable of its name; GITHUB_TOKEN=GITHUB_TOKEN_STAGING puts the Secret GITHUB_TOKEN_STAGING in GITHUB_TOKEN. elflodge secrets list shows them.",
+                  ),
+                ),
+              z.transform((given, context): Record<string, string> => {
+                const named = given.map((each): [string, string] => {
+                  const [variable = "", ...name] = each.split("=");
+                  return [variable, name.length > 0 ? name.join("=") : variable];
+                });
+                const secrets = Object.fromEntries(named);
+                if (Object.keys(secrets).length === named.length) return secrets;
+                const message = "Each environment variable holds one Secret";
+                context.issues.push({ code: "custom", message, input: given });
+                return z.NEVER;
+              }),
             ),
           ),
           id: batchCreationSchema.shape.id.check(

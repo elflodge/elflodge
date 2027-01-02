@@ -157,7 +157,8 @@ interface DraftReading {
   readonly draft: BatchDraft;
   readonly typedId: string;
   readonly schemaRefusal?: string;
-  readonly labelControls: Record<string, string[]>;
+  /** The controls of its Secrets' variables and its Labels. */
+  readonly rowControls: Record<string, string[]>;
 }
 
 /** That no Batch came of this try: an earlier try may have made one. */
@@ -260,7 +261,7 @@ function SubmitBatch() {
   function updateDraft(): DraftReading {
     const data = new FormData(formElement);
     const typedId = fieldText(data, "id");
-    const { agent, schemaRefusal } = agentOf(formElement, data);
+    const { agent, controls: secretControls, schemaRefusal } = agentOf(formElement, data);
     const labels = labelsOf(data);
     const reading: DraftReading = {
       draft: {
@@ -272,7 +273,7 @@ function SubmitBatch() {
       },
       typedId,
       schemaRefusal,
-      labelControls: labels.controls,
+      rowControls: { ...secretControls, ...labels.controls },
     };
     setRead(reading);
     return reading;
@@ -316,7 +317,7 @@ function SubmitBatch() {
       return;
     }
     const draft: BatchDraft = { ...reading.draft, id };
-    const placed = { ...controls, ...reading.labelControls };
+    const placed = { ...controls, ...reading.rowControls };
     const sent = rows();
     const keyOf = (index: number) => sent[index]?.key ?? -1;
     const controller = new AbortController();

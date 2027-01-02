@@ -16,13 +16,17 @@ export const MAX_BATCH_SECRETS = 50;
 const RESERVED_NAMES =
   /^(?:PATH|(?:OLD)?PWD|SHLVL|IFS|HOME|SHELL|USER|LOGNAME|LANG|LANGUAGE|TZ|TMPDIR|SANDBOX_RUNTIME|LC_.*|LD_.*|DYLD_.*|NODE_OPTIONS|(?:.*_)?CA_(?:BUNDLE|CERTS|FILE)|(?:.*_)?SSL_CERT_(?:FILE|DIR)|GIT_CONFIG_.*|PIP_CERT|DENO_CERT|(?:GIT_SSL|CARGO_HTTP)_CAINFO|CLOUDSDK_(?:PROXY_.*|CORE_CUSTOM_CA_CERTS_FILE)|GIT_SSH_COMMAND|JAVA_TOOL_OPTIONS|(?:.*_)?PROXY|ELFLODGE_.*|PI_ENV_.*)$/;
 
-/** A Secret's name: the environment variable jobs find it under. */
-export const secretNameSchema = z.string().check(
+/** The environment variable a job finds a Secret under. */
+export const secretVariableSchema = z.string().check(
   z.regex(/^[A-Z][A-Z0-9_]*$/, "Expected capital letters, digits and `_`, a letter first"),
   z.maxLength(MAX_SECRET_NAME_LENGTH),
   z.refine((name) => !RESERVED_NAMES.test(name), "This variable is the sandbox's own"),
+);
+
+/** A Secret's name, which can always be its variable too, as it mostly is. */
+export const secretNameSchema = secretVariableSchema.check(
   z.describe(
-    "The Secret's name, which is the environment variable jobs find it under, such as `GITHUB_TOKEN`: capital letters, digits and `_`, a letter first.",
+    "The Secret's name, such as `GITHUB_TOKEN`: capital letters, digits and `_`, a letter first, as jobs mostly find it under an environment variable of the same name.",
   ),
 );
 
@@ -105,11 +109,22 @@ export const secretSettingSchema = z.strictObject({
   header: z.optional(secretHeaderSchema),
 });
 
-/** The names of the Secrets a Batch's jobs may use. */
-export const secretNamesSchema = z.array(secretNameSchema).check(
-  z.maxLength(MAX_BATCH_SECRETS),
-  z.refine((names) => new Set(names).size === names.length, "Each Secret appears once"),
-);
+/**
+ * The Secrets a Batch's jobs may use: each one's name, by the variable jobs find it under. The two
+ * are apart so that one of several credentials for a tool can have the variable the tool reads.
+ */
+export const batchSecretsSchema = z
+  .record(secretVariableSchema, secretNameSchema, {
+    // What is wrong with the variable, in place of "Invalid key in record".
+    error: (issue) => (issue.code === "invalid_key" ? issue.issues[0]?.message : undefined),
+  })
+  .check(
+    z.refine(
+      (secrets) => Object.keys(secrets).length <= MAX_BATCH_SECRETS,
+      `At most ${MAX_BATCH_SECRETS} Secrets`,
+    ),
+  );
+export type BatchSecrets = z.infer<typeof batchSecretsSchema>;
 
 /** A Secret as the Runner that runs a job gets it. */
 export const jobSecretSchema = z.extend(secretSchema, {

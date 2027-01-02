@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 
 import canonicalize from "canonicalize";
 import {
+  type BatchSecrets,
   type Artifact,
   type BlockedBy,
   type ToolCalls,
@@ -335,7 +336,7 @@ export function blockedByOf(
             .as("blockedBy"),
         )
         .whereRef("b.uid", "=", job.batchUid)
-        .where("b.secrets", "!=", sql<string[]>`'{}'`)
+        .where("b.secrets", "!=", sql<BatchSecrets>`'{}'`)
         .$asScalar(),
     )
     .else(eb.lit(null))
