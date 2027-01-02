@@ -41,7 +41,7 @@ The hub keeps Input files and artifacts in a bucket when `S3_BUCKET` names one, 
 
 For Cloudflare R2, create a bucket with `vp exec wrangler r2 bucket create <name>` and, in the dashboard under R2, an API token with Object Read & Write on that bucket alone. The endpoint is `https://<account id>.r2.cloudflarestorage.com`.
 
-Both stores lay files out alike. To move from one to the other, stop the hub, copy everything with a tool such as `rclone`, set the bucket's settings, or remove them for a folder, and start it again.
+Both stores lay files out alike. To move from one to the other, stop the hub, copy everything with a tool such as `rclone`, set the bucket's settings, or for a folder remove them and set `DATA_DIR`, and start it again.
 
 ## Docker
 

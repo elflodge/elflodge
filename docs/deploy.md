@@ -123,7 +123,7 @@ Once the local Runner's jobs have finished, upgrade it with `docker compose up -
 
 ## What an upgrade from 0.14 deletes
 
-Releases after 0.14 do not take over files from the database. An upgrade from 0.14 or earlier deletes every Input file and artifact; jobs keep everything else. Download the ones you need first, and let jobs that have files finish, as a queued or resumed one would run without them.
+Releases after 0.14 do not take over files from the database. An upgrade from 0.14 or earlier deletes every Input file and artifact; jobs keep everything else. Download the ones you need first, and let jobs that have files finish, as one that has not started would run without them. Upgrade every Runner before submitting more jobs with files: one from 0.14 cannot take them from the new hub.
 
 ## Upgrading on a rolling platform
 
