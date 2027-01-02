@@ -69,9 +69,9 @@ Anything not listed does nothing or throws an error.
 - **Requests:** `context`, `context_with_system`, `before_provider_request`
 - **Runs:** `input`, `before_agent_start`, `agent_start`, `turn_start`, `message_end`, `turn_end`, `agent_end`, `agent_settled`
 - **Sessions:** `session_start`, `session_shutdown`, `session_before_compact`, `session_compact`, `session_compact_failed`
-- **State and messages:** `appendEntry`, `sendMessage`, `sendUserMessage`, and `ctx.sessionManager`'s `getBranch`, `getEntries`, `getEntry` and `getLeafId`
-- **Models:** `registerProvider(name, config)`, `setModel`, `setThinkingLevel`, and `ctx.modelRegistry` to look up models and credentials, but not to call models
-- **The rest:** `exec`, `events`, `registerFlag`, `getFlag`, `ctx.compact()`, `ctx.abort()`, `ctx.isIdle()`, `ctx.getContextUsage()`
+- **State and messages:** `appendEntry`, `sendMessage`, `sendUserMessage`, and `ctx.sessionManager`'s `getBranch`, `getEntries`, `getEntry`, `getLeafId`, `getSessionId` and `getCwd`
+- **Models:** `registerProvider(name, config)`, `unregisterProvider`, `ctx.model`, `setModel`, `getThinkingLevel`, `setThinkingLevel`, `model_select`, `thinking_level_select`, and `ctx.modelRegistry` to look up models and credentials, but not to call models
+- **The rest:** `exec`, `events`, `registerFlag`, `getFlag`, `ctx.cwd`, `ctx.compact()`, `ctx.abort()`, `ctx.isIdle()`, `ctx.getContextUsage()`
 
 ### What differs from Pi
 
@@ -87,5 +87,5 @@ Anything not listed does nothing or throws an error.
 
 - Commands, shortcuts, dialogs and other UI
 - Session names, labels and `ctx.shutdown()`
-- `appendUsage`
+- `appendUsage` and `registerMcpServer`
 - Provider objects, virtual models, provider sign-in, image generation and model discovery (`refreshModels`)
