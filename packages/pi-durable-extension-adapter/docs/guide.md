@@ -42,7 +42,7 @@ const models = await ModelRuntime.create();
 
 Conversations on one `ModelRuntime` share its providers, with their URLs and credentials. To keep them apart, give each conversation its own Harness and `ModelRuntime`.
 
-If requests must always go through a gateway, set it up in your app, not in an extension. When an extension that set one up crashes, requests go straight to the provider until it is back.
+If requests must always go through a gateway, set it up in your app, not in an extension. When an extension that set one up crashes, requests use your app's own settings for that provider until it is back.
 
 ## Use subagents
 
