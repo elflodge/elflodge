@@ -4,7 +4,12 @@ import { databaseAndAuthLayer } from "../auth/auth.ts";
 import type { Db } from "../db/database.ts";
 import { bucketStoreLayer } from "../file-store.ts";
 import { RunnerConnections } from "../platform.ts";
-import { authSettings, type HubSettings, jobLimitSettingsLayer } from "../settings.ts";
+import {
+  authSettings,
+  type HubSettings,
+  jobDataRetentionLayer,
+  jobLimitSettingsLayer,
+} from "../settings.ts";
 import { folderStoreLayer } from "./folder-store.ts";
 import { RunnerSockets } from "./runner-sockets.ts";
 
@@ -56,5 +61,6 @@ export function nodeServices(settings: HubSettings, connectionString: string) {
     connections,
     fileStoreLayer(settings.fileStore),
     jobLimitSettingsLayer(settings),
+    jobDataRetentionLayer(settings),
   );
 }

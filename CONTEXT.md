@@ -114,11 +114,11 @@ A file a job's agent leaves for the caller beside its output, at its path in the
 _Avoid_: output file, attachment
 
 **Pruning**:
-The permanent deletion, 30 days after a job ended, of the job's bulky data at a hub that keeps files in a folder: its input, Input files, events and artifacts. The job itself stays, with its output or failure message, until somebody deletes it.
+The permanent deletion of a finished job's bulky data, its input, Input files, events and artifacts, as many days after its end as the hub's operator chose, if ever. The job itself stays, with its output or failure message, until somebody deletes it.
 _Avoid_: expiry, archiving (the data is gone, not moved), deletion (of the whole job)
 
 **Archive**:
-The file in the hub's bucket that holds a job's input and Events once the job has ended and can no longer be resumed. They read as before. A hub with a bucket archives jobs and never prunes them.
+The file in the hub's bucket that holds a job's input and Events once the job has ended and can no longer be resumed. They read as before, until the job is pruned, or deleted.
 _Avoid_: backup, log file
 
 **Output contract**:

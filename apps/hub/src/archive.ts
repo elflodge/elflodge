@@ -80,12 +80,13 @@ function archiveJob({ id: jobId, runId }: ClosedJob) {
           .select("id")
           .where("id", "=", jobId)
           .where("archiveSha256", "is", null)
+          .where("prunedAt", "is", null)
           // Not one resumed since the sweep chose the job.
           .where("status", "in", FINAL_JOB_STATUSES)
           .where("runId", "is not distinct from", runId)
           .forUpdate()
           .executeTakeFirst();
-        // Deleted, resumed or archived by another sweep meanwhile: this file goes as an unpublished one.
+        // Deleted, resumed, archived or pruned meanwhile: this file goes as an unpublished one.
         if (!unchanged) return;
         await publishBlob();
         await trx

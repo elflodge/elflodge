@@ -5,6 +5,7 @@ import {
   Config,
   ConfigProvider,
   Context,
+  Duration,
   Effect,
   Exit,
   Layer,
@@ -134,6 +135,22 @@ const fileStore = Config.all({
 );
 export type S3Settings = Extract<Config.Success<typeof fileStore>, { kind: "bucket" }>;
 
+/**
+ * How many days after its end a finished job keeps its input, files and events, 0 for as long as the
+ * job. At least 8: a job can be resumed for 7 (`RESUMABLE_FOR`), and needs them for that.
+ */
+const jobDataRetentionDays = Config.Int("JOB_DATA_RETENTION_DAYS").pipe(
+  Config.mapEffect((days) =>
+    days === 0 || days >= 8
+      ? Effect.succeed(days)
+      : refuseSetting(
+          "JOB_DATA_RETENTION_DAYS",
+          `Expected 0, to keep everything, or at least 8 days, got ${days}`,
+        ),
+  ),
+  Config.option,
+);
+
 export const hubSettings = Config.all({
   /** Signs members' sessions. */
   secret: Config.Redacted("BETTER_AUTH_SECRET"),
@@ -152,6 +169,7 @@ export const hubSettings = Config.all({
   reportIntervalMs: Config.Int("REPORT_INTERVAL_MS").pipe(Config.withDefault(3_000)),
   jobLimits,
   fileStore,
+  jobDataRetentionDays,
 });
 export type HubSettings = Config.Success<typeof hubSettings>;
 
@@ -163,6 +181,22 @@ export class JobLimitSettings extends Context.Service<JobLimitSettings, JobLimit
 /** Gives the hub's handlers the settings for jobs' limits in `settings`. */
 export function jobLimitSettingsLayer(settings: HubSettings) {
   return Layer.succeed(JobLimitSettings, settings.jobLimits);
+}
+
+/** How long after its end the hub prunes a finished job (ADR 0058), or null where it never does. */
+export class JobDataRetention extends Context.Service<JobDataRetention, Duration.Duration | null>()(
+  "hub/JobDataRetention",
+) {}
+
+/**
+ * Gives the hub's handlers the retention in `settings`. Unset, a folder keeps 30 days, as a full disk
+ * stops every job, and a bucket keeps everything, as it does not fill and a deletion is for good.
+ */
+export function jobDataRetentionLayer(settings: HubSettings) {
+  const days = Option.getOrElse(settings.jobDataRetentionDays, () =>
+    settings.fileStore.kind === "folder" ? 30 : 0,
+  );
+  return Layer.succeed(JobDataRetention, days === 0 ? null : Duration.days(days));
 }
 
 /** Better Auth's settings for the hub, apart from its database, which each platform provides. */

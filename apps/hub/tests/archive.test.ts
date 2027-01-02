@@ -181,4 +181,34 @@ describe.skipIf(inject("hub") !== "workers")("a hub with a bucket", () => {
     expect(await stored(id)).toMatchObject({ input: null, rowsWithEvents: 0 });
     expect(await client.jobs.inputs({ id })).toMatchObject({ input: "Work." });
   }, 40_000);
+
+  test("prunes an archived job where its operator set a retention", async () => {
+    system.model.setResponses([callTool("submit_output", { value: "Done." })]);
+    const client = await system.clientWithNewJobsKey();
+    const { id: batchId } = await client.batches.create({
+      agent: { outputContract: { schema: { type: "string" } } },
+    });
+    const [added] = (
+      await client.batches.addJobs({ id: batchId, jobs: [{ customId: "a", input: "Work." }] })
+    ).jobs;
+    assert(added);
+    const { id } = added.job;
+    await untilStatus(client, id, "succeeded");
+    await endedDaysAgo(id, 31);
+    await runSweep();
+    const { digest } = await stored(id);
+    assert(digest);
+    const key = await fileKeyOf(digest);
+
+    await runSweep({ JOB_DATA_RETENTION_DAYS: "32" });
+    expect(await client.jobs.inputs({ id })).toMatchObject({ input: "Work." });
+    await runSweep({ JOB_DATA_RETENTION_DAYS: "30" });
+    expect(await client.jobs.get({ id })).toMatchObject({
+      output: "Done.",
+      prunedAt: expect.any(Date),
+    });
+    await expect(client.jobs.inputs({ id })).rejects.toMatchObject({ code: "GONE" });
+    await expect(client.jobs.events({ id })).rejects.toMatchObject({ code: "GONE" });
+    expect(await isStored(key)).toBe(false);
+  }, 40_000);
 });
