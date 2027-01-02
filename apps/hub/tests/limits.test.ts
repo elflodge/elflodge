@@ -192,7 +192,7 @@ test("the hub refuses settings whose default limit is above its maximum", () => 
 });
 
 test("the hub refuses a retention within the days a job can be resumed", () => {
-  const env = { BETTER_AUTH_SECRET: "secret", HUB_URL: "http://localhost", FILE_STORE: "/data" };
+  const env = { BETTER_AUTH_SECRET: "secret", HUB_URL: "http://localhost", DATA_DIR: "/data" };
   expect(() =>
     readConfig(
       hubSettings,
