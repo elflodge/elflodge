@@ -490,10 +490,8 @@ export class JobRunner {
               // run's timeout, and the same stop race interrupts a waiting job as a running one.
               yield* ready;
               // The values are held in memory alone, so a restarted Runner reads them again too.
+              yield* Effect.addFinalizer(() => Effect.sync(() => settings.secrets.close(ref)));
               const runSecrets = yield* settings.secrets.open(run).pipe(
-                Effect.tap(() =>
-                  Effect.addFinalizer(() => Effect.sync(() => settings.secrets.close(ref))),
-                ),
                 Effect.map(Option.some),
                 // The job may be carrying on, so it is not failed: the run is dropped, and the hub's
                 // next answer, which lists it again, tries again.

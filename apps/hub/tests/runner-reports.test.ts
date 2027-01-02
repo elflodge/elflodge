@@ -44,6 +44,7 @@ const RUN = {
   },
   runTimeoutSeconds: 1800,
   modelBudgetUsd: 1,
+  secrets: [],
 };
 
 /**

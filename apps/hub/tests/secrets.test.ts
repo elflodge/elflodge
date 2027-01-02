@@ -1,9 +1,10 @@
 import type { RunRef } from "contract";
-import { afterAll, beforeAll, expect, inject, test } from "vite-plus/test";
+import { afterAll, assert, beforeAll, expect, inject, test } from "vite-plus/test";
 
+import { startHttpsService } from "../../runner/tests/https-service.ts";
 import { openDatabase } from "../src/db/database.ts";
-import { type ApiClient, protocolClient, startSystem } from "./harness.ts";
-import { SCRIPTED_MODELS } from "./scripted-model.ts";
+import { type ApiClient, protocolClient, startSystem, untilStatus } from "./harness.ts";
+import { callTool, lastToolResult, SCRIPTED_MODELS } from "./scripted-model.ts";
 
 // The Organization's Secrets at the hub (ADR 0060): who may set, name and read them, and which jobs
 // wait for them. The Runner's own tests show what a job can do with one.
@@ -123,3 +124,34 @@ test("a job waits for its Secrets and a Runner that gives them, which alone read
   socket.close(1000);
   offering.close();
 });
+
+// Elsewhere a Runner takes no job with Secrets.
+test.runIf(process.platform === "linux")(
+  "a job signs in to a service with a Secret that neither its events nor its output shows",
+  async () => {
+    const service = await startHttpsService();
+    await system.startRunner({ network: { mode: "open", exceptions: [service.exception] } });
+    await system.owner().secrets.set({ name: GITHUB.name, value: VALUE, hosts: [service.host] });
+    // The service answers with the headers it was sent, whose length says which it got.
+    const sent = `curl -sS -H "Authorization: Bearer $${GITHUB.name}" https://${service.host}/`;
+    const length = `node -pe 'JSON.parse(fs.readFileSync(0)).authorization.length'`;
+    const command = `export NO_PROXY= no_proxy=; echo "$${GITHUB.name}"; ${sent} | ${length}`;
+    system.model.setResponses([
+      callTool("bash", { command }),
+      (context) => callTool("submit_output", { value: lastToolResult(context.messages).text }),
+    ]);
+    const { client } = await system.createApiKey({ permissions: USING });
+    const id = (await submit(client)).jobs[0]?.job.id ?? "";
+    await untilStatus(client, id, "succeeded", 20_000);
+    const job = await client.jobs.get({ id });
+    assert(job.status === "succeeded");
+    const { output } = job;
+    expect(output).toMatch(/^elf_secret_[0-9a-f]{64}\n/);
+    expect(output).toContain(`\n${`Bearer ${VALUE}`.length}`);
+    const { events } = await client.jobs.events({ id });
+    expect(JSON.stringify(events)).toContain("elf_secret_");
+    expect(JSON.stringify(events)).not.toContain(VALUE);
+    service.close();
+  },
+  30_000,
+);

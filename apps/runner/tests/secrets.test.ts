@@ -1,6 +1,4 @@
-import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
-import { createServer } from "node:https";
+import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -12,6 +10,7 @@ import type { HubHttpClient } from "../src/agent.ts";
 import type { NetworkSettings } from "../src/network.ts";
 import type { JobEnvironments } from "../src/sandbox.ts";
 import { JobSecrets } from "../src/secrets.ts";
+import { startHttpsService } from "./https-service.ts";
 import { prepareTestEnvironments, run } from "./job-environments.ts";
 
 // What a job can do with its Secrets (ADR 0060), through the sandbox and the proxy a Runner gives
@@ -34,39 +33,17 @@ describe.runIf(onLinux)("a job's Secrets", () => {
   let secrets: JobSecrets;
   /** What the hub answers a read of any job's Secrets with. */
   let stored: JobSecret[];
-  const closing: (() => unknown)[] = [];
-
-  const serve = async () => {
-    const server = createServer(
-      {
-        key: await readFile(path.join(dir, "key.pem")),
-        cert: await readFile(path.join(dir, "cert.pem")),
-      },
-      ({ headers }, response) => response.end(JSON.stringify(headers)),
-    );
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    closing.push(() => server.close());
-    const address = server.address();
-    if (address === null || typeof address === "string") throw new Error("no port");
-    return address.port;
-  };
+  let services: Awaited<ReturnType<typeof startHttpsService>>[] = [];
 
   beforeAll(async () => {
     dir = await mkdtemp(path.join(await realpath(tmpdir()), "secrets-"));
-    const [key, cert] = [path.join(dir, "key.pem"), path.join(dir, "cert.pem")];
-    const request = "req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2";
-    const names = ["-subj", "/CN=service", "-addext", "subjectAltName=IP:127.0.0.1"];
-    execFileSync("openssl", [...request.split(" "), ...names, "-keyout", key, "-out", cert], {
-      stdio: "ignore",
-    });
-    const [port, other] = [await serve(), await serve()];
-    host = `127.0.0.1:${port}`;
-    otherPort = `127.0.0.1:${other}`;
-    // The proxy reads it for each connection: it is to trust the service's own certificate.
-    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+    const [service, other] = [await startHttpsService(), await startHttpsService()];
+    services = [service, other];
+    host = service.host;
+    otherPort = other.host;
     const network: NetworkSettings = {
       mode: "open",
-      exceptions: [port, other].map((each) => ({ range: "127.0.0.1/32", port: each })),
+      exceptions: services.map(({ exception }) => exception),
     };
     environments = await prepareTestEnvironments(network);
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the one call the Secrets make
@@ -76,7 +53,7 @@ describe.runIf(onLinux)("a job's Secrets", () => {
 
   afterAll(async () => {
     await Effect.runPromise(secrets.stop);
-    for (const close of closing) close();
+    for (const service of services) service.close();
     await rm(dir, { recursive: true, force: true });
   });
 

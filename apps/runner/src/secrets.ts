@@ -74,7 +74,8 @@ async function startWorker(network: NetworkSettings): Promise<SecretWorker> {
       // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a worker, not a window
       post: (message) => worker.postMessage(message),
       on: (handler) => worker.on("message", handler),
-      eventNames: ["release"],
+      // Sent in order and not answered.
+      eventNames: ["release", "grant"],
     },
   );
   return {
@@ -124,6 +125,7 @@ export class JobSecrets {
   /** Reads the values of `run`'s Secrets and opens the way for them; nothing for a run with none. */
   open(run: Run): Effect.Effect<RunSecrets | undefined, HubRequestFailed> {
     if (run.secrets.length === 0) return Effect.succeed(undefined);
+    this.#given.set(run.runId, new Map());
     return this.#give(run).pipe(
       Effect.map((secrets) => ({
         variables: Object.fromEntries(
@@ -187,7 +189,11 @@ export class JobSecrets {
   });
 
   #started() {
-    this.#worker ??= startWorker(this.#network);
+    this.#worker ??= startWorker(this.#network).catch((error: unknown) => {
+      // The next job with Secrets tries again.
+      this.#worker = undefined;
+      throw error;
+    });
     return this.#worker;
   }
 
@@ -195,7 +201,10 @@ export class JobSecrets {
     void this.#worker?.then(({ rpc }) => rpc.grant(this.#placeholder(jobId, name), undefined));
   }
 
-  /** Reads the run's Secrets from the hub and gives the proxy their values. */
+  /**
+   * Reads the run's Secrets from the hub and gives the proxy their values, in place of those it had.
+   * A run that closed during the read is given nothing.
+   */
   #give({ jobId, runId }: Run): Effect.Effect<readonly JobSecret[], HubRequestFailed> {
     return requestHub((signal) => this.#hubHttp.readJobSecrets({ id: jobId }, { signal }), {
       timeout: Duration.seconds(30),
@@ -204,10 +213,15 @@ export class JobSecrets {
       Effect.tap((secrets) =>
         Effect.promise(async () => {
           const { rpc } = await this.#started();
-          for (const { name, value, hosts, header } of secrets) {
-            await rpc.grant(this.#placeholder(jobId, name), { name, value, hosts, header });
+          // From here on nothing waits, so no close or update comes between.
+          const given = this.#given.get(runId);
+          if (!given) return;
+          const read = new Map(secrets.map((secret) => [secret.name, secret]));
+          for (const name of new Set([...given.keys(), ...read.keys()])) {
+            void rpc.grant(this.#placeholder(jobId, name), read.get(name));
           }
-          this.#given.set(runId, new Map(secrets.map(({ name, setAt }) => [name, setAt])));
+          given.clear();
+          for (const { name, setAt } of secrets) given.set(name, setAt);
         }),
       ),
     );

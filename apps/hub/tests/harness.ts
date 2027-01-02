@@ -624,7 +624,7 @@ export function startSystem(
     async startRunner(
       runnerOptions: Pick<
         StartRunnerOptions,
-        "register" | "onRemoved" | "onReady" | "maxJobs" | "extensions"
+        "network" | "register" | "onRemoved" | "onReady" | "maxJobs" | "extensions"
       > = {},
     ): Promise<string> {
       runnerDataDir ??= await mkdtemp(path.join(tmpdir(), "runner-"));
