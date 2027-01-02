@@ -162,7 +162,7 @@ From 24.04, Ubuntu's AppArmor rules stop the sandboxes the Runner starts for its
 <!-- x-release-please-start-version -->
 
 ```sh
-docker run --rm ghcr.io/elflodge/elflodge-runner:0.15.0 cat /app/apparmor/elflodge-runner \
+docker run --rm ghcr.io/elflodge/elflodge-runner:0.15.1 cat /app/apparmor/elflodge-runner \
   | sudo tee /etc/apparmor.d/elflodge-runner >/dev/null
 sudo apparmor_parser -r /etc/apparmor.d/elflodge-runner
 ```
@@ -182,7 +182,7 @@ Name the profile only where it is installed: Docker does not start a container w
 ```sh
 docker run --rm --security-opt seccomp=unconfined --security-opt systempaths=unconfined \
   --security-opt apparmor=elflodge-runner \
-  ghcr.io/elflodge/elflodge-runner:0.15.0 node dist/main.mjs sandbox-check
+  ghcr.io/elflodge/elflodge-runner:0.15.1 node dist/main.mjs sandbox-check
 ```
 
 <!-- x-release-please-end -->

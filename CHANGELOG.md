@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.1](https://github.com/elflodge/elflodge/compare/v0.15.0...v0.15.1) (2027-01-02)
+
+
+### Documentation
+
+* **adapter:** shorten the README and add a guide and a maintainer page ([#384](https://github.com/elflodge/elflodge/issues/384)) ([a5330df](https://github.com/elflodge/elflodge/commit/a5330df0bdda251a657b9c0f0de2c6615aead156))
+
 ## [0.15.0](https://github.com/elflodge/elflodge/compare/v0.14.0...v0.15.0) (2027-01-02)
 
 
