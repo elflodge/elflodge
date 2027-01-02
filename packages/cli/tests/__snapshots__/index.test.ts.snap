@@ -52,7 +52,7 @@ exports[`the commands and their flags 1`] = `
         {
           "arguments": [],
           "commands": [],
-          "description": "Stores a Secret, or replaces all of the one with that name, as when it is rotated; running jobs use the new value within a minute, once their Runner is connected. Of members, only owners and admins may set one. The value is read from stdin.",
+          "description": "Stores a Secret, or replaces the value and hosts of the one with that name, as when it is rotated; running jobs use the new value within a minute, once their Runner is connected. Without a \`header\`, one replaced keeps its own, and a new one gets \`authorization\`. Of members, only owners and admins may set one. The value is read from stdin.",
           "name": "set",
           "options": [
             {
