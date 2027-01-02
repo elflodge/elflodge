@@ -1417,7 +1417,7 @@ function submitBatchCommand() {
           ),
           secrets: agentSchema.shape.secrets.check(
             z.describe(
-              "The names of the Secrets every job may use, such as GITHUB_TOKEN. elflodge secrets list shows them.",
+              "The names of the Secrets every job may use, such as GITHUB_TOKEN LINEAR_KEY. elflodge secrets list shows them.",
             ),
           ),
           id: batchCreationSchema.shape.id.check(

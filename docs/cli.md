@@ -74,14 +74,15 @@ All jobs of a Batch run on one model, which the Batch names as Pi does, by provi
 
 ## Secrets
 
-A Secret is a credential jobs can use without holding it, such as a GitHub token. Say which hosts it may be sent to, and name it in a Batch:
+A Secret is a credential jobs can use without holding it, such as a GitHub token. Say which hosts it may be sent to, and name those a Batch's jobs need:
 
 ```sh
 printf %s "$MY_TOKEN" | elflodge secrets set --name GITHUB_TOKEN --hosts github.com api.github.com
-elflodge batches submit jobs.jsonl --output-schema schema.json --secrets GITHUB_TOKEN
+printf %s "$MY_KEY" | elflodge secrets set --name LINEAR_KEY --hosts api.linear.app
+elflodge batches submit jobs.jsonl --output-schema schema.json --secrets GITHUB_TOKEN LINEAR_KEY
 ```
 
-In JSON, for `jobs submit` too, that is the agent's `"secrets": ["GITHUB_TOKEN"]`. Each job finds a placeholder in the environment variable `GITHUB_TOKEN` and uses it as it would the token, as in `curl -H "Authorization: Bearer $GITHUB_TOKEN" https://api.github.com/user`. The Runner puts the real value in on the way out, only over HTTPS, only to those hosts, and only in the `authorization` header, or the one `--header` names, such as `x-api-key`.
+In JSON, for `jobs submit` too, that is the agent's `"secrets": ["GITHUB_TOKEN", "LINEAR_KEY"]`. Each job finds a placeholder in the environment variable `GITHUB_TOKEN` and uses it as it would the token, as in `curl -H "Authorization: Bearer $GITHUB_TOKEN" https://api.github.com/user`. The Runner puts the real value in on the way out, only over HTTPS, only to those hosts, and only in the `authorization` header, or the one `--header` names, such as `x-api-key`.
 
 `secrets set` with a name already there replaces its value and hosts, and its header if you give one; running jobs get the new value within a minute. `secrets list` shows names, hosts and headers, never values. `secrets delete --name GITHUB_TOKEN` deletes one: queued jobs that name it wait, with `blockedBy: "secretMissing"` unless something else blocks them first. A key needs `secret: ["use"]` to list Secrets and submit jobs that name them, and `secret: ["set"]` to change them.
 

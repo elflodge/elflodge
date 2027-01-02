@@ -541,7 +541,7 @@ exports[`the commands and their flags 1`] = `
             },
             {
               "attributeName": "secrets",
-              "description": "The Secret's name, which is the environment variable jobs find it under, such as \`GITHUB_TOKEN\`: capital letters, digits and \`_\`, a letter first.; Type: string; Max length: 128; Pattern: ^[A-Z][A-Z0-9_]*$ The names of the Secrets every job may use, such as GITHUB_TOKEN. elflodge secrets list shows them.; Max items: 50 array",
+              "description": "The Secret's name, which is the environment variable jobs find it under, such as \`GITHUB_TOKEN\`: capital letters, digits and \`_\`, a letter first.; Type: string; Max length: 128; Pattern: ^[A-Z][A-Z0-9_]*$ The names of the Secrets every job may use, such as GITHUB_TOKEN LINEAR_KEY. elflodge secrets list shows them.; Max items: 50 array",
               "flags": "--secrets [values...]",
               "name": "secrets",
               "negate": false,
