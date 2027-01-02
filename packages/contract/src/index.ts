@@ -14,7 +14,7 @@ export {
   MAX_ARTIFACTS,
   MAX_ARTIFACTS_BYTES,
   MAX_FILE_BYTES,
-  MAX_LABEL_KEY_LENGTH,
+  MAX_LABEL_LENGTH,
   MAX_LABELS,
   type JsonValue,
   jsonTextSchema,

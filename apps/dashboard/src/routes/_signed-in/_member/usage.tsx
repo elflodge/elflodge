@@ -10,7 +10,8 @@ import {
 } from "@tanstack/solid-router";
 import { FieldControl } from "@ui-sdk/solid/field";
 import {
-  MAX_LABEL_KEY_LENGTH,
+  LABEL_KEY,
+  MAX_LABEL_LENGTH,
   problemOf,
   usageGroupBySchema,
   MAX_USAGE_DAYS,
@@ -330,7 +331,9 @@ function ReportForm(props: { report?: UsageReport; error?: unknown }) {
           <Field layout="inline" label="Label key" error={field("label")}>
             <Input
               name="labelKey"
-              maxlength={MAX_LABEL_KEY_LENGTH}
+              pattern={LABEL_KEY.source}
+              title="Any text without [ or ]"
+              maxlength={MAX_LABEL_LENGTH}
               required
               defaultValue={grouping().labelKey ?? ""}
             />

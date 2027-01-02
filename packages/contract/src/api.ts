@@ -23,7 +23,7 @@ import {
   labelValueSchema,
   MAX_BATCH_ID_LENGTH,
   MAX_FILE_BYTES,
-  MAX_LABEL_KEY_LENGTH,
+  MAX_LABEL_LENGTH,
   MAX_LABELS,
   modelBudgetUsdSchema,
   modelSchema,
@@ -554,7 +554,7 @@ export const jobSubmissionSchema = z
     labels: z._default(
       labelsSchema.check(
         z.describe(
-          `Labels to find the job, group it and attribute its cost by, by key, such as \`{ "customer": "acme" }\`, beside its Batch's, which they win over where both name a key; none by default. Keys are any text of 1 to ${MAX_LABEL_KEY_LENGTH} characters, values of at most 256, kept exactly as given. At most ${MAX_LABELS}, the Batch's and the job's own together.`,
+          `Labels to find the job, group it and attribute its cost by, by key, such as \`{ "customer": "acme" }\`, beside its Batch's, which they win over where both name a key; none by default. Keys are any text without \`[\` or \`]\`, values any text, each of at most ${MAX_LABEL_LENGTH} characters, kept exactly as given. At most ${MAX_LABELS}, the Batch's and the job's own together.`,
         ),
       ),
       {},
@@ -602,7 +602,7 @@ export const batchCreationSchema = z
     labels: z._default(
       labelsSchema.check(
         z.describe(
-          `Labels every job of the Batch gets, beside its own, which win where both name a key; none by default. Keys are any text of 1 to ${MAX_LABEL_KEY_LENGTH} characters, values of at most 256, kept exactly as given. A job has at most ${MAX_LABELS} labels, the Batch's and its own together, so a job whose own labels take it past that is refused.`,
+          `Labels every job of the Batch gets, beside its own, which win where both name a key; none by default. Keys are any text without \`[\` or \`]\`, values any text, each of at most ${MAX_LABEL_LENGTH} characters, kept exactly as given. A job has at most ${MAX_LABELS} labels, the Batch's and its own together, so a job whose own labels take it past that is refused.`,
         ),
       ),
       {},
@@ -846,7 +846,7 @@ export function parseUsagePeriod(value: string) {
   if (days) {
     const count = Number(days[1]);
     if (count <= MAX_USAGE_DAYS) return { kind: "days" as const, days: count };
-  } else if (z.safeParse(dateSchema, `${value}-01`).success) {
+  } else if (!value.startsWith("0000") && z.safeParse(dateSchema, `${value}-01`).success) {
     return { kind: "month" as const, month: value };
   }
   return undefined;
@@ -861,7 +861,12 @@ export const usagePeriodSchema = z
 // Checked apart, as a template literal keeps only some of its parts' checks.
 const usageLabelGroupingSchema = z
   .templateLiteral(["label:", z.string()])
-  .check(z.refine((value) => z.safeParse(labelKeySchema, value.slice("label:".length)).success));
+  .check(
+    z.refine(
+      (value) => z.safeParse(labelKeySchema, value.slice("label:".length)).success,
+      "Must be `label:` and a label key",
+    ),
+  );
 
 /**
  * What a read of usage groups it by: the jobs' Batch, who submitted them, the Runner each was

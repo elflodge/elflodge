@@ -1,5 +1,5 @@
 import { Field } from "@ui-sdk/solid/field";
-import { MAX_LABELS, MAX_LABEL_KEY_LENGTH } from "contract";
+import { MAX_LABELS, LABEL_KEY, MAX_LABEL_LENGTH } from "contract";
 import { For, Show, createSignal, flush } from "solid-js";
 
 import { Button } from "~/components/ui/button";
@@ -99,7 +99,9 @@ export function LabelFields(props: {
                       aria-label={`Key of Label ${index() + 1}`}
                       class="font-mono"
                       required
-                      maxlength={MAX_LABEL_KEY_LENGTH}
+                      pattern={LABEL_KEY.source}
+                      title="Any text without [ or ]"
+                      maxlength={MAX_LABEL_LENGTH}
                       spellcheck={false}
                       autocapitalize="off"
                       readonly={props.pending}

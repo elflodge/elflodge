@@ -3,6 +3,8 @@ import { MODEL_THINKING_LEVELS } from "@earendil-works/pi-ai/providers/model-sch
 import isValidFilename from "valid-filename";
 import * as z from "zod/mini";
 
+import { LABEL_KEY } from "./patterns.ts";
+
 // What a job is made of, as a caller submits it and as a Runner receives it: the same schemas on
 // both sides, so neither can drift from the other.
 
@@ -343,17 +345,20 @@ export const batchIdSchema = z
     z.regex(BATCH_ID_PATTERN, "Must be letters, digits, `_` and `-`, not beginning with `-`"),
   );
 
-/** The longest key a label has. */
-export const MAX_LABEL_KEY_LENGTH = 64;
+/** The most characters a label's key has, and its value. */
+export const MAX_LABEL_LENGTH = 256;
 
-/** A label's key: any text, kept exactly as given, as a label's value is. */
-export const labelKeySchema = textSchema.check(z.minLength(1), z.maxLength(MAX_LABEL_KEY_LENGTH));
+/** A label's key: any text without square brackets, kept exactly as given, as its value is. */
+export const labelKeySchema = textSchema.check(
+  z.regex(LABEL_KEY, "Must be text without `[` or `]`, and not empty"),
+  z.maxLength(MAX_LABEL_LENGTH),
+);
 
 /**
  * A label's value: any Unicode text of at most 256 characters, which Zod counts as code points, kept
  * exactly as given, without trimming, case folding or normalization.
  */
-export const labelValueSchema = textSchema.check(z.maxLength(256));
+export const labelValueSchema = textSchema.check(z.maxLength(MAX_LABEL_LENGTH));
 
 /** The most labels a job carries, its Batch's included. */
 export const MAX_LABELS = 64;

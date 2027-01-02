@@ -189,7 +189,6 @@ function windowOf({ period, from, to }: UsageQuery, today: DateTime.Utc) {
       count = parsed.days;
     } else {
       const first = DateTime.makeUnsafe(`${parsed.month}-01`);
-      if (DateTime.isLessThan(first, FIRST_DAY)) return refused("period", USAGE_PERIOD_ERROR);
       if (DateTime.isGreaterThan(first, today))
         return refused("period", "The month must have begun");
       return Effect.succeed({
