@@ -52,17 +52,11 @@ await host.close(); // when your app stops, before the Harness
 
 `prepared.failures` and `extensions.errors` list anything that didn't load. After a restart, attach again and the extensions pick up what they saved.
 
-Some extensions need a little more:
-
-- **They run commands:** pass `attach` an `env`, such as pi-durable's `NodeExecutionEnv`.
-- **They handle prompts:** an `input` handler sees your prompts only if you call [`extensions.input()`](https://github.com/elflodge/elflodge/blob/main/packages/pi-durable-extension-adapter/docs/reference.md#attaching-and-closing) before you submit, and act on what it returns.
-- **They add model providers:** give `Harness.open` and `attach` the same `ModelRuntime`, from `@earendil-works/pi-coding-agent`, as `models`.
-
-Your editor shows every option. The [reference](https://github.com/elflodge/elflodge/blob/main/packages/pi-durable-extension-adapter/docs/reference.md) has the exact behaviour, including [what each Pi API does here](https://github.com/elflodge/elflodge/blob/main/packages/pi-durable-extension-adapter/docs/reference.md#pi-apis).
+Next: [let extensions run commands](https://github.com/elflodge/elflodge/blob/main/packages/pi-durable-extension-adapter/docs/guide.md#let-extensions-run-commands), [see prompts](https://github.com/elflodge/elflodge/blob/main/packages/pi-durable-extension-adapter/docs/guide.md#let-extensions-see-prompts) or [add models](https://github.com/elflodge/elflodge/blob/main/packages/pi-durable-extension-adapter/docs/guide.md#let-extensions-add-models). The [guide](https://github.com/elflodge/elflodge/blob/main/packages/pi-durable-extension-adapter/docs/guide.md) covers the rest, and your editor shows every option.
 
 ## Will my extension work?
 
-Tools, event handlers and saved state work, with [a few exceptions](https://github.com/elflodge/elflodge/blob/main/packages/pi-durable-extension-adapter/docs/reference.md#what-doesnt-work). Tested so far:
+Tools, event handlers and saved state work, with [a few exceptions](https://github.com/elflodge/elflodge/blob/main/packages/pi-durable-extension-adapter/docs/guide.md#what-doesnt-work). Tested so far:
 
 - **Web:** [`pi-web-access`](https://www.npmjs.com/package/pi-web-access), [`pi-web-search`](https://www.npmjs.com/package/pi-web-search)
 - **MCP:** [`pi-mcp-adapter`](https://www.npmjs.com/package/pi-mcp-adapter), [`pi-mcp-extension`](https://www.npmjs.com/package/pi-mcp-extension)
