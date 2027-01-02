@@ -16,6 +16,8 @@ const extensions = await host.attach(
 );
 ```
 
+A sandboxed `env` doesn't contain the extension itself, which can still read files and start programs on its own.
+
 ## Let extensions see prompts
 
 Some extensions rewrite a prompt, or answer it themselves. Show it to them before you submit it:
@@ -39,6 +41,8 @@ const models = await ModelRuntime.create();
 ```
 
 Conversations on one `ModelRuntime` share its providers, with their URLs and credentials. To keep them apart, give each conversation its own Harness and `ModelRuntime`.
+
+If requests must always go through a gateway, set it up in your app, not in an extension. When an extension that set one up crashes, requests go straight to the provider until it is back.
 
 ## Use subagents
 

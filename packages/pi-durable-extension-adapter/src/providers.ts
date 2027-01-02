@@ -258,7 +258,9 @@ export class ConversationProviders {
     const provider = this.#models.getProvider(name);
     const entry = this.#catalog.get(name);
     // A stream belongs to the extension instance that registered it. Reporting a peer's here
-    // would cause extensions that register on first use to skip registering their own.
+    // would cause extensions that register on first use to skip registering their own. Settings a
+    // peer registered alone are reported, as the shared runtime serves them here too; an extension
+    // that then skips its own registration loses them when the peer closes.
     if (
       !provider ||
       (entry &&
