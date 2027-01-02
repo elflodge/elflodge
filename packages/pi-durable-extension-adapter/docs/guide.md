@@ -46,10 +46,10 @@ If requests must always go through a gateway, set it up in your app, not in an e
 
 ## Use MCP servers
 
-Connect your app's own MCP servers to pi-durable directly, with Pi's MCP client (`npm install @earendil-works/pi-mcp`). One connection then serves every conversation:
+**Your app's own servers** connect to pi-durable directly, without this adapter, through Pi's MCP client (`npm install @earendil-works/pi-mcp`). All conversations share one connection:
 
 ```ts
-import { defineExtension, defineTool } from "@earendil-works/pi-durable";
+import { defineExtension, defineTool, Harness } from "@earendil-works/pi-durable";
 import {
   createMcpToolName,
   isMcpInputSchemaDeclarable,
@@ -59,41 +59,51 @@ import {
   toMcpModelContent,
 } from "@earendil-works/pi-mcp";
 
+// Once, when your app starts. For a server that runs as a local program, use StdioTransport.
 const client = new McpClient({ name: "my-app", version: "1.0.0" });
 await client.connect(new StreamableHttpTransport({ url: "https://example.com/mcp" }));
 
-// Model APIs can refuse every request that offers a tool with a parameter like `$filter`.
-const usable = (await client.listTools()).filter((tool) =>
-  isMcpInputSchemaDeclarable(tool.inputSchema),
-);
-const tools = usable.map((tool) =>
-  defineTool({
-    name: createMcpToolName("docs", tool.name),
-    description: tool.description ?? tool.name,
-    parameters: normalizeMcpInputSchema(tool.inputSchema),
-    execute: async (args: Record<string, unknown>, _api, context) => {
-      const result = await client.callTool(tool.name, args, { signal: context.abortSignal });
-      return { output: await toMcpModelContent("docs", result), isError: result.isError === true };
-    },
-  }),
-);
+const tools = (await client.listTools())
+  // Model APIs can refuse every request that offers a tool with a parameter like `$filter`.
+  .filter((tool) => isMcpInputSchemaDeclarable(tool.inputSchema))
+  .map((tool) =>
+    defineTool({
+      name: createMcpToolName("docs", tool.name),
+      description: tool.description ?? tool.name,
+      parameters: normalizeMcpInputSchema(tool.inputSchema),
+      execute: async (args: Record<string, unknown>, _api, context) => {
+        const result = await client.callTool(tool.name, args, { signal: context.abortSignal });
+        const output = await toMcpModelContent("docs", result);
+        return { output, isError: result.isError === true };
+      },
+    }),
+  );
+
+// Every conversation of this Harness gets the tools.
 const docs = defineExtension({ name: "docs", tools });
+registry.install(docs);
+const harness = await Harness.open(
+  storage,
+  { models, registry, settings: { extensions: [docs] } },
+  context,
+);
+
+await client.close(); // when your app stops, after the Harness
 ```
 
-Install it with `registry.install(docs)`, and open your Harness with `settings: { extensions: [docs] }`. For a server that runs as a local program, use `StdioTransport` instead. Call `await client.close()` when your app stops. This doesn't reconnect: if the connection closes, calls fail until you build the tools again with a new client.
+If the connection drops, connect a new client and build the tools again.
 
-### Servers that extensions bring
-
-An extension that calls `registerMcpServer` needs Pi's own MCP extension beside it. Save this as `mcp.ts` and add `"./mcp.ts"` to `sources`:
+**Servers that an extension brings**, with `registerMcpServer`, need two more things. One is Pi's MCP extension, in a file you add to `sources`:
 
 ```ts
+// mcp.ts
 import { createMcpExtension } from "@earendil-works/pi-coding-agent";
 
-// Only the servers extensions register, not those in your own mcp.json.
+// Only the servers extensions bring, not those in your own mcp.json.
 export default createMcpExtension({ loadConfig: () => ({ servers: [], errors: [] }) });
 ```
 
-By default the model calls their tools from pi-durable's code mode, so add that too (`npm install @earendil-works/pi-codemode`), installed the same way as `docs`:
+The other is code mode, which the model calls their tools from (`npm install @earendil-works/pi-codemode`). Install it in your registry and settings, like `docs` above:
 
 ```ts
 import { CodemodeSandbox } from "@earendil-works/pi-codemode";
@@ -102,7 +112,7 @@ import { createCodemodeExtension } from "@earendil-works/pi-durable/codemode";
 const codemode = createCodemodeExtension({ sandbox: new CodemodeSandbox() });
 ```
 
-The servers connect after `attach` returns, so a message sent straight away can miss them. Each conversation opens its own connections and starts its own copy of a local server. Servers that need you to sign in with `/mcp login`, such as Postman's, offer no tools, since commands don't run here.
+Each conversation connects separately, just after `attach`, so its first message can miss these tools. Servers that need a browser sign-in don't work.
 
 ## Use subagents
 
@@ -124,7 +134,7 @@ Anything not listed does nothing or throws an error.
 
 ### What works
 
-- **Tools:** `registerTool`, `getActiveTools`, `setActiveTools`, `getAllTools`, and `registerMcpServer` with [Pi's MCP extension](#servers-that-extensions-bring)
+- **Tools:** `registerTool`, `getActiveTools`, `setActiveTools`, `getAllTools`, and `registerMcpServer` with [Pi's MCP extension](#use-mcp-servers)
 - **Tool events:** `tool_call` and `tool_result`, which can block or change any tool call, your app's own included, and `tool_execution_start`, `tool_execution_update`, `tool_execution_end`
 - **Requests:** `context`, `context_with_system`, `before_provider_request`
 - **Runs:** `input`, `before_agent_start`, `agent_start`, `turn_start`, `message_end`, `turn_end`, `agent_end`, `agent_settled`
@@ -137,7 +147,7 @@ Anything not listed does nothing or throws an error.
 
 - **System prompt:** an extension that returns a `systemPrompt` can add text before or after the prompt it was shown, but not change that prompt. Anything else is ignored and reported to `onError`.
 - **Tools changed in `before_agent_start`** are offered from the next request.
-- **`prepareArguments`** runs after the arguments are validated, so it can't supply a missing required field. Lists and objects sent as JSON text are usually repaired before that.
+- **`prepareArguments`** runs after the arguments are validated, so it can't supply a missing required field.
 - **Module-level state** is shared by the conversations on a worker. Keep a conversation's state inside the extension's factory.
 - **`message_end`** runs for the model's responses only. What `message_end` and `turn_end` handlers return is ignored.
 - **`agent_settled`** runs after every run, even when more input is queued.
