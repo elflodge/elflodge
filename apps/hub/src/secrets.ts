@@ -1,8 +1,15 @@
 import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
-import { Forbidden, NotFound, type Secret, SecretUnreadable } from "contract";
+import {
+  DEFAULT_SECRET_HEADER,
+  Forbidden,
+  NotFound,
+  type secretSettingSchema,
+  SecretUnreadable,
+} from "contract";
 import { Effect } from "effect";
 import { type Expression, expressionBuilder, type Kysely, sql, type SqlBool } from "kysely";
 import { jsonArrayFrom } from "kysely/helpers/postgres";
+import type * as z from "zod/mini";
 
 import { Auth, type Caller, requireRolePermission } from "./auth/auth.ts";
 import { Db } from "./db/database.ts";
@@ -62,26 +69,26 @@ export const listSecrets = Db.use((database) =>
 /** Stores the Secret, in place of any with its name. */
 export function setSecret(
   organizationId: OrganizationId,
-  { value, ...secret }: Omit<Secret, "setAt"> & { value: string },
+  { name, value, hosts, header }: z.output<typeof secretSettingSchema>,
 ) {
   return Effect.gen(function* () {
     const auth = yield* Auth;
     const encryptedValue = yield* auth.call(async ({ $context }) =>
       symmetricEncrypt({ key: (await $context).secretConfig, data: value }),
     );
-    const columns = {
-      hosts: secret.hosts,
-      header: secret.header,
-      encryptedValue,
-      setAt: new Date(),
-    };
+    const columns = { hosts, encryptedValue, setAt: new Date() };
     return yield* Db.use((database) =>
       database.query((db) =>
         db
           .insertInto("secret")
-          .values({ organizationId, name: SecretName(secret.name), ...columns })
+          .values({
+            organizationId,
+            name: SecretName(name),
+            header: header ?? DEFAULT_SECRET_HEADER,
+            ...columns,
+          })
           .onConflict((conflict) =>
-            conflict.columns(["organizationId", "name"]).doUpdateSet(columns),
+            conflict.columns(["organizationId", "name"]).doUpdateSet({ ...columns, header }),
           )
           .returning(SECRET_COLUMNS)
           .executeTakeFirstOrThrow(),
@@ -207,17 +214,17 @@ export function readJobSecrets(runnerId: RunnerId, jobId: JobId) {
       auth
         .call(async ({ $context }) => {
           const key = (await $context).secretConfig;
-          return symmetricDecrypt({ key, data: encryptedValue }).catch(() => undefined);
+          return symmetricDecrypt({ key, data: encryptedValue }).catch(
+            (cause: unknown) =>
+              new SecretUnreadable({
+                message: `The Secret ${secret.name} cannot be decrypted. Set it again if the hub's BETTER_AUTH_SECRET was replaced.`,
+                cause,
+              }),
+          );
         })
         .pipe(
           Effect.flatMap((value) =>
-            value === undefined
-              ? Effect.fail(
-                  new SecretUnreadable({
-                    message: `The Secret ${secret.name} cannot be decrypted, as the hub's BETTER_AUTH_SECRET was replaced since it was set. Set it again.`,
-                  }),
-                )
-              : Effect.succeed({ ...secret, value }),
+            typeof value === "string" ? Effect.succeed({ ...secret, value }) : Effect.fail(value),
           ),
         ),
     );

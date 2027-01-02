@@ -20,6 +20,9 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn("setAt", "timestamptz", (col) => col.notNull())
     .addPrimaryKeyConstraint("secret_pkey", ["organizationId", "name"])
     .execute();
+  // While a Workers upgrade deploys, the previous release may still send such a Batch's job to a
+  // Runner, without its Secrets: the job runs and cannot sign in. Only the new release creates these
+  // Batches, so that takes one made in those moments.
   // The names of the Secrets the Batch's jobs may use, fixed as it is created. Names, not
   // references: a Secret deleted and set again serves the Batches that name it.
   await schema

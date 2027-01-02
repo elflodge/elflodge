@@ -4,10 +4,10 @@ Jobs need credentials to open a pull request, install a private package or call 
 
 ## Why it works as it does
 
-- **A Secret fills one header, as the whole credential.** The header is `authorization` unless the Secret names another. Services repeat other headers in their answers, a request's ID or its origin among them, and a job could read the value there. A bearer token, the password of Basic sign-in, and the user name of Basic sign-in without a password all count as whole credentials.
+- **A Secret is sent in one header**, `authorization` unless it names another. Services repeat other headers in their answers, a request's ID or its origin among them, and a job could read the value there. Within the header the placeholder may stand anywhere, also inside Basic sign-in's encoding, as services have forms of their own.
 - **Hosts are exact, over HTTPS only.** A wildcard would include hosts nobody thought of, and plain HTTP shows the value to everyone on the way.
 - **A misplaced placeholder is refused, with the reason.** Passed on, it would come back as a sign-in error that names no cause. Bodies and addresses are not looked into: services show those to others.
-- **Jobs with Secrets have a proxy of their own.** sandbox-runtime opens HTTPS for every job its proxy serves, or for none, and HTTPS it has opened carries no WebSocket or HTTP/2. A second copy of it runs in a worker thread, started for the first job with Secrets, so other jobs' traffic stays closed. The worker has a temp directory of its own, as sandbox-runtime names a socket there for the process's ID alone.
+- **Jobs with Secrets have a proxy of their own.** sandbox-runtime chooses by host which HTTPS its proxy opens, never by job, and HTTPS it has opened carries no WebSocket or HTTP/2. A second copy of it runs in a worker thread, started for the first job with Secrets, so other jobs' traffic stays closed. The worker has a temp directory of its own, as sandbox-runtime names a socket there for the process's ID alone.
 - **The placeholder stays the same** when the job carries on or is resumed on its Runner, as a program may have saved it in the Workspace. It is a keyed hash, so a job cannot work out another's.
 - **The Runner keeps values in memory only**, and reads them again when it restarts.
 - **The hub encrypts values** with Better Auth's own functions and key, and no call but the Runner's returns them. Names, hosts and headers are stored in clear: whoever can write to the database already controls the hub.
@@ -16,7 +16,7 @@ Jobs need credentials to open a pull request, install a private package or call 
 
 Owners and admins set and delete Secrets. Every member may name any of them in a Batch, as every member may submit (ADR 0045). An API key needs `secret:use` to create a Batch that names Secrets or to add a job to one, and `secret:set` to change them. A Batch names Secrets by name, so replacing one reaches queued and running jobs, and a Secret deleted and added again serves the Batches that named it.
 
-The hub's every answer to a Runner lists each job's Secrets and when each was set. The Runner reads a changed one again and forgets a deleted one, whose variable stays and serves again once a Secret of that name is set. One that is cut off from the hub keeps what it has until it reconnects, so a credential that must stop at once is revoked at its service.
+The hub's every answer to a Runner lists each job's Secrets and when each was set. A run can outlast a credential, as GitHub App tokens live for an hour, and a deleted one should stop serving. So the Runner reads a changed one again and forgets a deleted one, whose variable stays and serves again once a Secret of that name is set. One that is cut off from the hub keeps what it has until it reconnects, so a credential that must stop at once is revoked at its service.
 
 A queued job waits, and says why, while one of its Secrets is missing or no Runner can give it. A Runner cannot without a sandbox, with `RUNNER_NETWORK=none`, outside Linux, where it is untested, or behind an operator's proxy, as sandbox-runtime dials past that for the HTTPS it opens (anthropics/sandbox-runtime#744).
 
@@ -25,6 +25,7 @@ A queued job waits, and says why, while one of its Secrets is missing or no Runn
 - **The value in the job's environment**, masked in its events. Simple, and every protocol works, but masking catches only the exact text, and nothing stops the job from sending it on.
 - **Opening every job's HTTPS in the one proxy.** One copy of sandbox-runtime, but jobs without Secrets would lose WebSocket and HTTP/2.
 - **A process of its own for the second copy.** It works alike, at about three times the worker thread's memory, and needs care to end with the Runner.
+- **sandbox-runtime's own masked credentials** (`credentials`, with `mode: "mask"`). They fill every header and the body, where a job could publish the value, as in an issue's text, and miss Basic sign-in's encoding. They are also set for the whole proxy, not for each job.
 - **Any header, or several.** Fewer settings, but a repeated header shows the job the value.
 - **Naming Secrets by an ID that is never reused**, so that a Batch could not come to use another credential added under an old name. But a Secret deleted by mistake could then not be restored for the Batches that named it, and callers would look up IDs. Only owners, admins and keys they allowed can add one.
 - **Permission for each Secret.** sandbox-runtime does not tell its request filter which job a request is from (anthropics/sandbox-runtime#980), so the Runner could not hold jobs to it.

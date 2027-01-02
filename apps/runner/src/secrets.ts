@@ -48,8 +48,11 @@ interface SecretWorker {
   stop(): Promise<void>;
 }
 
-/** Starts the worker thread with `network`'s policy, and resolves once its proxy is up. */
-async function startWorker(network: NetworkSettings): Promise<SecretWorker> {
+/**
+ * Starts the worker thread with `network`'s policy, and resolves once its proxy is up. `ended` is
+ * called when the thread ends after that, by itself or stopped.
+ */
+async function startWorker(network: NetworkSettings, ended: () => void): Promise<SecretWorker> {
   // sandbox-runtime names a socket in the temp directory for the process's ID alone, so two copies
   // in one process would answer each other's requests. A short path: a socket's has about 100
   // characters.
@@ -58,14 +61,13 @@ async function startWorker(network: NetworkSettings): Promise<SecretWorker> {
     workerData: { network },
     env: { ...process.env, TMPDIR: temp },
   });
-  // Its error is left unhandled once it runs: like one in the copy on the main thread, it ends the
-  // Runner, which carries its jobs on when it starts again.
+  // An uncaught error ends the thread; without a listener it would end the Runner instead.
+  worker.on("error", (error) => console.error("The proxy of jobs with Secrets failed:", error));
+  worker.once("exit", () => rmSync(temp, { recursive: true, force: true }));
   await new Promise<void>((resolve, reject) => {
-    worker.once("message", () => {
-      worker.off("error", reject);
-      resolve();
-    });
+    worker.once("message", () => resolve());
     worker.once("error", reject);
+    worker.once("exit", (code) => reject(new Error(`The thread exited with code ${code}`)));
   });
   // The Runner's jobs keep the process, not this.
   worker.unref();
@@ -79,12 +81,15 @@ async function startWorker(network: NetworkSettings): Promise<SecretWorker> {
       eventNames: ["release", "grant"],
     },
   );
+  worker.once("exit", () => {
+    rpc.$close(new Error("The proxy of jobs with Secrets ended"));
+    ended();
+  });
   return {
     rpc,
     async stop() {
       await rpc.reset();
       await worker.terminate();
-      rmSync(temp, { recursive: true, force: true });
     },
   };
 }
@@ -107,9 +112,12 @@ export class JobSecrets {
   #worker: Promise<SecretWorker> | undefined;
   /**
    * Each open run's Secrets: as the hub's last answer `named` them, and when each one the proxy has
-   * the value of was set.
+   * the value of was set. `drop` lets go of the run, which the Runner then starts anew.
    */
-  readonly #open = new Map<string, { named: Run["secrets"]; given: Map<string, string> }>();
+  readonly #open = new Map<
+    string,
+    { named: Run["secrets"]; given: Map<string, string>; drop: () => void }
+  >();
   readonly #reading = new Set<string>();
   /** Why this Runner cannot give jobs Secrets, if it cannot. */
   readonly #unsupported: string | undefined;
@@ -131,9 +139,10 @@ export class JobSecrets {
 
   /**
    * Reads the values of `run`'s Secrets and opens the way for them; nothing for a run with none. A
-   * deleted one has its variable too, which serves once it is set again.
+   * deleted one has its variable too, which serves once it is set again. `drop` is called if the proxy
+   * ends under the run.
    */
-  open(run: Run): Effect.Effect<RunSecrets | undefined, HubRequestFailed> {
+  open(run: Run, drop: () => void): Effect.Effect<RunSecrets | undefined, HubRequestFailed> {
     if (run.secrets.length === 0) return Effect.succeed(undefined);
     // The hub sends such a Runner none, but it may hold one from before it was started anew with
     // other settings.
@@ -145,7 +154,7 @@ export class JobSecrets {
         }),
       );
     }
-    this.#open.set(run.runId, { named: run.secrets, given: new Map() });
+    this.#open.set(run.runId, { named: run.secrets, given: new Map(), drop });
     return this.#give(run).pipe(
       Effect.map((secrets) => ({
         variables: Object.fromEntries(
@@ -153,15 +162,7 @@ export class JobSecrets {
         ),
         note: noteOn(run.secrets, secrets),
         sandbox: {
-          wrap: async (dirs, readable, signal) => {
-            const { rpc } = await this.#started();
-            const wrapped = await rpc.wrap(dirs, readable);
-            if (signal.aborted) {
-              void rpc.release();
-              signal.throwIfAborted();
-            }
-            return wrapped;
-          },
+          wrap: async (dirs, readable) => (await this.#started()).rpc.wrap(dirs, readable),
           release: () => void this.#worker?.then(({ rpc }) => rpc.release()),
         },
       })),
@@ -209,8 +210,11 @@ export class JobSecrets {
   });
 
   #started() {
-    this.#worker ??= startWorker(this.#network).catch((error: unknown) => {
-      // The next job with Secrets tries again.
+    // After either, the next job with Secrets starts another.
+    this.#worker ??= startWorker(this.#network, () => {
+      this.#worker = undefined;
+      for (const { drop } of this.#open.values()) drop();
+    }).catch((error: unknown) => {
       this.#worker = undefined;
       throw error;
     });
@@ -232,6 +236,7 @@ export class JobSecrets {
     }).pipe(
       Effect.tap((secrets) =>
         Effect.promise(async () => {
+          if (!this.#open.has(runId)) return;
           const { rpc } = await this.#started();
           // From here on nothing waits, so no close or update comes between.
           const open = this.#open.get(runId);
@@ -256,5 +261,5 @@ function noteOn(named: Run["secrets"], secrets: readonly JobSecret[]) {
       ? `\`$${name}\` for ${secret.hosts.join(" and ")}, in the \`${secret.header}\` header`
       : `\`$${name}\`, which is deleted and serves nowhere`;
   });
-  return `You have credentials, each in an environment variable that holds a placeholder: ${each.join("; ")}. Use the variable as you would the credential itself, in a command or a tool's own settings. The real one takes its place on the way out, only over HTTPS, only to those hosts and only in that header. Elsewhere the request is refused.`;
+  return `You have credentials, each in an environment variable that holds a placeholder: ${each.join("; ")}. Use the variable as you would the credential itself, in a command or a tool's own settings. The real one takes its place on the way out, only over HTTPS, only to those hosts and only in that header. In another header, or sent to another host, the request is refused; in an address or a body the placeholder stays as it is.`;
 }

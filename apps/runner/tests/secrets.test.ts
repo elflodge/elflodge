@@ -7,7 +7,7 @@ import { Effect } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import type { HubHttpClient } from "../src/agent.ts";
-import { DEFAULT_NETWORK_SETTINGS, type NetworkSettings } from "../src/network.ts";
+import type { NetworkSettings } from "../src/network.ts";
 import type { JobEnvironments } from "../src/sandbox.ts";
 import { JobSecrets } from "../src/secrets.ts";
 import { startHttpsService } from "./https-service.ts";
@@ -31,7 +31,6 @@ describe.runIf(onLinux)("a job's Secrets", () => {
   let otherPort: string;
   /** A service no exception opens. */
   let closedHost: string;
-  let hubHttp: HubHttpClient;
   let environments: JobEnvironments;
   let secrets: JobSecrets;
   /** What the hub answers a read of any job's Secrets with. */
@@ -52,7 +51,7 @@ describe.runIf(onLinux)("a job's Secrets", () => {
     };
     environments = await prepareTestEnvironments(network);
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the one call the Secrets make
-    hubHttp = { readJobSecrets: async () => stored } as unknown as HubHttpClient;
+    const hubHttp = { readJobSecrets: async () => stored } as unknown as HubHttpClient;
     secrets = new JobSecrets(network, hubHttp, "the Runner's key");
   }, 60_000);
 
@@ -86,7 +85,7 @@ describe.runIf(onLinux)("a job's Secrets", () => {
     use: (sh: (command: string) => Promise<string>, held: Run) => Promise<void>,
   ) {
     const held = runOf(jobId);
-    const given = await Effect.runPromise(secrets.open(held));
+    const given = await Effect.runPromise(secrets.open(held, () => {}));
     const dirs = { workspace: path.join(dir, jobId), temp: path.join(dir, `${jobId}-tmp`) };
     await mkdir(dirs.workspace);
     const job = environments.open(jobId, dirs, given);
@@ -123,6 +122,10 @@ describe.runIf(onLinux)("a job's Secrets", () => {
       expect(await sent(`curl -sS -u "$API_TOKEN:" https://${host}/`)).toMatchObject(
         basic(`${VALUE}:`),
       );
+      // Some services have a form of their own.
+      expect(await sent(send("Authorization: Token token=$API_TOKEN"))).toMatchObject({
+        authorization: `Token token=${VALUE}`,
+      });
     });
   });
 
@@ -135,8 +138,6 @@ describe.runIf(onLinux)("a job's Secrets", () => {
         [`${send("Authorization: Bearer $API_TOKEN", otherPort)} -H "Host: ${host}"`]: `not to ${otherPort}`,
         [`${send("Authorization: Bearer $API_TOKEN", otherPort)} --request-target "https://${host}/"`]: `not to ${otherPort}`,
         [send("X-Request-Id: $API_TOKEN")]: "in the authorization header",
-        [send("Authorization: Bearer prefix-$API_TOKEN")]: "the whole credential",
-        [`curl -sS -u "$API_TOKEN:password" https://${host}/`]: "the whole credential",
       };
       for (const [command, reason] of Object.entries(refusals)) {
         const answer = await sh(command);
@@ -156,15 +157,6 @@ describe.runIf(onLinux)("a job's Secrets", () => {
       for (const refused of [closedHost, "169.254.169.254"]) {
         expect(await sh(send("Authorization: Bearer $API_TOKEN", refused))).toMatch(/403/);
       }
-    });
-  });
-
-  it("are not given by a Runner whose settings no longer allow it", async () => {
-    stored = [secret()];
-    const unable = new JobSecrets(DEFAULT_NETWORK_SETTINGS, hubHttp, "key", "no network");
-    await expect(Effect.runPromise(unable.open(runOf("carries-on")))).rejects.toMatchObject({
-      reason: expect.stringContaining("no network"),
-      transient: false,
     });
   });
 
@@ -202,7 +194,7 @@ describe.runIf(onLinux)("a job's Secrets", () => {
       await expect.poll(() => sh(command)).toContain("has been deleted");
       // Nor does a Runner that picks the job up now leave it without the variable.
       secrets.close(held);
-      await Effect.runPromise(secrets.open(deleted));
+      await Effect.runPromise(secrets.open(deleted, () => {}));
       stored = [secret({ setAt: "2027-01-03T00:00:00Z" })];
       secrets.update(runOf(held.jobId));
       await expect.poll(() => sh(command)).toContain(`Bearer ${VALUE}`);

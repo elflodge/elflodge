@@ -3,18 +3,18 @@ import * as z from "zod/mini";
 // Secrets: credentials the Organization stores for jobs to use without seeing them (ADR 0060).
 
 export const MAX_SECRET_NAME_LENGTH = 128;
-/** The most a job's environment should carry, and more than any token sent in a header needs. */
+/** Servers commonly take 8 KiB of headers, and a signed token fits well within it. */
 export const MAX_SECRET_VALUE_LENGTH = 8192;
+/** Both a judgement: more than one service, or one Batch's work, should need. */
 export const MAX_SECRET_HOSTS = 20;
-/** How many Secrets one Batch's jobs may use. */
 export const MAX_BATCH_SECRETS = 50;
 
 /**
- * Variables a job's sandbox sets or its programs need, which a Secret of that name would replace
- * with a placeholder.
+ * Variables a job's sandbox sets itself, among them those that name its certificate and its proxy,
+ * so the job would not find the Secret, and those that change how its programs load.
  */
 const RESERVED_NAMES =
-  /^(?:PATH|HOME|SHELL|USER|LOGNAME|LANG|LANGUAGE|TZ|TMPDIR|SANDBOX_RUNTIME|LC_.*|LD_.*|DYLD_.*|NODE_OPTIONS|(?:.*_)?CA_(?:BUNDLE|CERTS|FILE)|SSL_CERT_(?:FILE|DIR)|(?:.*_)?PROXY|ELFLODGE_.*|PI_ENV_.*)$/;
+  /^(?:PATH|HOME|SHELL|USER|LOGNAME|LANG|LANGUAGE|TZ|TMPDIR|SANDBOX_RUNTIME|LC_.*|LD_.*|DYLD_.*|NODE_OPTIONS|(?:.*_)?CA_(?:BUNDLE|CERTS|FILE)|SSL_CERT_(?:FILE|DIR)|PIP_CERT|DENO_CERT|(?:GIT_SSL|CARGO_HTTP)_CAINFO|CLOUDSDK_(?:PROXY_.*|CORE_CUSTOM_CA_CERTS_FILE)|GIT_SSH_COMMAND|JAVA_TOOL_OPTIONS|(?:.*_)?PROXY|ELFLODGE_.*|PI_ENV_.*)$/;
 
 /** A Secret's name: the environment variable jobs find it under. */
 export const secretNameSchema = z.string().check(
@@ -66,7 +66,7 @@ export const secretHeaderSchema = z.string().check(
   z.regex(/^[a-z0-9][a-z0-9_-]*$/, "Expected a header's name in lower case, such as `x-api-key`"),
   z.refine((header) => !FRAMING_HEADERS.test(header), "This header does not carry credentials"),
   z.describe(
-    "The one request header the Secret is sent in, in lower case: `authorization`, as a token or as the password of Basic sign-in, or a header of the service's own, such as `x-api-key`. In any other place the placeholder stays a placeholder.",
+    "The one request header the Secret is sent in, in lower case: `authorization`, in whatever form the service takes it, Basic sign-in included, or a header of the service's own, such as `x-api-key`. A job's request with the placeholder in another header is refused.",
   ),
 );
 
@@ -95,12 +95,11 @@ export const secretSchema = z
   .register(z.globalRegistry, { id: "Secret" });
 export type Secret = z.infer<typeof secretSchema>;
 
-/** A Secret as it is set. */
+/** A Secret as it is set. Without a header, one it replaces keeps its own. */
 export const secretSettingSchema = z.strictObject({
-  name: secretNameSchema,
+  ...z.pick(secretSchema, { name: true, hosts: true }).shape,
   value: secretValueSchema,
-  hosts: secretHostsSchema,
-  header: z._default(secretHeaderSchema, DEFAULT_SECRET_HEADER),
+  header: z.optional(secretHeaderSchema),
 });
 
 /** The names of the Secrets a Batch's jobs may use. */
@@ -110,11 +109,8 @@ export const secretNamesSchema = z.array(secretNameSchema).check(
 );
 
 /** A Secret as the Runner that runs a job gets it. */
-export const jobSecretSchema = z.object({
-  name: secretNameSchema,
+export const jobSecretSchema = z.extend(secretSchema, {
   value: secretValueSchema,
-  hosts: secretHostsSchema,
-  header: secretHeaderSchema,
   /** When it was last set, as `Run["secrets"]` gives it. */
   setAt: z.string(),
 });

@@ -359,7 +359,8 @@ export function initializeSandboxRuntime(
         ...policy.network,
         ...(filterRequest && {
           filterRequest,
-          // Every job with Secrets shares these tunnels, and the default of 256 refuses the rest.
+          // Every job with Secrets shares these tunnels, and past the default of 256 the next is
+          // refused: a judgement, enough for dozens of jobs that each keep dozens open.
           tlsTerminate: { maxTunnels: 4096 },
           // Addresses go on as the job wrote them, as they do for other jobs: a Secret is held to a
           // host, not to a path.
@@ -590,19 +591,7 @@ export const releaseWrap = () => SandboxManager.cleanupAfterCommand();
 export const resetSandboxRuntime = () => SandboxManager.reset();
 
 /** The sandbox of every job without Secrets, from the copy of sandbox-runtime on this thread. */
-const SHARED_SANDBOX: JobSandbox = {
-  async wrap(dirs, readable, signal) {
-    const wrapped = await wrapDaemon(dirs, readable, signal);
-    // A wrap that ends after the environment closed never starts its daemon, so it is released
-    // here.
-    if (signal.aborted) {
-      releaseWrap();
-      signal.throwIfAborted();
-    }
-    return wrapped;
-  },
-  release: releaseWrap,
-};
+const SHARED_SANDBOX: JobSandbox = { wrap: wrapDaemon, release: releaseWrap };
 
 function openJobEnvironment(options: {
   jobId: string;
@@ -631,6 +620,12 @@ function openJobEnvironment(options: {
       let inner = DAEMON_IN_SANDBOX;
       if (sandbox) {
         inner = await sandbox.wrap(dirs, options.readable, signal);
+        // A wrap that ends after the environment closed never starts its daemon, so it is released
+        // here.
+        if (signal.aborted) {
+          sandbox.release();
+          signal.throwIfAborted();
+        }
         wraps += 1;
       }
       const daemonEnv = Record.collect(

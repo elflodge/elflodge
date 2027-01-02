@@ -30,6 +30,14 @@ test("a Secret's value is stored encrypted and no call returns it", async () => 
   const { client } = await system.createApiKey({ permissions: { secret: ["use"] } });
   expect(await client.secrets.list()).toEqual([set]);
 
+  // Set again with a new value, it stays in the header its service takes it in.
+  await owner.secrets.set({ ...GITHUB, value: VALUE, header: "x-api-key" });
+  expect(await owner.secrets.set({ ...GITHUB, value: VALUE })).toMatchObject({
+    header: "x-api-key",
+  });
+  await owner.secrets.delete({ name: GITHUB.name });
+  await owner.secrets.set({ ...GITHUB, value: VALUE });
+
   await using db = openDatabase(inject("databaseUrl"));
   const rows = await db.withSchema("elflodge").selectFrom("secret").selectAll().execute();
   expect(JSON.stringify(rows)).not.toContain(VALUE);

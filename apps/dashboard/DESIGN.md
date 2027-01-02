@@ -181,7 +181,7 @@ Use tabular figures and align numeric columns and their headings with `text-end`
 
 Use Solid UI’s Table for comparing rows. Keep status and identifying links together at the start of a record table. Let the table scroll horizontally within the page. Hide secondary columns on narrow screens only when their values are available on the record page. A long ID that links to its record can shorten with the full value in its title.
 
-Use Solid UI’s Item for managing individual Runners, members, invitations and API keys. Keep the actions with the details that distinguish each record. Wrap names and addresses in full. Use a two-column `dl` for the short facts inside an API key Item so the label and value stay together on phones.
+Use Solid UI’s Item for managing individual Runners, members, invitations, API keys and Secrets. Keep the actions with the details that distinguish each record. Wrap names and addresses in full. Use a two-column `dl` for the short facts inside an API key's or a Secret's Item so the label and value stay together on phones.
 
 ### Drafts
 

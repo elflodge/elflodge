@@ -78,8 +78,7 @@ exports[`the commands and their flags 1`] = `
             },
             {
               "attributeName": "header",
-              "defaultValue": "authorization",
-              "description": "The one request header the Secret is sent in, in lower case: \`authorization\`, as a token or as the password of Basic sign-in, or a header of the service's own, such as \`x-api-key\`. In any other place the placeholder stays a placeholder.; Max length: 128; Pattern: ^[a-z0-9][a-z0-9_-]*$",
+              "description": "The one request header the Secret is sent in, in lower case: \`authorization\`, in whatever form the service takes it, Basic sign-in included, or a header of the service's own, such as \`x-api-key\`. A job's request with the placeholder in another header is refused.; Max length: 128; Pattern: ^[a-z0-9][a-z0-9_-]*$",
               "flags": "--header [string]",
               "name": "header",
               "negate": false,

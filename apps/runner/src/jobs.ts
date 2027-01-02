@@ -492,7 +492,7 @@ export class JobRunner {
               // The values are held in memory alone, so a restarted Runner reads them again too.
               yield* Effect.addFinalizer(() => Effect.sync(() => settings.secrets.close(ref)));
               let secretsRefused: string | undefined;
-              const runSecrets = yield* settings.secrets.open(run).pipe(
+              const runSecrets = yield* settings.secrets.open(run, dropRun).pipe(
                 Effect.catchTag("HubRequestFailed", ({ reason, transient }) =>
                   Effect.logError("A job's Secrets could not be read", reason).pipe(
                     Effect.andThen(

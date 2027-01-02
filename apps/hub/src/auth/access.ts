@@ -39,14 +39,14 @@ export const roles = {
     apiKey: ["create", "read", "update", "delete"],
     usage: ["read", "limit"],
     model: ["setDefault"],
-    secret: ["use", "set"],
+    secret: ["set"],
   }),
   admin: ac.newRole({
     ...adminAc.statements,
     apiKey: ["create", "read", "update", "delete"],
     usage: ["read", "limit"],
     model: ["setDefault"],
-    secret: ["use", "set"],
+    secret: ["set"],
   }),
   member: memberAc,
 };
