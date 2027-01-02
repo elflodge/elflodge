@@ -74,6 +74,6 @@ Tools, event handlers and saved state work, with [a few exceptions](https://gith
 
 ## Who makes this
 
-This package comes from [Elflodge](https://elflodge.com), which runs hundreds of Pi agents unattended on your own machine and uses it to give them extensions.
+This package comes from [Elflodge](https://elflodge.com), which runs hundreds of Pi agents unattended on your own machine and uses it to give them extensions. You don't need Elflodge to use it.
 
 MIT licence.
