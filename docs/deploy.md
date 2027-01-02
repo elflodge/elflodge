@@ -127,7 +127,7 @@ Releases after 0.14 do not take over files from the database. An upgrade from 0.
 
 ## Upgrading on a rolling platform
 
-Set `FILE_STORE` first, which the hub needs after 0.14: a folder on a volume, or [a bucket](../apps/hub/README.md#files). A container's own disk is usually lost at the next deployment. Read [what an upgrade from 0.14 deletes](#what-an-upgrade-from-014-deletes). Stop the old hub, take a restorable Postgres backup, then start the new release. On Kubernetes, scale the hub Deployment to zero and wait for its Pod to terminate before the backup. Set the new image while scaled to zero, then scale back to one. A [`Recreate` rollout](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#recreate-deployment) starts the new Pod as soon as the old one stops, so it leaves no pause for the backup.
+Set `DATA_DIR`, a folder on a volume, or [a bucket](../apps/hub/README.md#files) first: the hub needs one after 0.14. A container's own disk is usually lost at the next deployment. Read [what an upgrade from 0.14 deletes](#what-an-upgrade-from-014-deletes). Stop the old hub, take a restorable Postgres backup, then start the new release. On Kubernetes, scale the hub Deployment to zero and wait for its Pod to terminate before the backup. Set the new image while scaled to zero, then scale back to one. A [`Recreate` rollout](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#recreate-deployment) starts the new Pod as soon as the old one stops, so it leaves no pause for the backup.
 
 ## Upgrading a hub on Cloudflare Workers
 

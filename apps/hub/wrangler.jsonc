@@ -38,13 +38,13 @@
     // and whether cookies are `Secure`, and the address anything else gives out. It is not secret,
     // but Wrangler declares required settings only here, and a default would silently give wrong
     // links and cookies. Locally, see `.dev.vars.example`.
-    // `FILE_STORE` is the bucket the hub keeps files in, as `s3://<name>`, and the keys open it.
+    // `S3_BUCKET` names the bucket the hub keeps files in, and the keys open it.
     // It also needs `S3_ENDPOINT`, or `S3_REGION` on AWS, which Wrangler cannot require as either
     // will do; see the hub's README.
     "required": [
       "BETTER_AUTH_SECRET",
       "HUB_URL",
-      "FILE_STORE",
+      "S3_BUCKET",
       "S3_ACCESS_KEY_ID",
       "S3_SECRET_ACCESS_KEY",
     ],

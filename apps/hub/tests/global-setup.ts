@@ -52,9 +52,9 @@ export default async function setup(project: TestProject) {
     const folder = await mkdtemp(path.join(tmpdir(), "hub-files-"));
     resources.defer(() => rm(folder, { recursive: true }));
     project.provide("fileStores", {
-      node: { FILE_STORE: folder },
+      node: { DATA_DIR: folder },
       workers: {
-        FILE_STORE: "s3://files",
+        S3_BUCKET: "files",
         S3_ENDPOINT: `http://${store.getHost()}:${store.getMappedPort(9000)}`,
         S3_ACCESS_KEY_ID: "test-key",
         S3_SECRET_ACCESS_KEY: "test-secret",

@@ -19,7 +19,7 @@ function readSettings() {
   try {
     const { fileStore, ...settings } = readConfig(hubSettings);
     if (fileStore.kind === "folder") {
-      throw new Error("The hub is not configured: FILE_STORE: Workers have no disk; name a bucket");
+      throw new Error("The hub is not configured: S3_BUCKET: Required, as Workers have no disk");
     }
     return { ...settings, fileStore };
   } catch (error) {

@@ -10,7 +10,7 @@ The hub keeps the bytes of Input files and artifacts in a file store: a folder o
 
 ## How it works
 
-`FILE_STORE` names the place, a folder or `s3://<bucket>`. There is no default, and the hub does not start without it: a platform whose disk is lost with each deployment would lose files silently, and so would a hub that fell back to a folder when its bucket's settings went missing. For the same reason a folder beside any of a bucket's settings is refused. The image does not set it either, as only whoever starts the container knows whether `/data` is a volume.
+`S3_BUCKET` names a bucket, and `DATA_DIR` the folder used without one. There is no setting for the kind: naming a bucket chooses it, where a separate switch could be forgotten and leave the hub on its folder. There is no default either, and the hub does not start with neither: a platform whose disk is lost with each deployment would lose files silently. A bucket's other settings without its name are refused, as the hub would otherwise use its folder unnoticed. The image does not set it either, as only whoever starts the container knows whether `/data` is a volume.
 
 An upload's row is written first, then its file, then, in one transaction, the blob and what uses it. The bytes are hashed on their way to the store and are never held whole, which Workers' 128 MB of memory would not allow. A file's name is used once, so the file of a deleted blob can go at any time without touching a later upload of the same bytes.
 

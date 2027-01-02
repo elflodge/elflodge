@@ -40,25 +40,22 @@ describe.skipIf(inject("hub") !== "node").each([
 
 test("the hub refuses a bucket without what it takes to reach it", () => {
   const keys = { S3_ACCESS_KEY_ID: "key", S3_SECRET_ACCESS_KEY: "secret" };
-  const bucket = { FILE_STORE: "s3://files", ...keys };
-  expect(() => fileStoreSettings({})).toThrow("FILE_STORE");
-  expect(() => fileStoreSettings({ FILE_STORE: "s3://files" })).toThrow("S3_ACCESS_KEY_ID");
+  const bucket = { S3_BUCKET: "files", ...keys };
+  expect(() => fileStoreSettings({})).toThrow("DATA_DIR");
+  expect(() => fileStoreSettings({ S3_BUCKET: "files" })).toThrow("S3_ACCESS_KEY_ID");
   expect(() => fileStoreSettings({ ...bucket, S3_SECRET_ACCESS_KEY: "" })).toThrow(
     "S3_SECRET_ACCESS_KEY",
   );
   expect(() => fileStoreSettings(bucket)).toThrow("S3_ENDPOINT");
-  expect(() => fileStoreSettings({ ...bucket, FILE_STORE: "s3://files/folder" })).toThrow(
-    "s3://<name>",
-  );
-  // A folder beside any of a bucket's settings: the bucket's name was lost.
-  for (const [name, value] of Object.entries({ ...keys, S3_ENDPOINT: "http://localhost:9000" })) {
-    expect(() => fileStoreSettings({ FILE_STORE: "/data", [name]: value })).toThrow("FILE_STORE");
-  }
+  // As in Compose, which always names a folder, with the bucket's name forgotten.
+  expect(() => fileStoreSettings({ DATA_DIR: "/data", ...keys })).toThrow("S3_BUCKET");
   // AWS's own needs no endpoint, and another store's no region.
   expect(fileStoreSettings({ ...bucket, S3_REGION: "eu-west-1" })).toMatchObject({
     region: "eu-west-1",
   });
-  expect(fileStoreSettings({ ...bucket, S3_ENDPOINT: "http://localhost:9000" })).toMatchObject({
+  expect(
+    fileStoreSettings({ DATA_DIR: "/data", ...bucket, S3_ENDPOINT: "http://localhost:9000" }),
+  ).toMatchObject({
     bucket: "files",
     region: "auto",
   });

@@ -5,7 +5,7 @@ BETTER_AUTH_SECRET=
 # http://localhost:5173, when they reach the hub through it.
 HUB_URL=http://localhost:8787
 # The bucket files are kept in, and its keys: R2's, or any S3-compatible store's.
-FILE_STORE=s3://elflodge
+S3_BUCKET=elflodge
 S3_ENDPOINT=https://<account id>.r2.cloudflarestorage.com
 S3_ACCESS_KEY_ID=
 S3_SECRET_ACCESS_KEY=

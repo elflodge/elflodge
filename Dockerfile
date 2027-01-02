@@ -48,8 +48,8 @@ COPY --from=hub-build /app/apps/hub/migrations ./migrations
 COPY --from=hub-build /app/apps/hub/package.json ./
 COPY --from=hub-build /app/apps/hub/scripts/healthcheck.ts ./healthcheck.ts
 COPY --from=hub-build /app/LICENSE ./LICENSE
-# For files, where `FILE_STORE` is `/data`: a new volume mounted here takes the folder's owner, the user
-# the hub runs as. The image sets no `FILE_STORE`, as files in a container without a volume are lost
+# For files, where `DATA_DIR` is `/data`: a new volume mounted here takes the folder's owner, the user
+# the hub runs as. The image sets no `DATA_DIR`, as files in a container without a volume are lost
 # with it.
 COPY --from=hub-build --chown=nonroot:nonroot /tmp/data /data
 

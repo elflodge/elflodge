@@ -43,7 +43,7 @@ export function folderStoreLayer(root: string): Layer.Layer<FileStore, Error> {
     },
     catch: (error) =>
       new Error(
-        `The hub cannot write files in ${root}, which FILE_STORE names: ${ensureError(error).message}`,
+        `The hub cannot write files in ${root}, which DATA_DIR names: ${ensureError(error).message}`,
       ),
   });
   return Layer.effect(FileStore, Effect.as(checked, store));

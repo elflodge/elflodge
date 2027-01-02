@@ -170,7 +170,7 @@ test("a job whose model cost reaches its budget fails, and only a higher budget 
 });
 
 test("the hub refuses settings whose default limit is above its maximum", () => {
-  const env = { BETTER_AUTH_SECRET: "secret", HUB_URL: "http://localhost", FILE_STORE: "/data" };
+  const env = { BETTER_AUTH_SECRET: "secret", HUB_URL: "http://localhost", DATA_DIR: "/data" };
   expect(() =>
     readConfig(
       hubSettings,

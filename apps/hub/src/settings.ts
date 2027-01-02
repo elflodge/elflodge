@@ -78,11 +78,12 @@ const jobLimits = Config.all({
 );
 
 /**
- * Where files' bytes are kept. One setting names the place, without a default, and a folder beside a
- * bucket's settings is refused: a hub that lost its bucket's name would otherwise write to an empty folder.
+ * Where files' bytes are kept: a bucket where one is named, and otherwise a folder. There is no
+ * default, as a hub that fell back to a folder could lose its files with its container.
  */
 const fileStore = Config.all({
-  place: Config.NonEmptyString("FILE_STORE").pipe(Config.option),
+  folder: Config.NonEmptyString("DATA_DIR").pipe(Config.option),
+  bucket: Config.NonEmptyString("S3_BUCKET").pipe(Config.option),
   endpoint: Config.NonEmptyString("S3_ENDPOINT").pipe(Config.option),
   region: Config.NonEmptyString("S3_REGION").pipe(Config.option),
   accessKeyId: Config.Redacted("S3_ACCESS_KEY_ID").pipe(Config.option),
@@ -90,32 +91,21 @@ const fileStore = Config.all({
   /** Whether the bucket's name goes in the path, as most stores take it, or in the host name. */
   forcePathStyle: Config.Boolean("S3_FORCE_PATH_STYLE").pipe(Config.option),
 }).pipe(
-  Config.mapEffect(({ place, endpoint, region, accessKeyId, secretAccessKey, forcePathStyle }) =>
+  Config.mapEffect(({ folder, bucket, ...access }) =>
     Effect.gen(function* () {
-      if (Option.isNone(place)) {
-        return yield* refuseSetting(
-          "FILE_STORE",
-          "Required: a folder that outlasts the hub, such as /data, or a bucket, as s3://<name>",
-        );
-      }
-      const url = URL.parse(place.value);
-      if (url?.protocol !== "s3:") {
-        if (
-          [endpoint, region, accessKeyId, secretAccessKey, forcePathStyle].some((given) =>
-            Option.isSome<unknown>(given),
-          )
-        ) {
+      const { endpoint, region, accessKeyId, secretAccessKey, forcePathStyle } = access;
+      if (Option.isNone(bucket)) {
+        // Compose always names a folder, so a forgotten bucket would otherwise go unnoticed.
+        if (Object.values(access).some((given) => Option.isSome<unknown>(given))) {
+          return yield* refuseSetting("S3_BUCKET", "Required with the other S3 settings");
+        }
+        if (Option.isNone(folder)) {
           return yield* refuseSetting(
-            "FILE_STORE",
-            "Names a folder beside S3 settings: name the bucket as s3://<name>, or unset them",
+            "DATA_DIR",
+            "Required: a folder that outlasts the hub, such as /data, unless S3_BUCKET names a bucket",
           );
         }
-        return { kind: "folder" as const, path: place.value };
-      }
-      const bucket = url.host;
-      // Nothing beside the name, such as a folder in the bucket, which the hub would ignore.
-      if (!bucket || !["", "/"].includes(url.href.slice(`s3://${bucket}`.length))) {
-        return yield* refuseSetting("FILE_STORE", "Expected a bucket as s3://<name>");
+        return { kind: "folder" as const, path: folder.value };
       }
       if (Option.isNone(accessKeyId)) {
         return yield* refuseSetting("S3_ACCESS_KEY_ID", "Required for a bucket");
@@ -131,7 +121,7 @@ const fileStore = Config.all({
       }
       return {
         kind: "bucket" as const,
-        bucket,
+        bucket: bucket.value,
         endpoint: Option.getOrUndefined(endpoint),
         // What Cloudflare calls R2's one region; stores without regions ignore it.
         region: Option.getOrElse(region, () => "auto"),
