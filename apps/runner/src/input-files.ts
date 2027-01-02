@@ -87,13 +87,17 @@ function downloadFile(
       const { body } = await hubHttp.downloadInputFile({ id: jobId, path: file.path }, { signal });
       const hash = createHash("sha256");
       let sizeBytes = 0;
-      await using out = await open(temporary, "w").catch(unwritable);
-      for await (const bytes of body instanceof Blob ? body.stream() : body) {
-        sizeBytes += bytes.byteLength;
-        // Rather than filling the disk with more than was listed.
-        if (sizeBytes > file.originalSizeBytes) break;
-        hash.update(bytes);
-        await out.writeFile(bytes).catch(unwritable);
+      const out = await open(temporary, "w").catch(unwritable);
+      try {
+        for await (const bytes of body instanceof Blob ? body.stream() : body) {
+          sizeBytes += bytes.byteLength;
+          // Rather than filling the disk with more than was listed.
+          if (sizeBytes > file.originalSizeBytes) break;
+          hash.update(bytes);
+          await out.writeFile(bytes).catch(unwritable);
+        }
+      } finally {
+        await out.close();
       }
       return { sizeBytes, digest: `sha256:${hash.digest("hex")}` };
     },
