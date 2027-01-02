@@ -198,5 +198,5 @@ test("the hub refuses a retention within the days a job can be resumed", () => {
       hubSettings,
       ConfigProvider.fromEnv({ env: { ...env, JOB_DATA_RETENTION_DAYS: "7" } }),
     ),
-  ).toThrow("JOB_DATA_RETENTION_DAYS: Expected 0, to keep everything, or from 8 to 36500 days");
+  ).toThrow("JOB_DATA_RETENTION_DAYS: Expected 0, to keep everything, or at least 8 days");
 });
