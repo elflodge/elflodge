@@ -45,6 +45,17 @@ services:
       # hub prints a setup link in its log (ADR 0015).
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      # Where the hub keeps jobs' files: the volume below, or an S3-compatible bucket, once `.env`
+      # names it in `S3_BUCKET` and gives its other settings (apps/hub/README.md#files).
+      DATA_DIR: /data
+      S3_BUCKET:
+      S3_ENDPOINT:
+      S3_REGION:
+      S3_ACCESS_KEY_ID:
+      S3_SECRET_ACCESS_KEY:
+      S3_FORCE_PATH_STYLE:
+    volumes:
+      - files:/data
     # Where this machine opens the hub to callers outside Compose, as `address:port`, which `.env`
     # can set as `HUB_PUBLISH`; only Compose reads it. The Runner here reaches the hub over
     # Compose's network whatever it says.
@@ -108,4 +119,5 @@ services:
 
 volumes:
   database:
+  files:
   runner-data:

@@ -28,7 +28,7 @@ import {
   runnerHttpContract,
   runnerRequests,
 } from "contract";
-import { Effect } from "effect";
+import { ConfigProvider, Effect } from "effect";
 import getPort from "get-port";
 import { sql } from "kysely";
 import { startRunner, type Runner as RunnerProcess, type StartRunnerOptions } from "runner";
@@ -40,7 +40,10 @@ import * as z from "zod/mini";
 import { offlineAuthOptions } from "../src/auth/options.ts";
 import { Db, DB_SCHEMA, openDatabase } from "../src/db/database.ts";
 import { JobId, RunnerId } from "../src/db/types.ts";
+import type { FileStore } from "../src/file-store.ts";
+import { fileStoreLayer } from "../src/node/layers.ts";
 import { GONE_AFTER_MS } from "../src/runners.ts";
+import { hubSettings, readConfig } from "../src/settings.ts";
 import { setUpOrganization } from "../src/setup.ts";
 import { sweep } from "../src/sweep.ts";
 import { SCRIPTED_MODEL, SCRIPTED_MODELS, scriptedModel } from "./scripted-model.ts";
@@ -248,11 +251,32 @@ export async function storedOf(contents: readonly string[]) {
 /** Runs the hub's hourly sweep now, on the test run's database. */
 export async function runSweep() {
   await using db = openDatabase(inject("databaseUrl"));
-  await Effect.runPromise(
+  await withFiles(
     Effect.gen(function* () {
       return yield* Effect.provideService(sweep, Db, yield* Db.make(db));
     }),
   );
+}
+
+/** Runs `effect` on the store the test hub keeps files in. */
+export function withFiles<A, E>(effect: Effect.Effect<A, E, FileStore>) {
+  const { fileStore } = readConfig(
+    hubSettings,
+    ConfigProvider.fromEnv({ env: { ...HUB_SETTINGS, ...inject("fileStores")[inject("hub")] } }),
+  );
+  return Effect.runPromise(Effect.provide(effect, fileStoreLayer(fileStore)));
+}
+
+/** The key in the file store of the content the hub stores as `digest`. */
+export async function fileKeyOf(digest: string) {
+  await using db = openDatabase(inject("databaseUrl"));
+  const { rows } = await sql<{ id: string }>`
+    select id from ${sql.table(`${DB_SCHEMA}.upload`)}
+    where sha256 = decode(${digest.slice("sha256:".length)}, 'hex')
+  `.execute(db);
+  const [row] = rows;
+  if (!row) throw new Error(`The hub stores no ${digest}`);
+  return `blobs/${row.id}`;
 }
 
 /** Deletes all rows from the hub's tables, keeping the schema and the record of applied migrations. */
@@ -547,7 +571,11 @@ export function startSystem(
     async start({ keepDatabase = false, offerModel = true } = {}) {
       const databaseUrl = inject("databaseUrl");
       if (!keepDatabase) await clearDatabase(databaseUrl);
-      const settings = { ...HUB_SETTINGS, ...options.hubVars };
+      const settings = {
+        ...HUB_SETTINGS,
+        ...inject("fileStores")[inject("hub")],
+        ...options.hubVars,
+      };
       if (inject("hub") === "node") {
         running = await startNodeHub(databaseUrl, settings);
       } else {

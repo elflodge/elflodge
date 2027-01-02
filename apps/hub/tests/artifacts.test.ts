@@ -36,7 +36,7 @@ async function download(key: string, id: string, path: string) {
 test("files an agent leaves in artifacts/ are downloaded from its succeeded job, byte for byte", async () => {
   await system.startRunner();
   try {
-    // Incompressible and larger than several of the hub's chunks.
+    // Larger than one read from either store.
     const script =
       "mkdir -p artifacts/charts && head -c 5000000 /dev/urandom > 'artifacts/charts/été 1.png' && touch artifacts/empty.txt && mkdir -p artifacts/repo/.git && echo main > artifacts/repo/.git/HEAD && ln -s charts artifacts/latest && sha256sum artifacts/charts/*.png";
     let digest = "";

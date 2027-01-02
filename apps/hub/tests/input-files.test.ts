@@ -1,18 +1,20 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { zstdDecompressSync } from "node:zlib";
 
 import { getOpenAPIMeta } from "@orpc/openapi";
 import { apiContract } from "contract";
+import { Effect } from "effect";
 import { sql } from "kysely";
 import { afterAll, assert, beforeAll, expect, inject, test } from "vite-plus/test";
 
 import { DB_SCHEMA, openDatabase } from "../src/db/database.ts";
+import { FileStore } from "../src/file-store.ts";
 import { requestProblemsFromIssues } from "../src/problem-details.ts";
 import {
   problemResponse,
   blobRef,
   digestOf,
+  fileKeyOf,
   type OneJob,
   protocolClient,
   startSystem,
@@ -21,17 +23,23 @@ import {
   submitJob,
   uploadContent,
   untilStatus,
+  withFiles,
 } from "./harness.ts";
 import { reply, SCRIPTED_MODEL, SCRIPTED_MODELS } from "./scripted-model.ts";
 
 // A job's Input files reach its Runner apart from the hub's answers, which name them only: the
-// Runner the job is placed on downloads each a chunk at a time and puts it in the Workspace's
+// Runner the job is placed on downloads each and puts it in the Workspace's
 // `inputs/` folder before the agent starts.
 
 const system = startSystem();
 
 beforeAll(() => system.start());
 afterAll(() => system.stop());
+
+/** The content of a file that `download` answers with. */
+async function contentOf(download: Promise<{ body: Blob | ReadableStream<Uint8Array> }>) {
+  return await new Response((await download).body).text();
+}
 
 const SUBMISSION = {
   input: "Read the report.",
@@ -43,7 +51,7 @@ function fileAt(filePath: string, content: string | Uint8Array) {
   return { path: filePath, content };
 }
 
-/** Text of more than two chunks, with characters of several bytes across the chunks' boundaries. */
+/** Text that crosses in many pieces, with characters of several bytes. */
 const LARGE = "Grüße, 世界! ".repeat(150_000);
 
 /** Ends every upload hold now, as seven days passing would. */
@@ -54,6 +62,17 @@ async function expireUploads() {
   );
 }
 
+/** Whether the hub's file store has a file under `key`. */
+function isStored(key: string) {
+  return withFiles(
+    FileStore.use((files) => files.get(key)).pipe(
+      Effect.flatMap((body) => Effect.promise(() => body.cancel())),
+      Effect.as(true),
+      Effect.catchCause(() => Effect.succeed(false)),
+    ),
+  );
+}
+
 /** A Runner's side of the protocol on a socket the test opens itself. */
 async function connectProtocolRunner() {
   const { key, socket } = await system.connectRunner();
@@ -61,7 +80,7 @@ async function connectProtocolRunner() {
   return { runner, api: system.runnerClient({ "x-api-key": key }), close: () => socket.close() };
 }
 
-test("a sync names a job's Input files, and only the Runner the job is placed on reads them, a chunk at a time", async () => {
+test("a sync names a job's Input files, and only the Runner the job is placed on downloads them", async () => {
   const client = await system.clientWithNewJobsKey();
   const { id } = await submitJob(client, {
     ...SUBMISSION,
@@ -83,33 +102,21 @@ test("a sync names a job's Input files, and only the Runner the job is placed on
           path: "report.txt",
           digest: digestOf(LARGE),
           originalSizeBytes: Buffer.byteLength(LARGE),
-          chunkBytes: expect.any(Number),
         },
         {
           path: "empty.txt",
           digest: digestOf(""),
           originalSizeBytes: 0,
-          chunkBytes: expect.any(Number),
         },
       ]),
     );
-    const chunkBytes = listed?.find((file) => file.path === "report.txt")?.chunkBytes;
-    assert(chunkBytes !== undefined);
-    const count = Math.ceil(Buffer.byteLength(LARGE) / chunkBytes);
-    const chunks: Buffer[] = [];
-    for (let index = 0; index < count; index++) {
-      const chunk = await placed.api.getInputFileChunk({ id, path: "report.txt", index });
-      assert(chunk instanceof Blob, "a chunk arrives as a file");
-      chunks.push(zstdDecompressSync(await chunk.arrayBuffer()));
-    }
-    expect(chunks.slice(0, -1).every((chunk) => chunk.length === chunkBytes)).toBe(true);
-    expect(Buffer.concat(chunks).toString("utf8")).toBe(LARGE);
-    await expect(
-      placed.api.getInputFileChunk({ id, path: "report.txt", index: count }),
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
-    await expect(
-      other.api.getInputFileChunk({ id, path: "report.txt", index: 0 }),
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    const file = { id, path: "report.txt" };
+    expect(await contentOf(placed.api.downloadInputFile(file))).toBe(LARGE);
+    expect(await contentOf(placed.api.downloadInputFile({ id, path: "empty.txt" }))).toBe("");
+    await expect(placed.api.downloadInputFile({ id, path: "missing.txt" })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+    await expect(other.api.downloadInputFile(file)).rejects.toMatchObject({ code: "NOT_FOUND" });
   } finally {
     placed.close();
     other.close();
@@ -163,7 +170,7 @@ test("content uploaded once is served to every job of an add that names it", asy
       const expected = contents(index);
       // Reading every job's files takes seconds; the first, a middle and the last job show each job
       // is served the content it names, the large file included.
-      const readsChunks = [0, Math.floor(jobs.length / 2), jobs.length - 1].includes(index);
+      const downloads = [0, Math.floor(jobs.length / 2), jobs.length - 1].includes(index);
       expect(listed.map((file) => file.path).toSorted()).toEqual(Object.keys(expected).toSorted());
       for (const [filePath, content] of Object.entries(expected)) {
         const file = listed.find((entry) => entry.path === filePath);
@@ -172,19 +179,8 @@ test("content uploaded once is served to every job of an add that names it", asy
           digest: digestOf(content),
           originalSizeBytes: Buffer.byteLength(content),
         });
-        if (!readsChunks) continue;
-        const chunks: Buffer[] = [];
-        const count = Math.ceil(file.originalSizeBytes / file.chunkBytes);
-        for (let chunkIndex = 0; chunkIndex < count; chunkIndex++) {
-          const chunk = await placed.api.getInputFileChunk({
-            id,
-            path: filePath,
-            index: chunkIndex,
-          });
-          assert(chunk instanceof Blob);
-          chunks.push(zstdDecompressSync(await chunk.arrayBuffer()));
-        }
-        expect(Buffer.concat(chunks).toString("utf8")).toBe(content);
+        if (!downloads) continue;
+        expect(await contentOf(placed.api.downloadInputFile({ id, path: filePath }))).toBe(content);
       }
     }
   } finally {
@@ -288,7 +284,7 @@ test("a caller reads back what a job was given, and a browser is shown only file
   const key = await system.newJobsKey();
   const client = system.client({ "x-api-key": key });
   const page = "<script>alert(1)</script>";
-  // Bytes that are not UTF-8, in a file of more than two chunks.
+  // Bytes that are not UTF-8, in a file larger than one read from either store.
   const binary = new Uint8Array(2_500_000).map((_, index) => (index * 31) % 256);
   const contents = { "claims/façade #2.PDF": binary, "drawing.svg": page, "page.html": page };
   const { id, batchId } = await submitJob(client, {
@@ -385,21 +381,36 @@ test("deleting a job keeps its files' content while an upload holds it, and the 
   expect(await storedOf([shared, own])).toEqual([]);
 });
 
-test("the sweep deletes uploads that were never published once they expire", async () => {
+test("the sweep deletes the files of uploads never published once they expire, and of deleted content", async () => {
   await using db = openDatabase(inject("databaseUrl"));
   const upload = sql.table(`${DB_SCHEMA}.upload`);
-  // As a request cut off after its first chunk leaves it.
-  await sql`
-    insert into ${upload} (id, sha256, "chunkBytes", "expiresAt")
-    values (gen_random_uuid(), null, 1048576, now() - interval '1 second'),
-      (gen_random_uuid(), null, 1048576, now() + interval '1 hour')
-  `.execute(db);
+  const client = await system.clientWithNewJobsKey();
+  const { digest } = await uploadContent(client, "Held by its upload until that lapses.");
+  const deleted = await fileKeyOf(digest);
+  // As requests cut off after their files were stored leave them.
+  const cutOff = async (age: string) => {
+    const id = crypto.randomUUID();
+    await sql`
+      insert into ${upload} (id, sha256, "expiresAt")
+      values (${id}, null, now() + ${age}::interval)
+    `.execute(db);
+    const key = `blobs/${id}`;
+    await withFiles(FileStore.use((files) => files.put(key, 4, new Blob(["left"]).stream())));
+    return key;
+  };
+  const expired = await cutOff("-1 second");
+  const recent = await cutOff("1 hour");
+
+  await expireUploads();
   await runSweep();
-  const { rows } = await sql<{ count: number }>`
-    select count(*)::int as count from ${upload} where sha256 is null
+  expect(await Promise.all([deleted, expired, recent].map(isStored))).toEqual([false, false, true]);
+  const { rows } = await sql<{ key: string }>`
+    select 'blobs/' || id as key from ${upload} where sha256 is null
   `.execute(db);
-  expect(rows).toEqual([{ count: 1 }]);
-  await sql`delete from ${upload} where sha256 is null`.execute(db);
+  const keys = rows.map(({ key }) => key);
+  expect(keys).toContain(recent);
+  expect(keys).not.toContain(expired);
+  expect(keys).not.toContain(deleted);
 });
 
 test("the Runner puts a job's Input files in its Workspace as they were submitted, at their paths, and the job needs no input", async () => {
@@ -439,15 +450,15 @@ test("a job whose Input file does not arrive as it was listed fails, naming the 
     files: [fileAt("broken.txt", "Will not survive.")],
   });
   // Damaged where the hub keeps it, before any Runner downloads it.
-  await using db = openDatabase(inject("databaseUrl"));
-  await sql`
-    update ${sql.table(`${DB_SCHEMA}.uploadChunk`)} set bytes = '\\x00'::bytea
-    where "uploadId" = (
-      select upload.id from ${sql.table(`${DB_SCHEMA}.upload`)} as upload
-      join ${sql.table(`${DB_SCHEMA}.inputFile`)} as file on file.sha256 = upload.sha256
-      where file."jobId" = ${id}
-    )
-  `.execute(db);
+  const key = await fileKeyOf(digestOf("Will not survive."));
+  await withFiles(
+    FileStore.use((files) =>
+      Effect.andThen(
+        files.delete(key),
+        files.put(key, 17, new Blob(["Did not survive.."]).stream()),
+      ),
+    ),
+  );
   await system.startRunner();
   try {
     await expect

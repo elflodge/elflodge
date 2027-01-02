@@ -30,7 +30,7 @@ COPY --chown=vp:vp . .
 # writes the notices of every package the hub ships. Vite Task's cache is off, as Docker caches the
 # layers ---
 FROM build AS hub-build
-RUN vp run --no-cache hub#build && vp run hub#notices
+RUN vp run --no-cache hub#build && vp run hub#notices && mkdir /tmp/data
 
 # --- the hub's runtime: distroless's Node image, which brings the libraries Node needs, libatomic1
 # among them. The hub runs distroless's Node, which Dependabot keeps current, rather than the
@@ -48,6 +48,10 @@ COPY --from=hub-build /app/apps/hub/migrations ./migrations
 COPY --from=hub-build /app/apps/hub/package.json ./
 COPY --from=hub-build /app/apps/hub/scripts/healthcheck.ts ./healthcheck.ts
 COPY --from=hub-build /app/LICENSE ./LICENSE
+# For files, where `DATA_DIR` is `/data`: a new volume mounted here takes the folder's owner, the user
+# the hub runs as. The image sets no `DATA_DIR`, as files in a container without a volume are lost
+# with it.
+COPY --from=hub-build --chown=nonroot:nonroot /tmp/data /data
 
 EXPOSE 8787
 # Healthy once the hub answers its health route, after migrating and setting up. For its first

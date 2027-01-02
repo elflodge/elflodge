@@ -1,7 +1,5 @@
-import { Buffer } from "node:buffer";
-
 import { JobPruned, type JobSubmission, NotFound } from "contract";
-import { Array, Effect, Order, Stream } from "effect";
+import { Array, Effect, Order } from "effect";
 import { getMimeType } from "hono/utils/mime";
 import type { Kysely } from "kysely";
 import { jsonArrayFrom } from "kysely/helpers/postgres";
@@ -9,7 +7,7 @@ import { jsonArrayFrom } from "kysely/helpers/postgres";
 import {
   digestOf,
   digestText,
-  readStoredFile,
+  readUpload,
   selectHeldBlobs,
   sha256Of,
   sizeProblem,
@@ -22,13 +20,11 @@ import {
   type JobId,
   type OrganizationId,
   type RunnerId,
-  type UploadChunkIndex,
 } from "./db/types.ts";
 
 // Jobs' Input files: each a path in the job's `inputs` folder and the blob it holds, uploaded
-// before the job (ADR 0035) and stored once however many jobs use it (ADR 0031). A Runner reads a
-// file a chunk at a time, so serving a file holds no more than a chunk on either side, and a sync's
-// answer names the files without their bytes.
+// before the job (ADR 0035) and stored once however many jobs use it (ADR 0031). A sync's
+// answer names a job's files without their bytes, which its Runner then downloads.
 //
 // A submission and a deletion lock their blobs in the same order, so whichever comes second sees
 // what the first did: a submission that waits for a deletion finds the blob gone and refuses the
@@ -226,7 +222,7 @@ export function readJobInputs(jobId: JobId) {
 
 /**
  * The job `jobId`'s Input file at `path`: its size, the media type a browser may show it as, and its
- * bytes, read a chunk at a time as they are asked for; fails with `NOT_FOUND` when there is none, and
+ * bytes, read as they are asked for; fails with `NOT_FOUND` when there is none, and
  * with `GONE` once the job is pruned.
  */
 export function readInputFile(jobId: JobId, path: InputFilePath) {
@@ -237,11 +233,7 @@ export function readInputFile(jobId: JobId, path: InputFilePath) {
         .selectFrom("inputFile")
         .innerJoin("blob", "blob.sha256", "inputFile.sha256")
         .innerJoin("upload", "upload.sha256", "inputFile.sha256")
-        .select([
-          "blob.originalSizeBytes as sizeBytes",
-          "upload.id as uploadId",
-          "upload.chunkBytes",
-        ])
+        .select(["blob.originalSizeBytes as sizeBytes", "upload.id as uploadId"])
         .where("inputFile.jobId", "=", jobId)
         .where("inputFile.path", "=", path)
         .limit(1)
@@ -251,24 +243,20 @@ export function readInputFile(jobId: JobId, path: InputFilePath) {
     return {
       sizeBytes: file.sizeBytes,
       inlineMediaType: getMimeType(path, SHOWN_MEDIA_TYPES),
-      body: readStoredFile(file).pipe(Stream.provideService(Db, database)),
+      body: yield* readUpload(file.uploadId),
     };
   });
 }
 
 /**
- * Chunk `index` of the job `jobId`'s Input file at `path`, its own or its Batch's agent's, one zstd
- * frame, for the Runner `runnerId` the job is placed on; nothing when there is no such chunk, file
- * or job, or the job is not placed on that Runner.
+ * The size and bytes of the job `jobId`'s Input file at `path`, its own or its Batch's agent's, for
+ * the Runner `runnerId` the job is placed on; fails with `NOT_FOUND` when there is no such file or
+ * job, or the job is not placed on that Runner.
  */
-export function readInputFileChunk(
-  runnerId: RunnerId,
-  jobId: JobId,
-  path: InputFilePath,
-  index: UploadChunkIndex,
-) {
-  return Db.use((database) =>
-    database.query((db) =>
+export function readPlacedInputFile(runnerId: RunnerId, jobId: JobId, path: InputFilePath) {
+  return Effect.gen(function* () {
+    const database = yield* Db;
+    const file = yield* database.query((db) =>
       db
         .selectFrom("job")
         // A Batch's agent has no Input files yet, so a job's paths cannot collide with its Batch's;
@@ -291,15 +279,13 @@ export function readInputFileChunk(
           (join) => join.onTrue(),
         )
         .innerJoin("upload", "upload.sha256", "file.sha256")
-        .innerJoin("uploadChunk", "uploadChunk.uploadId", "upload.id")
-        // A bytea crosses from Postgres as hex text, twice its size; base64 is a third larger.
-        .select((eb) =>
-          eb.fn<string>("encode", ["uploadChunk.bytes", eb.val("base64")]).as("bytes"),
-        )
+        .innerJoin("blob", "blob.sha256", "file.sha256")
+        .select(["blob.originalSizeBytes as sizeBytes", "upload.id as uploadId"])
         .where("job.id", "=", jobId)
         .where("job.runnerId", "=", runnerId)
-        .where("uploadChunk.index", "=", index)
         .executeTakeFirst(),
-    ),
-  ).pipe(Effect.map((row) => (row ? Buffer.from(row.bytes, "base64") : undefined)));
+    );
+    if (!file) return yield* Effect.fail(new NotFound());
+    return { sizeBytes: file.sizeBytes, body: yield* readUpload(file.uploadId) };
+  });
 }

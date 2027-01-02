@@ -304,7 +304,7 @@ describe.skipIf(inject("hub") !== "node" || process.platform !== "linux")("elflo
 
     await elflodge("stack", "stop");
     expect(await dockerIds("ps", "--filter", "status=running")).toEqual([]);
-    expect(await dockerIds("volume")).toHaveLength(2);
+    expect(await dockerIds("volume")).toHaveLength(3);
     expect((await elflodge("stack", "env")).stdout).toBe(exports);
     expect((await elflodge("stack", "status")).stdout).toContain("Exited");
 

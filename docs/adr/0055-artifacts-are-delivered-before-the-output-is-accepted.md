@@ -20,7 +20,7 @@ A job's agent gives its caller files by putting them in its Workspace's `artifac
 
 A job leaves at most 1,000 files and 100 MiB in all, the size of the largest Input file. An upload may take as long as its size needs at 64 KiB/s and is made again for five minutes while the hub does not answer; the agent then gets an error and may submit again.
 
-A download is one response, so that a link in a browser saves the file, where a Runner fetches an Input file by the chunk (ADR 0031). Its CPU time grows with the file, so on Cloudflare it needs the paid plan, as an upload already does.
+A download is one response, so that a link in a browser saves the file. Its CPU time grows with the file, so on Cloudflare it needs the paid plan, as an upload already does.
 
 ## When to reconsider
 

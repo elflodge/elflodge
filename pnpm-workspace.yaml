@@ -78,7 +78,6 @@ catalog:
   birpc: ^4.2.0
   better-auth: 1.7.32
   canonicalize: ^5.1.0
-  chunk-data: ^0.1.0
   cidr-tools: ^13.0.4
   class-variance-authority: ^0.7.1
   clsx: ^2.1.1
@@ -142,6 +141,8 @@ catalog:
   zod: ^4.6.7
   pdfjs-dist: ^6.5.438
   vite-plugin-static-copy: ^4.1.1
+  "@effect-aws/client-s3": ^2.1.0
+  "@smithy/fetch-http-handler": ^5.8.1
 catalogs:
   # pi-durable-extension-adapter relies on the coding agent's internal files (its loader, its
   # extension view of pi-ai, the modules whose import registers providers, its path helpers), which

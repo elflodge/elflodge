@@ -269,7 +269,9 @@ function composeFile(state: State, version: string) {
           BETTER_AUTH_SECRET: literal(state.betterAuthSecret),
           ADMIN_EMAIL: OWNER_EMAIL,
           ADMIN_PASSWORD: literal(state.ownerPassword),
+          DATA_DIR: "/data",
         },
+        volumes: ["files:/data"],
         ports: [`127.0.0.1:${state.port}:8787`],
         restart: "unless-stopped",
       },
@@ -280,7 +282,7 @@ function composeFile(state: State, version: string) {
         },
       },
     },
-    volumes: { database: {}, "runner-data": {} },
+    volumes: { database: {}, files: {}, "runner-data": {} },
   };
 }
 
@@ -1154,7 +1156,7 @@ export function stackCommands(version: string) {
     stop: os
       .meta({
         description:
-          "Stops the stack, keeping the database, Runner data and saved credentials for the next start.",
+          "Stops the stack, keeping the database, files, Runner data and saved credentials for the next start.",
       })
       // Without an input, trpc-cli offers a `--json` it cannot describe.
       .input(z.object({}))
@@ -1162,7 +1164,7 @@ export function stackCommands(version: string) {
     delete: os
       .meta({
         description:
-          "Stops the stack and deletes its database and Runner volumes, including jobs and provider sign-ins, and its saved credentials file.",
+          "Stops the stack and deletes its database, file and Runner volumes, including jobs and provider sign-ins, and its saved credentials file.",
       })
       // Without an input, trpc-cli offers a `--json` it cannot describe.
       .input(z.object({}))

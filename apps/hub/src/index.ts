@@ -4,14 +4,9 @@ import { HTTPException } from "hono/http-exception";
 
 import { createApp } from "./app.ts";
 import { databaseAndAuthLayer } from "./auth/auth.ts";
+import { bucketStoreLayer } from "./file-store.ts";
 import { RunnerConnections } from "./platform.ts";
-import {
-  authSettings,
-  hubSettings,
-  jobLimitSettingsLayer,
-  readConfig,
-  type HubSettings,
-} from "./settings.ts";
+import { authSettings, hubSettings, jobLimitSettingsLayer, readConfig } from "./settings.ts";
 import { sweep } from "./sweep.ts";
 
 export { RunnerConnection } from "./runner-connection.ts";
@@ -20,9 +15,13 @@ export { RunnerConnection } from "./runner-connection.ts";
 // and a Durable Object per Runner holds the Runner's WebSocket.
 
 /** The hub's settings, read for each request from the Worker's variables and secrets. */
-function readSettings(): HubSettings {
+function readSettings() {
   try {
-    return readConfig(hubSettings);
+    const { fileStore, ...settings } = readConfig(hubSettings);
+    if (fileStore.kind === "folder") {
+      throw new Error("The hub is not configured: S3_BUCKET: Required, as Workers have no disk");
+    }
+    return { ...settings, fileStore };
   } catch (error) {
     // Without them Better Auth would guess the URL from each request, which its docs warn against,
     // and sign sessions with a development secret; a hub missing either answers no request that
@@ -35,6 +34,11 @@ function readSettings(): HubSettings {
   }
 }
 
+/** A stream that sends its length, `sizeBytes`, which Workers leave out of one made in JavaScript. */
+function fixedLengthStream(sizeBytes: number) {
+  return new FixedLengthStream(sizeBytes);
+}
+
 /** The Workers platform's services for one request. */
 function workersLayer(env: Env) {
   const settings = readSettings();
@@ -43,6 +47,7 @@ function workersLayer(env: Env) {
     // cancel. Kysely uses 'ignore query' on interruption. At compatibility date 2026-10-06,
     // client disconnects do not abort request.signal without enable_request_signal.
     databaseAndAuthLayer(env.HYPERDRIVE.connectionString, authSettings(settings)),
+    bucketStoreLayer(settings.fileStore, fixedLengthStream),
     jobLimitSettingsLayer(settings),
     Layer.succeed(RunnerConnections, {
       drop: (runnerId) =>
@@ -61,7 +66,7 @@ const app = createApp<Env>({
   run: (env, effect) => Effect.runPromise(Effect.provide(effect, workersLayer(env))),
   acceptRunner: (env, request, runnerId) =>
     env.RUNNER_CONNECTION.getByName(runnerId).fetch(request),
-  fixedLengthStream: (sizeBytes) => new FixedLengthStream(sizeBytes),
+  fixedLengthStream,
   hubUrl: () => readSettings().hubUrl,
 });
 

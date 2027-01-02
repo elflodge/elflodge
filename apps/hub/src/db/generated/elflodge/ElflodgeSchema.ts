@@ -21,7 +21,6 @@ import type { default as RateLimitTable } from "./RateLimit.js";
 import type { default as RunnerTable } from "./Runner.js";
 import type { default as SessionTable } from "./Session.js";
 import type { default as UploadTable } from "./Upload.js";
-import type { default as UploadChunkTable } from "./UploadChunk.js";
 import type { default as UsageRecordTable } from "./UsageRecord.js";
 import type { default as UserTable } from "./User.js";
 import type { default as VerificationTable } from "./Verification.js";
@@ -60,8 +59,6 @@ export default interface ElflodgeSchema {
   usageRecord: UsageRecordTable;
 
   job: JobTable;
-
-  uploadChunk: UploadChunkTable;
 
   upload: UploadTable;
 

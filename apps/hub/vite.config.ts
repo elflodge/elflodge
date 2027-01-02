@@ -14,8 +14,16 @@ const JOURNEYS = "tests/journeys/**/*.test.ts";
 
 export default defineConfig({
   // The tests start a Runner in this process, which loads the extension adapter's source under the
-  // condition its exports give it in the workspace (ADR 0006).
-  ssr: { resolve: { conditions: ["@elflodge/source", ...defaultServerConditions] } },
+  // condition its exports give it in the workspace (ADR 0006). Without `module`, which Node does not
+  // know: it names builds only a bundler can load, such as the AWS SDK's.
+  ssr: {
+    resolve: {
+      conditions: [
+        "@elflodge/source",
+        ...defaultServerConditions.filter((condition) => condition !== "module"),
+      ],
+    },
+  },
   run: {
     tasks: {
       // Each serves the dashboard's build, so builds it first: the Node hub's build copies it, and

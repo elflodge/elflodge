@@ -8,7 +8,7 @@ Claude reads the inputs and results it prepares or inspects for you. That is han
 
 When you run a batch:
 
-- **The deployment you choose.** Your work goes to an Elflodge server run by you or another operator. It stores the inputs, job records, events and outputs. Outputs you collect are also saved on your machine.
+- **The deployment you choose.** Your work goes to an Elflodge server run by you or another operator. It stores the inputs, job records, events, files and outputs; its operator may keep the files with a storage provider, such as Cloudflare R2. Outputs you collect are also saved on your machine.
 - **The model provider.** The deployment sends the inputs, instructions and tool outputs a job needs to the provider of the model its batch runs on.
 - **The web.** Jobs with web tools can send search queries and fetch websites. Where jobs run on a ChatGPT subscription, web search is available by default. See the [search settings](https://github.com/elflodge/elflodge/blob/main/apps/runner/README.md).
 

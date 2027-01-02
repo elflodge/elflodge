@@ -26,19 +26,22 @@ const runTimeoutSeconds = Schema.Int.check(Schema.isInt32(), Schema.isGreaterTha
 /** A model budget in US dollars, as the API reads it: above zero. */
 const modelBudgetUsd = Schema.Finite.check(Schema.isGreaterThan(0));
 
-/** Reports a default above its maximum at the default's setting, even for a built-in default. */
-function refuseDefaultAboveMax(name: string, { default: value, max }: JobLimits[keyof JobLimits]) {
+/** Reports a problem with the setting `name`. */
+function refuseSetting(name: string, message: string) {
   return Effect.fail(
     new Config.ConfigError(
       new Schema.SchemaError(
-        new SchemaIssue.Pointer(
-          [`JOB_${name}_DEFAULT`],
-          new SchemaIssue.InvalidValue({
-            message: `Expected a value less than or equal to JOB_${name}_MAX (${max}), got ${value}`,
-          }),
-        ),
+        new SchemaIssue.Pointer([name], new SchemaIssue.InvalidValue({ message })),
       ),
     ),
+  );
+}
+
+/** Reports a default above its maximum at the default's setting, even for a built-in default. */
+function refuseDefaultAboveMax(name: string, { default: value, max }: JobLimits[keyof JobLimits]) {
+  return refuseSetting(
+    `JOB_${name}_DEFAULT`,
+    `Expected a value less than or equal to JOB_${name}_MAX (${max}), got ${value}`,
   );
 }
 
@@ -74,6 +77,63 @@ const jobLimits = Config.all({
   }),
 );
 
+/**
+ * Where files' bytes are kept: a bucket where one is named, and otherwise a folder. There is no
+ * default, as a hub that fell back to a folder could lose its files with its container.
+ */
+const fileStore = Config.all({
+  folder: Config.NonEmptyString("DATA_DIR").pipe(Config.option),
+  bucket: Config.NonEmptyString("S3_BUCKET").pipe(Config.option),
+  endpoint: Config.NonEmptyString("S3_ENDPOINT").pipe(Config.option),
+  region: Config.NonEmptyString("S3_REGION").pipe(Config.option),
+  accessKeyId: Config.Redacted("S3_ACCESS_KEY_ID").pipe(Config.option),
+  secretAccessKey: Config.Redacted("S3_SECRET_ACCESS_KEY").pipe(Config.option),
+  /** Whether the bucket's name goes in the path, as most stores take it, or in the host name. */
+  forcePathStyle: Config.Boolean("S3_FORCE_PATH_STYLE").pipe(Config.option),
+}).pipe(
+  Config.mapEffect(({ folder, bucket, ...access }) =>
+    Effect.gen(function* () {
+      const { endpoint, region, accessKeyId, secretAccessKey, forcePathStyle } = access;
+      if (Option.isNone(bucket)) {
+        // Compose always names a folder, so a forgotten bucket would otherwise go unnoticed.
+        if (Object.values(access).some((given) => Option.isSome<unknown>(given))) {
+          return yield* refuseSetting("S3_BUCKET", "Required with the other S3 settings");
+        }
+        if (Option.isNone(folder)) {
+          return yield* refuseSetting(
+            "DATA_DIR",
+            "Required: a folder that outlasts the hub, such as /data, unless S3_BUCKET names a bucket",
+          );
+        }
+        return { kind: "folder" as const, path: folder.value };
+      }
+      if (Option.isNone(accessKeyId)) {
+        return yield* refuseSetting("S3_ACCESS_KEY_ID", "Required for a bucket");
+      }
+      if (Option.isNone(secretAccessKey)) {
+        return yield* refuseSetting("S3_SECRET_ACCESS_KEY", "Required for a bucket");
+      }
+      if (Option.isNone(endpoint) && Option.isNone(region)) {
+        return yield* refuseSetting(
+          "S3_ENDPOINT",
+          "Required for a bucket, or S3_REGION alone for one on AWS",
+        );
+      }
+      return {
+        kind: "bucket" as const,
+        bucket: bucket.value,
+        endpoint: Option.getOrUndefined(endpoint),
+        // What Cloudflare calls R2's one region; stores without regions ignore it.
+        region: Option.getOrElse(region, () => "auto"),
+        accessKeyId: accessKeyId.value,
+        secretAccessKey: secretAccessKey.value,
+        forcePathStyle: Option.getOrElse(forcePathStyle, () => true),
+      };
+    }),
+  ),
+);
+export type S3Settings = Extract<Config.Success<typeof fileStore>, { kind: "bucket" }>;
+
 export const hubSettings = Config.all({
   /** Signs members' sessions. */
   secret: Config.Redacted("BETTER_AUTH_SECRET"),
@@ -91,6 +151,7 @@ export const hubSettings = Config.all({
    */
   reportIntervalMs: Config.Int("REPORT_INTERVAL_MS").pipe(Config.withDefault(3_000)),
   jobLimits,
+  fileStore,
 });
 export type HubSettings = Config.Success<typeof hubSettings>;
 

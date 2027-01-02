@@ -15,8 +15,6 @@ export default interface UploadTable {
 
   sha256: ColumnType<BlobSha256 | null, BlobSha256 | null, BlobSha256 | null>;
 
-  chunkBytes: ColumnType<number, number, number>;
-
   expiresAt: ColumnType<Date, Date | string, Date | string>;
 }
 

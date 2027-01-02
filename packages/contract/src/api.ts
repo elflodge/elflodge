@@ -11,6 +11,7 @@ import {
   customIdSchema,
   digestSchema,
   fileBodySchema,
+  fileDownloadSchema,
   filePathSchema,
   inputFilesSchema,
   inputSchema,
@@ -468,14 +469,8 @@ const batchAgentSchema = z
   .register(z.globalRegistry, { id: "BatchAgent" });
 export type BatchAgent = z.infer<typeof batchAgentSchema>;
 
-/** An artifact as its download answers it: its bytes, whatever they are, and its headers. */
-const artifactDownloadSchema = z.object({
-  headers: z.record(z.string(), z.string()),
-  body: uploadRequestShape.body,
-});
-
 /** An Input file as its download answers it, whose media type its headers say. */
-const inputFileDownloadSchema = z.extend(artifactDownloadSchema, {
+const inputFileDownloadSchema = z.extend(fileDownloadSchema, {
   body: fileBodySchema,
 });
 
@@ -1313,7 +1308,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
         openapi({
           method: "PUT",
           path: "/blobs/{digest}",
-          // The body is handed over as it arrives, so the hub stores a file a chunk at a time.
+          // The body is handed over as it arrives, so the hub never holds a whole file.
           inputStructure: "detailed",
           requestBodyHint: "octet-stream",
           description: `Uploads a file's bytes as the request's body, at most ${MAX_FILE_BYTES / 1024 / 1024} MiB, with \`Content-Length\`, under its \`digest\`, and answers once the hub has checked the bytes' size and SHA-256 and stored them as a Blob. The Organization then holds the Blob for seven days, renewed by each upload of it, and as long as any of its jobs uses it after that. Bytes whose size or SHA-256 differ from what the request names are refused, and nothing is stored.`,
@@ -1521,7 +1516,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           path: artifactPathSchema.check(z.describe("The artifact's path, its `/` unencoded.")),
         }),
       )
-      .output(artifactDownloadSchema),
+      .output(fileDownloadSchema),
     pause: forMembers
       .errors({ [NotFound.code]: NotFound, [ControlRefused.code]: ControlRefused })
       .meta(

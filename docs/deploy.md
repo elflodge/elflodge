@@ -16,8 +16,8 @@ On Ubuntu 24.04 and later, install the Runner's AppArmor profile before starting
 - **Models.** Batches that name no model run on the default, at first OpenRouter's free models. Set another with `--provider` and `--model` together, as Pi names them, such as `--provider openrouter --model openrouter/free`. The first start offers provider login and saves it in the Runner's volume; keys are hidden as you type. `npx elflodge stack login --provider <provider>` adds another provider, or replaces one's credential, offering an API key or account sign-in where Pi supports them. Batches can then name any model of that provider ([Models](cli.md#models)). In a script, also before the first start, pipe the key: `printf %s "$MY_KEY" | npx elflodge stack login --provider openrouter --with-api-key`, where `MY_KEY` already holds it, so it stays out of your shell history. For a key injected on each run, forward it with the provider named: `RUNNER_MODEL_PROVIDERS=openrouter OPENROUTER_API_KEY="$MY_KEY" npx elflodge stack start --env RUNNER_MODEL_PROVIDERS --env OPENROUTER_API_KEY` ([Credentials](cli.md#credentials)).
 - **Web access.** Jobs' agents read web pages with pi-web-access. Web search is off, except for jobs whose model runs on a ChatGPT subscription, which search through it. To let every job search through a provider, name it and forward its key: `BRAVE_API_KEY="$MY_BRAVE_KEY" npx elflodge stack start --search brave --env BRAVE_API_KEY`. `--env` replaces the list of forwarded variables, so repeat any you already forward. A forwarded search key alone does not turn search on, and `--reset-search` goes back to the default. The Runner's README covers [extensions](../apps/runner/README.md#extensions).
 - **Status and logs.** `npx elflodge stack status` shows whether the stack is running, the hub's URL and health, the image versions in use and the Runner's authentication source. `npx elflodge stack logs` prints the logs; `--follow` keeps printing them. A job stays `queued` until a Runner has room for it, and the Runner's log shows any error that keeps it from connecting.
-- **Stopping.** `npx elflodge stack stop` keeps the containers, data and credentials for the next start. `npx elflodge stack delete` removes the database and Runner volumes, including saved logins, without a prompt.
-- **Upgrading.** Let the local Runner's jobs finish before running `npx elflodge stack stop`, which stops the Runner, hub and Postgres. A restarted Runner recovers its jobs from their journals, but a tool call cut off by the stop gets an `interrupted` result. Back up the stopped volumes. If you pin the images with `ELFLODGE_VERSION`, set it to the target version or unset it before starting, including when going back. Run `npx elflodge@<new-version> stack start`. It starts Postgres on its existing volume, waits up to 60 seconds for the hub to migrate and become healthy, then starts the matching Runner with its saved data and logins. If you forwarded variables with `--env`, have their values in your environment again. To go back, restore the pre-upgrade volumes and start with the previous CLI version.
+- **Stopping.** `npx elflodge stack stop` keeps the containers, data and credentials for the next start. `npx elflodge stack delete` removes the database, file and Runner volumes, including saved logins, without a prompt.
+- **Upgrading.** Let the local Runner's jobs finish before running `npx elflodge stack stop`, which stops the Runner, hub and Postgres. A restarted Runner recovers its jobs from their journals, but a tool call cut off by the stop gets an `interrupted` result. Back up the stopped volumes. An upgrade from 0.14 or earlier [deletes files](#what-an-upgrade-from-014-deletes). If you pin the images with `ELFLODGE_VERSION`, set it to the target version or unset it before starting, including when going back. Run `npx elflodge@<new-version> stack start`. It starts Postgres on its existing volume, waits up to 60 seconds for the hub to migrate and become healthy, then starts the matching Runner with its saved data and logins. If you forwarded variables with `--env`, have their values in your environment again. To go back, restore the pre-upgrade volumes and start with the previous CLI version.
 
 ## Several machines: Docker Compose
 
@@ -98,13 +98,16 @@ For a predictable window, stop new submissions, pause Batches to block their que
 
 Plan for rollback before starting the upgrade. Pi 1.9 records a job's live state, and Pi 1.10 its tool calls, in versions Pi 1.8 cannot read, so a Runner rolled back to Pi 1.8 cannot finish a job that has run on a later version, even one it started on 1.8. Pi 1.8 upgrades a Runner's SQLite journal on open, even when checking an event. Pi 1.6.1 cannot reopen it. Pi 1.6 also writes task versions older Runners cannot finish. If you must recover unfinished jobs on rollback, back up the Runner job data and matching hub state together before upgrading. Restore both together. Otherwise the hub may have acknowledged events beyond the restored journal, or a Runner may be ahead of the restored hub.
 
-Stop the hub, leave Postgres running, and back up the database to a new file. With the hub stopped, it cannot accept writes after the backup.
+Stop the hub, leave Postgres running, and back up the database to a new file and the hub's files to a new folder. With the hub stopped, it cannot accept writes after the backup. Leave out the second command where files are in a bucket, which an upgrade does not change, and with a release up to 0.14, which kept them in the database.
 
 ```sh
 docker compose stop hub && docker compose exec -T database pg_dump -U elflodge -Fc elflodge > elflodge-pre-upgrade.dump
+docker compose cp hub:/data elflodge-pre-upgrade-files
 ```
 
-Wait for the backup command to succeed before starting the new release. Going back after migration requires this backup and the previous hub release.
+Wait for the backup to succeed before starting the new release. Going back after migration requires this backup and the previous hub release.
+
+If you are upgrading from 0.14 or earlier, read [what it deletes](#what-an-upgrade-from-014-deletes) first.
 
 Use [Docker Compose `up`](https://docs.docker.com/reference/cli/docker/compose/up/) to start just the new hub and wait for it to become healthy. It migrates before it listens.
 
@@ -118,9 +121,13 @@ If a command fails during the window, retry reads and calls that are safe to rep
 
 Once the local Runner's jobs have finished, upgrade it with `docker compose up --wait --no-deps runner`. Upgrade [Runners on other machines](#start-a-runner-on-another-machine) to the same release, then resume any Batches you paused. Upgrade the hub first because a pre-1.0 release may change the Runner protocol and a Runner newer than its hub is unsupported, just as [Kubernetes requires the kubelet to be no newer than its API server](https://kubernetes.io/releases/version-skew-policy/#kubelet).
 
+## What an upgrade from 0.14 deletes
+
+Releases after 0.14 do not take over files from the database. An upgrade from 0.14 or earlier deletes every Input file and artifact; jobs keep everything else. Download the ones you need first, and let jobs that have files finish, as one that has not started would run without them. Upgrade every Runner before submitting more jobs with files: one from 0.14 cannot take them from the new hub.
+
 ## Upgrading on a rolling platform
 
-Stop the old hub, take a restorable Postgres backup, then start the new release. On Kubernetes, scale the hub Deployment to zero and wait for its Pod to terminate before the backup. Set the new image while scaled to zero, then scale back to one. A [`Recreate` rollout](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#recreate-deployment) starts the new Pod as soon as the old one stops, so it leaves no pause for the backup.
+Set `DATA_DIR`, a folder on a volume, or [a bucket](../apps/hub/README.md#files) first: the hub needs one after 0.14. A container's own disk is usually lost at the next deployment. Read [what an upgrade from 0.14 deletes](#what-an-upgrade-from-014-deletes). Stop the old hub, take a restorable Postgres backup, then start the new release. On Kubernetes, scale the hub Deployment to zero and wait for its Pod to terminate before the backup. Set the new image while scaled to zero, then scale back to one. A [`Recreate` rollout](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#recreate-deployment) starts the new Pod as soon as the old one stops, so it leaves no pause for the backup.
 
 ## Upgrading a hub on Cloudflare Workers
 
@@ -128,8 +135,10 @@ Before migrating, carry your deployed Hyperdrive binding and other edits in `wra
 
 1. Run `vp exec wrangler whoami` and confirm you are signed in to the account that runs the hub.
 2. Take the ID of the `HYPERDRIVE` binding from the new configuration and run `vp exec wrangler hyperdrive get <id>`. Confirm it points to the hub's Postgres database with caching disabled, as in [the hub's Workers setup](../apps/hub/README.md).
-3. Compare the names from `vp exec wrangler secret list` with `secrets.required` in the new configuration. Set any missing secret with `vp exec wrangler secret put <name>` before setup. Wrangler checks that the Worker can inherit those secrets at upload, which a dry run skips.
+3. Compare the names from `vp exec wrangler secret list` with `secrets.required` in the new configuration. Set any missing secret with `vp exec wrangler secret put <name>` before setup, and for the bucket also `S3_ENDPOINT`, or `S3_REGION` on AWS. Wrangler checks that the Worker can inherit those secrets at upload, which a dry run skips.
 4. Run `vp run deploy --dry-run` to build the dashboard assets and check that Wrangler can bundle the Worker with them.
+
+Files are in [a bucket](../apps/hub/README.md#files), which an upgrade does not change. Releases up to 0.14 kept them in the database: read [what an upgrade from 0.14 deletes](#what-an-upgrade-from-014-deletes) first.
 
 Back up the hub's Postgres database. With `DATABASE_URL` pointing directly to that database, run setup and deploy as soon as it succeeds:
 

@@ -61,6 +61,7 @@ describe.skipIf(inject("hub") !== "node")("the Docker images", () => {
         HUB_URL: HUB_ORIGIN,
         ADMIN_EMAIL: OWNER.email,
         ADMIN_PASSWORD: OWNER.password,
+        DATA_DIR: "/data",
       })
       .withExposedPorts(8787)
       .withWaitStrategy(Wait.forHealthCheck())
@@ -115,6 +116,7 @@ describe.skipIf(inject("hub") !== "node")("the Docker images", () => {
         HUB_URL: HUB_ORIGIN,
         ADMIN_EMAIL: OWNER.email,
         ADMIN_PASSWORD: OWNER.password,
+        DATA_DIR: "/data",
       })
       .withExposedPorts(8787)
       .withHealthCheck({ test: ["CMD", "/nodejs/bin/node", "healthcheck.ts", "hub"] })

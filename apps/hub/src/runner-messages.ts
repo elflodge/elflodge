@@ -1064,8 +1064,8 @@ async function placeAndReadIn(
                   instructions: eb.ref("batch.instructions"),
                   input: eb.ref("wanted.input"),
                   outputContract: eb.ref("batch.outputContract"),
-                  // The files, the agent's and the job's own, by path, digest, size and chunk
-                  // size, without their bytes, which the Runner downloads a chunk at a time.
+                  // The files, the agent's and the job's own, by path, digest and size, without
+                  // their bytes, which the Runner downloads.
                   files: jsonArrayFrom(
                     eb
                       .selectFrom((files) =>
@@ -1082,7 +1082,6 @@ async function placeAndReadIn(
                           .as("file"),
                       )
                       .innerJoin("blob", "blob.sha256", "file.sha256")
-                      .innerJoin("upload", "upload.sha256", "file.sha256")
                       .select((fileEb) => [
                         "file.path",
                         fileEb(
@@ -1094,7 +1093,6 @@ async function placeAndReadIn(
                           ]),
                         ).as("digest"),
                         "blob.originalSizeBytes",
-                        "upload.chunkBytes",
                       ]),
                   ),
                 }),

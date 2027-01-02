@@ -6,6 +6,7 @@ import {
   artifactSchema,
   availableModelsSchema,
   blobRefSchema,
+  fileDownloadSchema,
   filePathSchema,
   jobIdSchema,
   jobRefSchema,
@@ -30,8 +31,9 @@ import { api, byKey, forOrganization, NotFound } from "./procedure.ts";
 
 /**
  * The protocol version, as the WebSocket subprotocol the Runner offers and the hub selects. Within
- * a version only fields are added, which a receiver ignores; a new method or a new value in a closed
- * set bumps it. Before 1.0 the hub supports one version at a time.
+ * a version only fields are added, which a receiver ignores; from 1.0, a new method or a new value in
+ * a closed set bumps it. Before 1.0 a release may change the protocol within its version, and the hub
+ * supports one version at a time.
  */
 export const RUNNER_PROTOCOL_VERSION = "elflodge.v1";
 /** The versions this hub supports, newest first. */
@@ -86,9 +88,8 @@ const positionSchema = z.int().check(z.nonnegative());
 /**
  * A job as the Runner needs it to run the job: its Batch's agent's model, instructions, null for
  * none, and Output contract, the job's input, null for a job that gives only its own files, and its
- * Input files, its Batch's and its own, by path, digest, size and chunk size, never their bytes,
- * which the Runner downloads from the hub a chunk at a time
- * (`runnerHttpContract.getInputFileChunk`), so an answer stays small whatever the files' size.
+ * Input files, its Batch's and its own, by path, digest and size, never their bytes, which the
+ * Runner downloads from the hub (`runnerHttpContract.downloadInputFile`), so an answer stays small whatever the files' size.
  */
 export const jobContentSchema = z.object({
   model: modelSettingsSchema,
@@ -583,14 +584,16 @@ export const runnerHttpContract = {
       z.object({ name: z.string().check(z.describe("The Runner's name, as the hub lists it.")) }),
     )
     .output(registeredRunnerSchema),
-  getInputFileChunk: api
+  downloadInputFile: api
     .errors({ [NotFound.code]: NotFound })
     .meta(
       openapi({
         method: "GET",
-        path: "/jobs/{id}/input-files/{+path}/chunks/{index}",
+        path: "/jobs/{id}/input-files/{+path}",
+        outputStructure: "detailed",
+        responseBodyHint: "octet-stream",
         description:
-          "Reads one chunk of one of a job's Input files, for the Runner the job is placed on, called with that Runner's own key. Chunk `index` holds the file's original bytes from `index` times the `chunkBytes` the hub listed for the file, at most that many of them, compressed as one zstd frame (`application/zstd`); a file has as many chunks as its size needs, an empty file none. Not found when the job, the file or the chunk does not exist, or the job is not placed on the calling Runner.",
+          "Downloads one of a job's Input files, for the Runner the job is placed on, called with that Runner's own key. Not found when the job or the file does not exist, or the job is not placed on the calling Runner.",
       }),
       ...byKey({ runner: ["actAs"] }),
     )
@@ -598,12 +601,9 @@ export const runnerHttpContract = {
       z.object({
         ...jobRefSchema.shape,
         path: filePathSchema.check(z.describe("The Input file's path, its `/` unencoded.")),
-        index: z.int32().check(z.nonnegative(), z.describe("The chunk's position, from 0.")),
       }),
     )
-    // A chunk is one frame of a bounded size, so it is sent whole, with its length, rather than
-    // streamed.
-    .output(z.file()),
+    .output(fileDownloadSchema),
   uploadArtifact: api
     .errors({ BAD_REQUEST: {}, [NotFound.code]: NotFound })
     .meta(

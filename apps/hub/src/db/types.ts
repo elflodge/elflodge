@@ -13,7 +13,6 @@ import type { JobEventChunkLastId } from "./generated/elflodge/JobEventChunk.ts"
 import type { OrganizationId as OrganizationIdType } from "./generated/elflodge/Organization.ts";
 import type { RunnerId as RunnerIdType } from "./generated/elflodge/Runner.ts";
 import type { UploadId as UploadIdType } from "./generated/elflodge/Upload.ts";
-import type { UploadChunkIndex as UploadChunkIndexType } from "./generated/elflodge/UploadChunk.ts";
 import type { UsageRecordId } from "./generated/elflodge/UsageRecord.ts";
 import type { UserId as UserIdType } from "./generated/elflodge/User.ts";
 
@@ -31,7 +30,6 @@ export type { default as SubmitterKind } from "./generated/elflodge/SubmitterKin
 export type { JobDeletion as JobDeletionRow } from "./generated/elflodge/JobDeletion.ts";
 export type { RunnerUpdate } from "./generated/elflodge/Runner.ts";
 export type { UsageRecordId };
-export type { NewUploadChunk } from "./generated/elflodge/UploadChunk.ts";
 
 // Each ID type with its constructor under the same name, as Effect brands are declared. A string
 // becomes an ID through the constructor, once, where the ID enters the hub (ADR 0020): a new UUID,
@@ -63,6 +61,3 @@ export type BlobSha256 = BlobSha256Type;
 export const BlobSha256 = Brand.nominal<BlobSha256>();
 export type UploadId = UploadIdType;
 export const UploadId = Brand.nominal<UploadId>();
-/** A chunk's position in its file, from 0. */
-export type UploadChunkIndex = UploadChunkIndexType;
-export const UploadChunkIndex = Brand.nominal<UploadChunkIndex>();
