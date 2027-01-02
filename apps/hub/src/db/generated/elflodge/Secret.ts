@@ -19,6 +19,8 @@ export default interface SecretTable {
 
   hosts: ColumnType<string[], string[], string[]>;
 
+  header: ColumnType<string, string, string>;
+
   setAt: ColumnType<Date, Date | string, Date | string>;
 }
 

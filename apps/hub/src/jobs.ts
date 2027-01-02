@@ -74,6 +74,7 @@ import { FileStore } from "./file-store.ts";
 import { lockJobBlobs } from "./input-files.ts";
 import { modelUnavailable } from "./models.ts";
 import { connectedOf, GONE_AFTER_MS } from "./runners.ts";
+import { secretMissing, secretsUnsupported } from "./secrets.ts";
 import { JobDataRetention } from "./settings.ts";
 import { budgetLeft, exceedsLimitLeft } from "./spend-limit.ts";
 
@@ -279,8 +280,9 @@ export function blockedByFrom(job: JobForBlock, batch: BatchForBlock) {
 
 /**
  * What blocks a single job at `now`, looking up its Batch: what `blockedByFrom` says, the monthly
- * spend limit when it leaves less than the job may still cost, or its model when no connected
- * Runner that may take the job offers it (`modelUnavailable`). The model comes last, as the lookup
+ * spend limit when it leaves less than the job may still cost, its Batch's Secrets when one is
+ * deleted or no connected Runner that may take the job can give them, or its model when none of those
+ * offers it (`modelUnavailable`). The model comes last, as the lookup
  * with the most to read, so a job another reason blocks is spared it.
  */
 export function blockedByOf(
@@ -314,7 +316,31 @@ export function blockedByOf(
     .then(eb.val<BlockedBy>("modelUnavailable"))
     .else(eb.lit(null))
     .end();
-  return eb.fn.coalesce(byBatch, byLimit, byModel);
+  // One lookup of the Batch for both, and none of the Runners for a Batch without Secrets.
+  const bySecrets = eb
+    .case()
+    .when(isUnsent)
+    .then(
+      eb
+        .selectFrom("batch as b")
+        .select((batch) =>
+          batch
+            .case()
+            .when(secretMissing(batch.ref("b.secrets")))
+            .then(batch.val<BlockedBy>("secretMissing"))
+            .when(secretsUnsupported(job.runnerId, now))
+            .then(batch.val<BlockedBy>("secretsUnsupported"))
+            .else(batch.lit(null))
+            .end()
+            .as("blockedBy"),
+        )
+        .whereRef("b.uid", "=", job.batchUid)
+        .where("b.secrets", "!=", sql<string[]>`'{}'`)
+        .$asScalar(),
+    )
+    .else(eb.lit(null))
+    .end();
+  return eb.fn.coalesce(byBatch, byLimit, bySecrets, byModel);
 }
 
 /** A job's Runner as a job read gives it: inside JSON, pg gives `lastSeenAt` as an ISO string. */

@@ -44,6 +44,8 @@ import {
   runnerCapabilitiesSchema,
 } from "./runner-protocol.ts";
 import {
+  DEFAULT_SECRET_HEADER,
+  secretHeaderSchema,
   secretHostsSchema,
   secretNameSchema,
   secretNamesSchema,
@@ -439,7 +441,7 @@ export const agentSchema = z
     secrets: z.optional(
       secretNamesSchema.check(
         z.describe(
-          "The names of the Secrets every job of the Batch may use, as `GET /secrets` lists them; none by default. Each job finds a placeholder in the environment variable of that name, and the Secret's value takes its place in the headers of the job's HTTPS requests to the Secret's hosts. An API key needs `secret:use` to name any, and to add jobs to a Batch that does.",
+          "The names of the Secrets every job of the Batch may use, as `GET /secrets` lists them; none by default. Each job finds a placeholder in the environment variable of that name, and the Secret's value takes its place in the Secret's header of the job's HTTPS requests to its hosts. An API key needs `secret:use` to name any, and to add jobs to a Batch that does.",
         ),
       ),
     ),
@@ -1273,7 +1275,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           method: "PUT",
           path: "/secrets/{name}",
           description:
-            "Stores a Secret, or replaces the value and hosts of the one with that name, as when it is rotated; running jobs use the new value within a minute. Of members, only owners and admins may set one.",
+            "Stores a Secret, or replaces all of the one with that name, as when it is rotated; running jobs use the new value within a minute, once their Runner is connected. Of members, only owners and admins may set one.",
         }),
         ...byKeyOrMember({ secret: ["set"] }),
       )
@@ -1282,6 +1284,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           name: secretNameSchema,
           value: secretValueSchema,
           hosts: secretHostsSchema,
+          header: z._default(secretHeaderSchema, DEFAULT_SECRET_HEADER),
         }),
       )
       .output(secretSchema),
@@ -1292,7 +1295,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           method: "DELETE",
           path: "/secrets/{name}",
           description:
-            'Deletes a Secret. Running jobs can no longer use it within a minute, and queued jobs of the Batches that name it wait, with `blockedBy: "secretMissing"`, until one with its name is set. Of members, only owners and admins may delete one.',
+            'Deletes a Secret. Running jobs can no longer use it within a minute, once their Runner is connected, and queued jobs of the Batches that name it wait, with `blockedBy: "secretMissing"`, until one with its name is set. Of members, only owners and admins may delete one.',
         }),
         ...byKeyOrMember({ secret: ["set"] }),
       )

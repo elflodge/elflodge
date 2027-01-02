@@ -75,6 +75,14 @@ import { generateOpenAPIDocument, sessionCookieName } from "./openapi.ts";
 import { RunnerConnections, type HubServices } from "./platform.ts";
 import { findRunnerByKey, registerRunner, removeRunner } from "./runner-registration.ts";
 import { hintConnectedRunners, listRunners } from "./runners.ts";
+import {
+  deleteSecret,
+  listSecrets,
+  readJobSecrets,
+  requireSecretSetter,
+  requireSecretUse,
+  setSecret,
+} from "./secrets.ts";
 import { JobLimitSettings } from "./settings.ts";
 import { createOwnerAndOrganization } from "./setup.ts";
 import { readSpendLimit, readUsage, setSpendLimit } from "./usage.ts";
@@ -295,6 +303,7 @@ const router = implement<typeof hubContract, ApiContext>(hubContract)
       create: os.batches.create.effect(function* ({ input, context, errors }) {
         const organizationId = yield* callerOrganizationId(context.caller);
         const submitter = yield* submitterOf(context.caller);
+        yield* requireSecretUse(context.caller, input.agent.secrets ?? []);
         return yield* createBatch(input, organizationId, submitter, yield* JobLimitSettings).pipe(
           Effect.catchTag("InvalidInput", ({ problems }) =>
             Effect.fail(invalidInput(errors, input, problems)),
@@ -304,7 +313,7 @@ const router = implement<typeof hubContract, ApiContext>(hubContract)
       }),
       addJobs: os.batches.addJobs.effect(function* ({ input, context, errors }) {
         const submitter = yield* submitterOf(context.caller);
-        return yield* addJobs(input.id, input.jobs, submitter).pipe(
+        return yield* addJobs(input.id, input.jobs, submitter, context.caller).pipe(
           Effect.catchTag("InvalidInput", ({ problems }) =>
             Effect.fail(invalidInput(errors, input, problems)),
           ),
@@ -428,6 +437,22 @@ const router = implement<typeof hubContract, ApiContext>(hubContract)
         return yield* setDefaultModel(member.role, member.organization.id, input);
       }),
     },
+    secrets: {
+      list: os.secrets.list.effect(function* () {
+        return yield* listSecrets;
+      }),
+      set: os.secrets.set.effect(function* ({ input, context }) {
+        yield* requireSecretSetter(context.caller);
+        const organizationId = yield* callerOrganizationId(context.caller);
+        // Running jobs get the change, and jobs that waited for the Secret start, at the next sync.
+        return yield* setSecret(organizationId, input).pipe(Effect.tap(() => hintRunners("live")));
+      }),
+      delete: os.secrets.delete.effect(function* ({ input, context }) {
+        yield* requireSecretSetter(context.caller);
+        yield* deleteSecret(input.name);
+        yield* hintRunners("live");
+      }),
+    },
     usage: {
       get: os.usage.get.effect(function* ({ input, context, errors }) {
         const { status, runnerId, ...rest } = input;
@@ -473,6 +498,13 @@ const router = implement<typeof hubContract, ApiContext>(hubContract)
           InputFilePath(input.path),
         );
         return fileDownload(input.path, sizeBytes, body);
+      }),
+      readJobSecrets: os.runnerProtocol.readJobSecrets.effect(function* ({ input, context }) {
+        const key = yield* callerKey(context.caller);
+        const runnerId = yield* findRunnerByKey(key.id);
+        if (!runnerId) return yield* Effect.fail(new NotFound());
+        // The ID enters the hub here.
+        return yield* readJobSecrets(runnerId, JobId(input.id));
       }),
       uploadArtifact: os.runnerProtocol.uploadArtifact.effect(function* ({
         input,

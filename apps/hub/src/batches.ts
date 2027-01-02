@@ -30,6 +30,7 @@ import {
 import { v7 as uuidv7 } from "uuid";
 import * as z from "zod/mini";
 
+import type { Caller } from "./auth/auth.ts";
 import { Db, DB_SCHEMA, jsonRows } from "./db/database.ts";
 import {
   type BatchRow,
@@ -65,6 +66,7 @@ import {
   USAGE_COPIED_COLUMNS,
 } from "./jobs.ts";
 import { modelForNewBatch } from "./models.ts";
+import { requireSecretUse, unknownSecretProblems } from "./secrets.ts";
 
 // Batches: every job belongs to one, the jobs added together, which run the Batch's agent and are
 // released, paused and cancelled as one. A Batch's row keeps only what its jobs cannot tell: its
@@ -450,6 +452,7 @@ export function getBatchAgent(id: string) {
         .select([
           "instructions",
           "modelProvider",
+          "secrets",
           "modelId",
           "thinkingLevel",
           "outputContract",
@@ -519,6 +522,7 @@ export function createBatch(
     const { batch, jobs: added } = yield* submissionTransaction(async (trx) => {
       const now = new Date();
       const model = await modelForNewBatch(trx, agent);
+      const unknownSecrets = await unknownSecretProblems(trx, agent.secrets ?? []);
       // A concurrent creation with the same ID waits here for the first to commit, then inserts
       // nothing; the select after it sees the committed Batch.
       const inserted = await trx
@@ -532,6 +536,7 @@ export function createBatch(
           modelProvider: model.settings.provider,
           modelId: model.settings.modelId,
           thinkingLevel: model.settings.thinkingLevel,
+          secrets: agent.secrets ?? [],
           outputContract: agent.outputContract,
           runTimeoutSeconds: agent.runTimeoutSeconds ?? settings.runTimeoutSeconds.default,
           modelBudgetUsd: agent.modelBudgetUsd ?? settings.modelBudgetUsd.default,
@@ -552,7 +557,7 @@ export function createBatch(
       // falls, the default model changes or a Runner leaves still uses the accepted agent, its
       // model and its stored limits, including for new jobs.
       if (inserted) {
-        const newBatchProblems = [...agentLimitProblems(), ...model.problems];
+        const newBatchProblems = [...agentLimitProblems(), ...model.problems, ...unknownSecrets];
         if (newBatchProblems.length) throw new InvalidInput({ problems: newBatchProblems });
         return addJobsAndReadBatch(trx, inserted.uid, jobs, submitter);
       }
@@ -631,17 +636,27 @@ function jobProblems(jobs: readonly JobSubmission[], labels: Batch["labels"]) {
  * 409 error if a cancelled Batch would gain a job. New jobs take the Batch's labels beneath their own
  * and its agent's limits, and the Canary's places left, in order.
  */
-export function addJobs(batchId: string, jobs: readonly JobSubmission[], submitter: Submitter) {
+export function addJobs(
+  batchId: string,
+  jobs: readonly JobSubmission[],
+  submitter: Submitter,
+  caller: Caller,
+) {
   return Effect.gen(function* () {
     const database = yield* Db;
     // A Batch's row, labels and agent never change, so they are read for the checks without a
     // lock, and its row is locked by its `uid` below. A deployment serves one Organization, so the
     // ID alone finds the Batch (ADR 0007).
     const frozen = yield* database.query((db) =>
-      db.selectFrom("batch").select(["uid", "labels"]).where("id", "=", batchId).executeTakeFirst(),
+      db
+        .selectFrom("batch")
+        .select(["uid", "labels", "secrets"])
+        .where("id", "=", batchId)
+        .executeTakeFirst(),
     );
     if (!frozen) return yield* Effect.fail(new NotFound());
     const { uid } = frozen;
+    yield* requireSecretUse(caller, frozen.secrets);
     const problems = jobProblems(jobs, frozen.labels);
     if (problems.length > 0) return yield* Effect.fail(new InvalidInput({ problems }));
     return yield* submissionTransaction((trx) => addJobsAndReadBatch(trx, uid, jobs, submitter));

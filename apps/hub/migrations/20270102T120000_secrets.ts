@@ -14,7 +14,9 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn("encryptedValue", "text", (col) => col.notNull())
     // The hosts it may be sent to, each with its port when that is not 443.
     .addColumn("hosts", sql`text[]`, (col) => col.notNull().check(sql`cardinality("hosts") > 0`))
-    // When its value and hosts were last set.
+    // The one request header it is sent in, in lower case.
+    .addColumn("header", "text", (col) => col.notNull())
+    // When it was last set.
     .addColumn("setAt", "timestamptz", (col) => col.notNull())
     .addPrimaryKeyConstraint("secret_pkey", ["organizationId", "name"])
     .execute();

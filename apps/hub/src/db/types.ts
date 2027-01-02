@@ -12,6 +12,7 @@ import type { JobId as JobIdType } from "./generated/elflodge/Job.ts";
 import type { JobEventChunkLastId } from "./generated/elflodge/JobEventChunk.ts";
 import type { OrganizationId as OrganizationIdType } from "./generated/elflodge/Organization.ts";
 import type { RunnerId as RunnerIdType } from "./generated/elflodge/Runner.ts";
+import type { SecretName as SecretNameType } from "./generated/elflodge/Secret.ts";
 import type { UploadId as UploadIdType } from "./generated/elflodge/Upload.ts";
 import type { UsageRecordId } from "./generated/elflodge/UsageRecord.ts";
 import type { UserId as UserIdType } from "./generated/elflodge/User.ts";
@@ -28,7 +29,7 @@ export type { default as JobControl } from "./generated/elflodge/JobControl.ts";
 export type { default as JobFailureReason } from "./generated/elflodge/JobFailureReason.ts";
 export type { default as SubmitterKind } from "./generated/elflodge/SubmitterKind.ts";
 export type { JobDeletion as JobDeletionRow } from "./generated/elflodge/JobDeletion.ts";
-export type { RunnerUpdate } from "./generated/elflodge/Runner.ts";
+export type { Runner as RunnerRow, RunnerUpdate } from "./generated/elflodge/Runner.ts";
 export type { UsageRecordId };
 
 // Each ID type with its constructor under the same name, as Effect brands are declared. A string
@@ -59,5 +60,7 @@ export const EventId = Brand.nominal<EventId>();
 /** A blob's address: the SHA-256 of its original bytes, as the hub computed it. */
 export type BlobSha256 = BlobSha256Type;
 export const BlobSha256 = Brand.nominal<BlobSha256>();
+export type SecretName = SecretNameType;
+export const SecretName = Brand.nominal<SecretName>();
 export type UploadId = UploadIdType;
 export const UploadId = Brand.nominal<UploadId>();

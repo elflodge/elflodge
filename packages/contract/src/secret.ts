@@ -49,6 +49,26 @@ export const secretHostsSchema = z.array(secretHostSchema).check(
   ),
 );
 
+/** The header most services take a credential in, and git over HTTPS and package registries all do. */
+export const DEFAULT_SECRET_HEADER = "authorization";
+
+/** Headers that frame or route a request, so none carries a credential. */
+const FRAMING_HEADERS =
+  /^(?:host|connection|content-.*|expect|te|trailer|transfer-encoding|upgrade|proxy-.*)$/;
+
+/**
+ * The one header a Secret is sent in. Services repeat other headers in their answers, such as a
+ * request's ID or its origin, where a job would read the value.
+ */
+export const secretHeaderSchema = z.string().check(
+  z.maxLength(128),
+  z.regex(/^[a-z0-9][a-z0-9_-]*$/, "Expected a header's name in lower case, such as `x-api-key`"),
+  z.refine((header) => !FRAMING_HEADERS.test(header), "This header does not carry credentials"),
+  z.describe(
+    "The one request header the Secret is sent in, in lower case: `authorization`, as a token or as the password of Basic sign-in, or a header of the service's own, such as `x-api-key`. In any other place the placeholder stays a placeholder.",
+  ),
+);
+
 /** A Secret's value, which goes into a request's header, so it has no line breaks or spaces around it. */
 export const secretValueSchema = z
   .string()
@@ -67,7 +87,8 @@ export const secretSchema = z
   .object({
     name: secretNameSchema,
     hosts: secretHostsSchema,
-    /** When its value and hosts were last set. */
+    header: secretHeaderSchema,
+    /** When it was last set. */
     setAt: z.date(),
   })
   .register(z.globalRegistry, { id: "Secret" });
@@ -84,5 +105,8 @@ export const jobSecretSchema = z.object({
   name: secretNameSchema,
   value: secretValueSchema,
   hosts: secretHostsSchema,
+  header: secretHeaderSchema,
+  /** When it was last set, as `Run["secrets"]` gives it. */
+  setAt: z.string(),
 });
 export type JobSecret = z.infer<typeof jobSecretSchema>;

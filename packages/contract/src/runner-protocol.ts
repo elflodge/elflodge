@@ -22,7 +22,7 @@ import {
   uploadRequestShape,
 } from "./job.ts";
 import { api, byKey, forOrganization, NotFound } from "./procedure.ts";
-import { jobSecretSchema, secretNamesSchema } from "./secret.ts";
+import { jobSecretSchema, secretNameSchema } from "./secret.ts";
 
 // The protocol between a Runner and the hub (ADR 0026): the Runner's WebSocket and its HTTP
 // calls, `runnerHttpContract`. The socket carries JSON-RPC 2.0, one object per text message, with
@@ -97,11 +97,6 @@ export const jobContentSchema = z.object({
   instructions: z.nullable(instructionsSchema),
   input: z.nullable(inputSchema),
   files: z.array(listedInputFileSchema),
-  /**
-   * The names of the Secrets the job may use, never their values, which the Runner asks for apart
-   * (`runnerHttpContract.readJobSecrets`), so that no answer the Runner logs or keeps holds one.
-   */
-  secrets: secretNamesSchema,
   outputContract: outputContractSchema,
 });
 export type JobContent = z.infer<typeof jobContentSchema>;
@@ -123,6 +118,12 @@ const runSchema = z.object({
   runTimeoutSeconds: runTimeoutSecondsSchema,
   /** The job's `modelBudgetUsd`, which its usage is checked against before each model call. */
   modelBudgetUsd: modelBudgetUsdSchema,
+  /**
+   * The Secrets the job may use now, by name, with when each was last set. Never their values, which
+   * the Runner reads apart (`runnerHttpContract.readJobSecrets`) when it holds none or an earlier
+   * one; one no longer listed it forgets.
+   */
+  secrets: z.array(z.object({ name: secretNameSchema, setAt: z.string() })),
 });
 export type Run = z.infer<typeof runSchema>;
 

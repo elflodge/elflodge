@@ -60,6 +60,7 @@ import {
   SEEN_WRITE_INTERVAL_MS,
   SYNC_INTERVAL_MS,
 } from "./runners.ts";
+import { givesSecrets, runSecretsOf, secretMissing } from "./secrets.ts";
 import { budgetLeft, exceedsLimitLeft, limitLeft } from "./spend-limit.ts";
 
 // The hub's side of the Runner protocol's socket (ADR 0026), shared by both hubs: each answers a
@@ -891,6 +892,22 @@ async function placeAndReadIn(
                     .select(["offered.provider", "offered.modelId", "offered.thinkingLevel"])
                     .$asTuple("provider", "modelId", "thinkingLevel"),
                 ),
+              )
+              // blockedByOf's rules for Secrets: one deleted, or a Runner that gives none.
+              .where((eb) =>
+                eb.or([
+                  eb("batch.secrets", "=", sql<string[]>`'{}'`),
+                  eb.and([
+                    eb.not(secretMissing(eb.ref("batch.secrets"))),
+                    eb.exists(
+                      eb
+                        .selectFrom("runner as giver")
+                        .select("giver.id")
+                        .where("giver.id", "=", runnerId)
+                        .where((giver) => givesSecrets(giver.ref("giver.capabilities"))),
+                    ),
+                  ]),
+                ]),
               ),
           ),
         )
@@ -1039,6 +1056,7 @@ async function placeAndReadIn(
             "jobProgress.position",
             "wanted.runTimeoutSeconds",
             "wanted.modelBudgetUsd",
+            runSecretsOf(eb.ref("batch.secrets")).as("secrets"),
             eb
               .case()
               .when(
@@ -1137,6 +1155,7 @@ async function placeAndReadIn(
       ...(row.job === null ? {} : { job: row.job }),
       position: row.position,
       runTimeoutSeconds: row.runTimeoutSeconds,
+      secrets: row.secrets,
       modelBudgetUsd: row.modelBudgetUsd,
     })),
     deletions: rows.deletions.map(({ jobId }) => jobId),
