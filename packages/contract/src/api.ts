@@ -160,7 +160,7 @@ function openEnum<E extends Record<string, string>, B extends string>(
 
 const openBlockedBySchema = openEnum(blockedBySchema, "UnknownBlockedBy").check(
   z.describe(
-    "What blocks a queued job. `batchPausedByCaller` means a caller paused its Batch. `batchPausedByBreaker` means the failure breaker paused its Batch. `batchCanary` means at least one job in its Batch's Canary has not finished. `spendLimit` means the Organization's monthly spend limit leaves less than the job may still cost under its model budget. `modelUnavailable` means no connected Runner that may take the job offers its Batch's model at its thinking level; a job that has started waits for its own Runner. `secretMissing` means a Secret its Batch names has been deleted. `secretsUnsupported` means no connected Runner that may take the job can give jobs Secrets. New values may be added. Show an unfamiliar value as unknown to this client version.",
+    "What blocks a queued job. `batchPausedByCaller` means a caller paused its Batch. `batchPausedByBreaker` means the failure breaker paused its Batch. `batchCanary` means at least one job in its Batch's Canary has not finished. `spendLimit` means the Organization's monthly spend limit leaves less than the job may still cost under its model budget. `modelUnavailable` means no connected Runner that may take the job offers its Batch's model at its thinking level; a job that has started waits for its own Runner. `secretMissing` means a Secret its Batch names has been deleted. `secretsUnsupported` means none of the Runners that offer that model can give jobs Secrets. New values may be added. Show an unfamiliar value as unknown to this client version.",
   ),
 );
 export type OpenBlockedBy = z.infer<typeof openBlockedBySchema>;

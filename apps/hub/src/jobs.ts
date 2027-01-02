@@ -328,7 +328,7 @@ export function blockedByOf(
             .case()
             .when(secretMissing(batch.ref("b.secrets")))
             .then(batch.val<BlockedBy>("secretMissing"))
-            .when(secretsUnsupported(job.runnerId, now))
+            .when(secretsUnsupported(job, now))
             .then(batch.val<BlockedBy>("secretsUnsupported"))
             .else(batch.lit(null))
             .end()
@@ -340,7 +340,7 @@ export function blockedByOf(
     )
     .else(eb.lit(null))
     .end();
-  return eb.fn.coalesce(byBatch, byLimit, bySecrets, byModel);
+  return eb.fn.coalesce(byBatch, byLimit, byModel, bySecrets);
 }
 
 /** A job's Runner as a job read gives it: inside JSON, pg gives `lastSeenAt` as an ISO string. */

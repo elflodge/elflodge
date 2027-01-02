@@ -219,6 +219,11 @@ function Secrets() {
                   required
                   autocomplete="off"
                   autocapitalize="characters"
+                  // Saved, it would replace that one, also for the jobs that use it.
+                  onInput={({ currentTarget }) => {
+                    const taken = list().some(({ name }) => name === currentTarget.value);
+                    currentTarget.setCustomValidity(taken ? "Another Secret has this name" : "");
+                  }}
                   spellcheck={false}
                   readonly={fields.pending()}
                 />
@@ -284,8 +289,8 @@ function Secrets() {
       >
         {() => (
           <p>
-            Running jobs can no longer use it, and queued jobs that name it wait until a Secret of
-            that name is added again.
+            Running jobs lose it within a minute, once their Runner is connected. Queued jobs that
+            name it wait until a Secret of that name is added again.
           </p>
         )}
       </ConfirmDialog>

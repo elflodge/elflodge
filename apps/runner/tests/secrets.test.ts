@@ -197,8 +197,15 @@ describe.runIf(onLinux)("a job's Secrets", () => {
       secrets.update(runOf(held.jobId));
       await expect.poll(() => sh(command)).toContain("Bearer rotated-value");
       stored = [];
-      secrets.update(runOf(held.jobId));
+      const deleted = { ...runOf(held.jobId), secrets: [{ name: "API_TOKEN", setAt: null }] };
+      secrets.update(deleted);
       await expect.poll(() => sh(command)).toContain("has been deleted");
+      // Nor does a Runner that picks the job up now leave it without the variable.
+      secrets.close(held);
+      await Effect.runPromise(secrets.open(deleted));
+      stored = [secret({ setAt: "2027-01-03T00:00:00Z" })];
+      secrets.update(runOf(held.jobId));
+      await expect.poll(() => sh(command)).toContain(`Bearer ${VALUE}`);
     });
   });
 });

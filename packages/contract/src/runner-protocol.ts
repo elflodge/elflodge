@@ -120,11 +120,11 @@ const runSchema = z.object({
   /** The job's `modelBudgetUsd`, which its usage is checked against before each model call. */
   modelBudgetUsd: modelBudgetUsdSchema,
   /**
-   * The Secrets the job may use now, by name, with when each was last set. Never their values, which
-   * the Runner reads apart (`runnerHttpContract.readJobSecrets`) when it holds none or an earlier
-   * one; one no longer listed it forgets.
+   * The Secrets the job's Batch names, with when each was last set, or null for one that is deleted,
+   * which the Runner forgets. Never their values, which the Runner reads apart
+   * (`runnerHttpContract.readJobSecrets`) when it holds none or an earlier one.
    */
-  secrets: z.array(z.object({ name: secretNameSchema, setAt: z.string() })),
+  secrets: z.array(z.object({ name: secretNameSchema, setAt: z.nullable(z.string()) })),
 });
 export type Run = z.infer<typeof runSchema>;
 

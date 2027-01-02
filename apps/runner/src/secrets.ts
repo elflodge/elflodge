@@ -35,7 +35,8 @@ export function secretsUnsupportedBecause(
   if (network.mode === "none") return "jobs have no network (RUNNER_NETWORK=none)";
   // sandbox-runtime opens the HTTPS it puts a value into, and dials on past the operator's proxy
   // (anthropics/sandbox-runtime#744).
-  if (parentProxy() !== undefined)
+  const parent = parentProxy();
+  if (parent !== undefined && !parent.noProxy.all)
     return "the Runner is behind a proxy (HTTPS_PROXY or HTTP_PROXY)";
   // Not tried on macOS yet.
   if (process.platform !== "linux") return `it is not supported on ${process.platform} yet`;
@@ -104,10 +105,12 @@ export class JobSecrets {
   /** The Runner's own key, which makes placeholders nobody else can guess. */
   readonly #key: string;
   #worker: Promise<SecretWorker> | undefined;
-  /** When each Secret a run was given was set, by run and name. */
-  readonly #given = new Map<string, Map<string, string>>();
+  /**
+   * Each open run's Secrets: as the hub's last answer `named` them, and when each one the proxy has
+   * the value of was set.
+   */
+  readonly #open = new Map<string, { named: Run["secrets"]; given: Map<string, string> }>();
   readonly #reading = new Set<string>();
-
   /** Why this Runner cannot give jobs Secrets, if it cannot. */
   readonly #unsupported: string | undefined;
 
@@ -126,7 +129,10 @@ export class JobSecrets {
     return placeholderOf(createHmac("sha256", this.#key).update(`${jobId}:${name}`).digest("hex"));
   }
 
-  /** Reads the values of `run`'s Secrets and opens the way for them; nothing for a run with none. */
+  /**
+   * Reads the values of `run`'s Secrets and opens the way for them; nothing for a run with none. A
+   * deleted one has its variable too, which serves once it is set again.
+   */
   open(run: Run): Effect.Effect<RunSecrets | undefined, HubRequestFailed> {
     if (run.secrets.length === 0) return Effect.succeed(undefined);
     // The hub sends such a Runner none, but it may hold one from before it was started anew with
@@ -139,13 +145,13 @@ export class JobSecrets {
         }),
       );
     }
-    this.#given.set(run.runId, new Map());
+    this.#open.set(run.runId, { named: run.secrets, given: new Map() });
     return this.#give(run).pipe(
       Effect.map((secrets) => ({
         variables: Object.fromEntries(
-          secrets.map(({ name }) => [name, this.#placeholder(run.jobId, name)]),
+          run.secrets.map(({ name }) => [name, this.#placeholder(run.jobId, name)]),
         ),
-        note: noteOn(secrets),
+        note: noteOn(run.secrets, secrets),
         sandbox: {
           wrap: async (dirs, readable, signal) => {
             const { rpc } = await this.#started();
@@ -168,15 +174,15 @@ export class JobSecrets {
    * before it serves until then.
    */
   update(run: Run): void {
-    const given = this.#given.get(run.runId);
-    if (!given) return;
-    const now = new Map(run.secrets.map(({ name, setAt }) => [name, setAt]));
-    for (const name of given.keys()) {
-      if (now.has(name)) continue;
-      given.delete(name);
-      this.#forget(run.jobId, name);
+    const open = this.#open.get(run.runId);
+    if (!open) return;
+    open.named = run.secrets;
+    for (const { name, setAt } of run.secrets) {
+      if (setAt === null && open.given.delete(name)) this.#forget(run.jobId, name);
     }
-    const changed = run.secrets.some(({ name, setAt }) => given.get(name) !== setAt);
+    const changed = run.secrets.some(
+      ({ name, setAt }) => setAt !== null && open.given.get(name) !== setAt,
+    );
     if (!changed || this.#reading.has(run.runId)) return;
     this.#reading.add(run.runId);
     Effect.runFork(
@@ -191,8 +197,8 @@ export class JobSecrets {
 
   /** Forgets the Secrets of a run that has closed. */
   close(run: { jobId: string; runId: string }): void {
-    for (const name of this.#given.get(run.runId)?.keys() ?? []) this.#forget(run.jobId, name);
-    this.#given.delete(run.runId);
+    for (const name of this.#open.get(run.runId)?.given.keys() ?? []) this.#forget(run.jobId, name);
+    this.#open.delete(run.runId);
   }
 
   /** Stops the worker, once the jobs have closed. */
@@ -217,7 +223,7 @@ export class JobSecrets {
 
   /**
    * Reads the run's Secrets from the hub and gives the proxy their values, in place of those it had.
-   * A run that closed during the read is given nothing.
+   * A run that closed during the read is given nothing, and none a Secret deleted during it.
    */
   #give({ jobId, runId }: Run): Effect.Effect<readonly JobSecret[], HubRequestFailed> {
     return requestHub((signal) => this.#hubHttp.readJobSecrets({ id: jobId }, { signal }), {
@@ -228,14 +234,14 @@ export class JobSecrets {
         Effect.promise(async () => {
           const { rpc } = await this.#started();
           // From here on nothing waits, so no close or update comes between.
-          const given = this.#given.get(runId);
-          if (!given) return;
-          const read = new Map(secrets.map((secret) => [secret.name, secret]));
-          for (const name of new Set([...given.keys(), ...read.keys()])) {
-            void rpc.grant(this.#placeholder(jobId, name), read.get(name));
+          const open = this.#open.get(runId);
+          if (!open) return;
+          open.given.clear();
+          for (const { name, setAt } of open.named) {
+            const secret = setAt === null ? undefined : secrets.find((read) => read.name === name);
+            void rpc.grant(this.#placeholder(jobId, name), secret);
+            if (secret) open.given.set(name, secret.setAt);
           }
-          given.clear();
-          for (const { name, setAt } of secrets) given.set(name, setAt);
         }),
       ),
     );
@@ -243,10 +249,12 @@ export class JobSecrets {
 }
 
 /** What the agent is told of its Secrets: how each is used, and never its placeholder. */
-function noteOn(secrets: readonly JobSecret[]) {
-  const each = secrets.map(
-    ({ name, hosts, header }) =>
-      `\`$${name}\` for ${hosts.join(" and ")}, in the \`${header}\` header`,
-  );
+function noteOn(named: Run["secrets"], secrets: readonly JobSecret[]) {
+  const each = named.map(({ name }) => {
+    const secret = secrets.find((read) => read.name === name);
+    return secret
+      ? `\`$${name}\` for ${secret.hosts.join(" and ")}, in the \`${secret.header}\` header`
+      : `\`$${name}\`, which is deleted and serves nowhere`;
+  });
   return `You have credentials, each in an environment variable that holds a placeholder: ${each.join("; ")}. Use the variable as you would the credential itself, in a command or a tool's own settings. The real one takes its place on the way out, only over HTTPS, only to those hosts and only in that header. Elsewhere the request is refused.`;
 }

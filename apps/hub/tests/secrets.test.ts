@@ -1,5 +1,5 @@
 import type { RunRef } from "contract";
-import { afterAll, assert, beforeAll, expect, inject, test } from "vite-plus/test";
+import { afterAll, assert, beforeAll, describe, expect, inject, test } from "vite-plus/test";
 
 import { startHttpsService } from "../../runner/tests/https-service.ts";
 import { openDatabase } from "../src/db/database.ts";
@@ -82,6 +82,10 @@ test("a job waits for its Secrets and a Runner that gives them, which alone read
   const owner = system.owner();
   await owner.secrets.set({ ...GITHUB, value: VALUE });
   const offering = await system.offerModels();
+  // One that gives Secrets, but offers no model.
+  const modelless = await system.connectRunner();
+  const capabilities = { runnerVersion: "0.0.0", extensions: [], secrets: true };
+  await protocolClient(modelless.socket).request("hello", { name: "other", capabilities }, 10_000);
   const { client } = await system.createApiKey({ permissions: USING });
   const id = (await submit(client)).jobs[0]?.job.id ?? "";
   const blockedBy = async () => (await client.jobs.get({ id })).blockedBy;
@@ -92,7 +96,6 @@ test("a job waits for its Secrets and a Runner that gives them, which alone read
   const sync = (free: number, held: RunRef[] = []) =>
     runner.request("sync", { held, free, availableModels: SCRIPTED_MODELS }, 10_000);
   expect((await sync(1)).runs).toEqual([]);
-  const capabilities = { runnerVersion: "0.0.0", extensions: [], secrets: true };
   await runner.request("hello", { name: "giver", capabilities }, 10_000);
   await owner.secrets.delete({ name: GITHUB.name });
   expect(await blockedBy()).toBe("secretMissing");
@@ -105,13 +108,16 @@ test("a job waits for its Secrets and a Runner that gives them, which alone read
   const api = system.runnerClient({ "x-api-key": key });
   const given = { ...GITHUB, header: "authorization", setAt: run?.secrets[0]?.setAt };
   expect(await api.readJobSecrets({ id })).toEqual([{ ...given, value: VALUE }]);
-  const other = await system.connectRunner();
+  const answer = await fetch(new URL(`/jobs/${id}/secrets`, system.url()), {
+    headers: { "x-api-key": key },
+  });
+  expect(answer.headers.get("cache-control")).toBe("no-store");
   await expect(
-    system.runnerClient({ "x-api-key": other.key }).readJobSecrets({ id }),
+    system.runnerClient({ "x-api-key": modelless.key }).readJobSecrets({ id }),
   ).rejects.toMatchObject({ code: "NOT_FOUND" });
-  other.socket.close(1000);
+  modelless.socket.close(1000);
 
-  // A rotation shows in the next answer, and a deletion takes the Secret from it.
+  // A rotation and a deletion show in the next answer.
   const held = [{ jobId: id, runId: run?.runId ?? "" }];
   await owner.secrets.set({ ...GITHUB, value: "rotated" });
   const [rotated] = (await sync(0, held)).runs;
@@ -119,28 +125,27 @@ test("a job waits for its Secrets and a Runner that gives them, which alone read
   expect(read).toMatchObject({ value: "rotated", setAt: rotated?.secrets[0]?.setAt });
   expect(read?.setAt).not.toBe(given.setAt);
 
-  // As after the hub's own key was replaced. The Runner then fails the job with these words.
-  await using db = openDatabase(inject("databaseUrl"));
-  const encryptedValue = "00".repeat(40);
-  await db.withSchema("elflodge").updateTable("secret").set({ encryptedValue }).execute();
-  await expect(api.readJobSecrets({ id })).rejects.toMatchObject({
-    code: "CONFLICT",
-    message: expect.stringContaining("GITHUB_TOKEN cannot be decrypted"),
-  });
-
   await owner.secrets.delete({ name: GITHUB.name });
-  expect((await sync(0, held)).runs).toMatchObject([{ jobId: id, secrets: [] }]);
+  expect((await sync(0, held)).runs).toMatchObject([
+    { jobId: id, secrets: [{ name: GITHUB.name, setAt: null }] },
+  ]);
   expect(await api.readJobSecrets({ id })).toEqual([]);
   socket.close(1000);
   offering.close();
 });
 
 // Elsewhere a Runner takes no job with Secrets.
-test.runIf(process.platform === "linux")(
-  "a job signs in to a service with a Secret that neither its events nor its output shows",
-  async () => {
-    const service = await startHttpsService();
-    await system.startRunner({ network: { mode: "open", exceptions: [service.exception] } });
+describe.runIf(process.platform === "linux")("with a Runner", () => {
+  let service: Awaited<ReturnType<typeof startHttpsService>>;
+  let runner: Parameters<typeof system.startRunner>[0];
+  beforeAll(async () => {
+    service = await startHttpsService();
+    runner = { network: { mode: "open", exceptions: [service.exception] } };
+    await system.startRunner(runner);
+  });
+  afterAll(() => service.close());
+
+  test("a job signs in to a service with a Secret that neither its events nor its output shows", async () => {
     await system.owner().secrets.set({ name: GITHUB.name, value: VALUE, hosts: [service.host] });
     // The service answers with the headers it was sent, whose length says which it got.
     const sent = `curl -sS -H "Authorization: Bearer $${GITHUB.name}" https://${service.host}/`;
@@ -161,7 +166,29 @@ test.runIf(process.platform === "linux")(
     const { events } = await client.jobs.events({ id });
     expect(JSON.stringify(events)).toContain("elf_secret_");
     expect(JSON.stringify(events)).not.toContain(VALUE);
-    service.close();
-  },
-  30_000,
-);
+  }, 30_000);
+
+  test("a job fails and says why when its Secret can no longer be decrypted, also one under way", async () => {
+    await system.owner().secrets.set({ ...GITHUB, value: VALUE });
+    system.model.setResponses([callTool("bash", { command: "sleep 30" })]);
+    const { client } = await system.createApiKey({ permissions: USING });
+    const id = (await submit(client)).jobs[0]?.job.id ?? "";
+    await expect
+      .poll(async () => JSON.stringify((await client.jobs.events({ id })).events))
+      .toContain("sleep 30");
+    await system.stopRunner();
+
+    // As after the hub's own key was replaced.
+    await using db = openDatabase(inject("databaseUrl"));
+    const encryptedValue = "00".repeat(40);
+    await db.withSchema("elflodge").updateTable("secret").set({ encryptedValue }).execute();
+    await system.startRunner(runner);
+    const fresh = (await submit(client)).jobs[0]?.job.id ?? "";
+    for (const failed of [id, fresh]) {
+      await untilStatus(client, failed, "failed", 20_000);
+      expect(await client.jobs.get({ id: failed })).toMatchObject({
+        failure: { message: expect.stringContaining("GITHUB_TOKEN cannot be decrypted") },
+      });
+    }
+  }, 60_000);
+});

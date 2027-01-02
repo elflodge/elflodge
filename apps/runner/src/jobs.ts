@@ -491,22 +491,27 @@ export class JobRunner {
               yield* ready;
               // The values are held in memory alone, so a restarted Runner reads them again too.
               yield* Effect.addFinalizer(() => Effect.sync(() => settings.secrets.close(ref)));
+              let secretsRefused: string | undefined;
               const runSecrets = yield* settings.secrets.open(run).pipe(
-                Effect.map(Option.some),
-                // While the hub cannot answer, the job may still carry on, so it is not failed: the
-                // run is dropped, and the hub's next answer, which lists it again, tries again.
                 Effect.catchTag("HubRequestFailed", ({ reason, transient }) =>
                   Effect.logError("A job's Secrets could not be read", reason).pipe(
-                    Effect.andThen(transient ? Effect.sync(dropRun) : runFaulted(reason)),
-                    Effect.as(Option.none()),
+                    Effect.andThen(
+                      Effect.sync(() => {
+                        // While the hub cannot answer, the job may still carry on, so it is not
+                        // failed: the hub's next answer, which lists it again, tries again.
+                        if (transient) dropRun();
+                        secretsRefused = reason;
+                      }),
+                    ),
+                    Effect.as(undefined),
                   ),
                 ),
               );
-              if (Option.isNone(runSecrets)) return;
+              if (held.ended) return;
               const runAgent = yield* openJob(ref.jobId, content, {
                 ...settings,
                 runId: ref.runId,
-                runSecrets: runSecrets.value,
+                runSecrets,
                 runTimeoutSeconds: run.runTimeoutSeconds,
                 modelBudgetUsd: run.modelBudgetUsd,
                 openedBefore,
@@ -517,8 +522,10 @@ export class JobRunner {
                   held.journal = journal;
                 },
               });
+              // Failed only now: a job that had started reports what its journal holds first.
+              if (secretsRefused !== undefined) yield* runFaulted(secretsRefused);
               changed();
-              yield* runAgent;
+              if (secretsRefused === undefined) yield* runAgent;
             }),
           )
           .pipe(

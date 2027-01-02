@@ -14,7 +14,7 @@ export const MAX_BATCH_SECRETS = 50;
  * with a placeholder.
  */
 const RESERVED_NAMES =
-  /^(?:PATH|HOME|SHELL|USER|LOGNAME|LANG|LANGUAGE|TZ|TMPDIR|LC_.*|LD_.*|DYLD_.*|NODE_OPTIONS|(?:.*_)?CA_(?:BUNDLE|CERTS|FILE)|SSL_CERT_(?:FILE|DIR)|(?:.*_)?PROXY|ELFLODGE_.*|PI_ENV_.*)$/;
+  /^(?:PATH|HOME|SHELL|USER|LOGNAME|LANG|LANGUAGE|TZ|TMPDIR|SANDBOX_RUNTIME|LC_.*|LD_.*|DYLD_.*|NODE_OPTIONS|(?:.*_)?CA_(?:BUNDLE|CERTS|FILE)|SSL_CERT_(?:FILE|DIR)|(?:.*_)?PROXY|ELFLODGE_.*|PI_ENV_.*)$/;
 
 /** A Secret's name: the environment variable jobs find it under. */
 export const secretNameSchema = z.string().check(
@@ -35,8 +35,9 @@ export const secretHostSchema = z.string().check(
   z.refine((host) => {
     const url = URL.parse(`https://${host}`);
     // `URL` lowers the case, drops `:443` and reads a path or a user apart from the host, so only
-    // a host written the one way requests are compared by comes back unchanged.
-    return url !== null && url.host === host && !host.includes("*");
+    // a host written the one way requests are compared by comes back unchanged. It keeps a final
+    // dot, which requests lose.
+    return url !== null && url.host === host && !/\*|\.(?::|$)/.test(host);
   }, "Expected a host in lower case, such as `api.github.com` or `git.example.com:8443`, without `https://`, a path or a wildcard"),
 );
 
@@ -54,7 +55,7 @@ export const DEFAULT_SECRET_HEADER = "authorization";
 
 /** Headers that frame or route a request, so none carries a credential. */
 const FRAMING_HEADERS =
-  /^(?:host|connection|content-.*|expect|te|trailer|transfer-encoding|upgrade|proxy-.*)$/;
+  /^(?:host|connection|content-.*|expect|keep-alive|te|trailer|transfer-encoding|upgrade|proxy-.*)$/;
 
 /**
  * The one header a Secret is sent in. Services repeat other headers in their answers, such as a

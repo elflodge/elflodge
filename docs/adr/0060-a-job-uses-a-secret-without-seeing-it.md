@@ -16,7 +16,7 @@ Jobs need credentials to open a pull request, install a private package or call 
 
 Owners and admins set and delete Secrets. Every member may name any of them in a Batch, as every member may submit (ADR 0045). An API key needs `secret:use` to create a Batch that names Secrets or to add a job to one, and `secret:set` to change them. A Batch names Secrets by name, so replacing one reaches queued and running jobs, and a Secret deleted and added again serves the Batches that named it.
 
-The hub's every answer to a Runner lists each job's Secrets and when each was set. The Runner reads a changed one again and forgets a deleted one. One that is cut off from the hub keeps what it has until it reconnects.
+The hub's every answer to a Runner lists each job's Secrets and when each was set. The Runner reads a changed one again and forgets a deleted one, whose variable stays and serves again once a Secret of that name is set. One that is cut off from the hub keeps what it has until it reconnects, so a credential that must stop at once is revoked at its service.
 
 A queued job waits, and says why, while one of its Secrets is missing or no Runner can give it. A Runner cannot without a sandbox, with `RUNNER_NETWORK=none`, outside Linux, where it is untested, or behind an operator's proxy, as sandbox-runtime dials past that for the HTTPS it opens (anthropics/sandbox-runtime#744).
 

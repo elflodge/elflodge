@@ -30,6 +30,13 @@ test("an owner adds, replaces and deletes a Secret, whose value the page does no
   const listed = page.getByRole("list", { name: "Secrets" });
   await expect.element(listed).toMatchTextContent("github.com, api.github.com");
 
+  // Adding never replaces, which would reach jobs that use the Secret.
+  await page.getByRole("button", { name: "Add a Secret" }).click();
+  const name = dialog.getByRole("textbox", { name: "Name" });
+  await name.fill("GITHUB_TOKEN");
+  await expect.element(name).toBeInvalid();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
   // Replacing starts from what is stored, except the value, which the hub never gives back.
   await page.getByRole("button", { name: "Replace GITHUB_TOKEN" }).click();
   await expect

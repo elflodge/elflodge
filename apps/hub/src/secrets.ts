@@ -10,18 +10,16 @@ import {
   type BatchRow,
   type Database,
   type JobId,
-  type JobRow,
   type OrganizationId,
   type RunnerId,
   type RunnerRow,
   SecretName,
 } from "./db/types.ts";
-import { connectedOf } from "./runners.ts";
+import { runnersOffering } from "./models.ts";
 
 // The Organization's Secrets (ADR 0060). A value is encrypted as Better Auth encrypts what it
-// stores, under its own key, `BETTER_AUTH_SECRET`.
-// It is decrypted only for the Runner its job is placed on. A deployment serves one Organization, so
-// the table's every row is its own.
+// stores, under its own key, `BETTER_AUTH_SECRET`. It is decrypted only for the Runner its job is
+// placed on. A deployment serves one Organization, so the table's every row is its own.
 
 const SECRET_COLUMNS = ["name", "hosts", "header", "setAt"] as const;
 
@@ -115,9 +113,16 @@ function secretsNamed(names: Expression<BatchRow["secrets"]>) {
     .orderBy("secret.name");
 }
 
-/** What a run tells its Runner of its Secrets (`Run["secrets"]`): which, and when each was set. */
+/** What a run tells its Runner of the Secrets `names` (`Run["secrets"]`). */
 export function runSecretsOf(names: Expression<BatchRow["secrets"]>) {
-  return jsonArrayFrom(secretsNamed(names).select(["secret.name", "secret.setAt"]));
+  const named = sql<{ name: SecretName }>`unnest(${names})`.as<"named">(sql`named(name)`);
+  return jsonArrayFrom(
+    expressionBuilder<Database>()
+      .selectFrom(named)
+      .leftJoin("secret", "secret.name", "named.name")
+      .select(["named.name", "secret.setAt"])
+      .orderBy("named.name"),
+  );
 }
 
 /** Whether one of the Secrets a Batch names has been deleted. */
@@ -154,20 +159,15 @@ export function givesSecrets(
   );
 }
 
-/** Whether no Runner connected at `now` that may take the job can give jobs Secrets. */
+/** Whether none of the Runners that offer the job its model (`runnersOffering`) gives jobs Secrets. */
 export function secretsUnsupported(
-  runnerId: Expression<JobRow["runnerId"]>,
+  job: Parameters<typeof runnersOffering>[0],
   now: Date,
 ): Expression<SqlBool> {
   const eb = expressionBuilder<Database>();
   return eb.not(
     eb.exists(
-      eb
-        .selectFrom("runner as r")
-        .select("r.id")
-        .where((where) => connectedOf(where.ref("r.lastSeenAt"), now))
-        .where((where) => where.or([where(runnerId, "is", null), where("r.id", "=", runnerId)]))
-        .where((where) => givesSecrets(where.ref("r.capabilities"))),
+      runnersOffering(job, now).where((where) => givesSecrets(where.ref("r.capabilities"))),
     ),
   );
 }
@@ -214,7 +214,7 @@ export function readJobSecrets(runnerId: RunnerId, jobId: JobId) {
             value === undefined
               ? Effect.fail(
                   new SecretUnreadable({
-                    message: `The Secret ${secret.name} cannot be decrypted, as the hub's BETTER_AUTH_SECRET was replaced since it was set. Set it again, then resume the job.`,
+                    message: `The Secret ${secret.name} cannot be decrypted, as the hub's BETTER_AUTH_SECRET was replaced since it was set. Set it again.`,
                   }),
                 )
               : Effect.succeed({ ...secret, value }),
