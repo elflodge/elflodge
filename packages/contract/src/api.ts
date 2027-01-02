@@ -23,6 +23,7 @@ import {
   labelValueSchema,
   MAX_BATCH_ID_LENGTH,
   MAX_FILE_BYTES,
+  MAX_LABEL_LENGTH,
   MAX_LABELS,
   modelBudgetUsdSchema,
   modelSchema,
@@ -35,6 +36,7 @@ import {
   uniqueBy,
   uploadRequestShape,
 } from "./job.ts";
+import { LABEL_KEY } from "./patterns.ts";
 import { byAnyone, byKeyOrMember, byMember, forAnyone, forMembers, NotFound } from "./procedure.ts";
 import {
   failureSchema,
@@ -553,7 +555,7 @@ export const jobSubmissionSchema = z
     labels: z._default(
       labelsSchema.check(
         z.describe(
-          `Labels to find the job, group it and attribute its cost by, by key, such as \`{ "customer": "acme" }\`, beside its Batch's, which they win over where both name a key; none by default. Keys follow Kubernetes's label key syntax; values are any text of at most 256 characters, kept exactly as given. At most ${MAX_LABELS}, the Batch's and the job's own together.`,
+          `Labels to find the job, group it and attribute its cost by, by key, such as \`{ "customer": "acme" }\`, beside its Batch's, which they win over where both name a key; none by default. Keys are any text without \`[\` or \`]\`, values any text, each of at most ${MAX_LABEL_LENGTH} characters, kept exactly as given. At most ${MAX_LABELS}, the Batch's and the job's own together.`,
         ),
       ),
       {},
@@ -601,7 +603,7 @@ export const batchCreationSchema = z
     labels: z._default(
       labelsSchema.check(
         z.describe(
-          `Labels every job of the Batch gets, beside its own, which win where both name a key; none by default. Keys follow Kubernetes's label key syntax; values are any text of at most 256 characters, kept exactly as given. A job has at most ${MAX_LABELS} labels, the Batch's and its own together, so a job whose own labels take it past that is refused.`,
+          `Labels every job of the Batch gets, beside its own, which win where both name a key; none by default. Keys are any text without \`[\` or \`]\`, values any text, each of at most ${MAX_LABEL_LENGTH} characters, kept exactly as given. A job has at most ${MAX_LABELS} labels, the Batch's and its own together, so a job whose own labels take it past that is refused.`,
         ),
       ),
       {},
@@ -835,8 +837,9 @@ export type JobEventsPage = z.infer<typeof jobEventsPageSchema>;
 export const MAX_USAGE_DAYS = 400;
 
 const usageDaysPattern = new RegExp(`^([1-9][0-9]{0,${String(MAX_USAGE_DAYS).length - 1}})d$`);
-const usageMonthPattern =
-  /^(?:000[1-9]|00[1-9][0-9]|0[1-9][0-9]{2}|[1-9][0-9]{3})-(?:0[1-9]|1[0-2])$/;
+
+/** A calendar day, as `YYYY-MM-DD`. */
+const dateSchema = z.iso.date();
 
 /** Read a rolling number of UTC days or a calendar month in the wire format of `period`. */
 export function parseUsagePeriod(value: string) {
@@ -844,7 +847,7 @@ export function parseUsagePeriod(value: string) {
   if (days) {
     const count = Number(days[1]);
     if (count <= MAX_USAGE_DAYS) return { kind: "days" as const, days: count };
-  } else if (usageMonthPattern.test(value)) {
+  } else if (!value.startsWith("0000") && z.safeParse(dateSchema, `${value}-01`).success) {
     return { kind: "month" as const, month: value };
   }
   return undefined;
@@ -852,17 +855,19 @@ export function parseUsagePeriod(value: string) {
 
 export const USAGE_PERIOD_ERROR = `Must be 1d through ${MAX_USAGE_DAYS}d or a calendar month as YYYY-MM, from year 0001`;
 
-export const usagePeriodSchema = z.string().check(
-  z.refine((value) => parseUsagePeriod(value) !== undefined, {
-    error: USAGE_PERIOD_ERROR,
-  }),
-  z.meta({ anyOf: [{ pattern: usageDaysPattern.source }, { pattern: usageMonthPattern.source }] }),
-);
+export const usagePeriodSchema = z
+  .string()
+  .check(z.refine((value) => parseUsagePeriod(value) !== undefined, USAGE_PERIOD_ERROR));
 
-/** A calendar day, as `YYYY-MM-DD`. */
-const dateSchema = z.iso.date();
-
-const usageLabelGroupingSchema = z.templateLiteral(["label:", labelKeySchema]);
+// The whole key is checked apart, as a template literal keeps only its parts' patterns.
+const usageLabelGroupingSchema = z
+  .templateLiteral(["label:", z.string().check(z.regex(LABEL_KEY))])
+  .check(
+    z.refine(
+      (value) => z.safeParse(labelKeySchema, value.slice("label:".length)).success,
+      "Must be `label:` and a label key",
+    ),
+  );
 
 /**
  * What a read of usage groups it by: the jobs' Batch, who submitted them, the Runner each was

@@ -1,9 +1,7 @@
 export * from "./api.ts";
 export {
   BATCH_ID_PATTERN,
-  LABEL_KEY_PATTERN,
   MAX_BATCH_ID_LENGTH,
-  MAX_LABEL_NAME_LENGTH,
   type Artifact,
   artifactPathSchema,
   type AvailableModels,
@@ -16,6 +14,7 @@ export {
   MAX_ARTIFACTS,
   MAX_ARTIFACTS_BYTES,
   MAX_FILE_BYTES,
+  MAX_LABEL_LENGTH,
   MAX_LABELS,
   type JsonValue,
   jsonTextSchema,

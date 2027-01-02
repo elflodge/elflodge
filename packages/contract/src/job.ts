@@ -3,6 +3,8 @@ import { MODEL_THINKING_LEVELS } from "@earendil-works/pi-ai/providers/model-sch
 import isValidFilename from "valid-filename";
 import * as z from "zod/mini";
 
+import { LABEL_KEY } from "./patterns.ts";
+
 // What a job is made of, as a caller submits it and as a Runner receives it: the same schemas on
 // both sides, so neither can drift from the other.
 
@@ -134,9 +136,9 @@ export const MAX_FILE_BYTES = 100 * 1024 * 1024;
  * Stored content's identity: `sha256:` and the SHA-256 of its bytes as lowercase hex, the algorithm
  * written in the value, as OCI's digests and Git LFS's pointers write it.
  */
-export const digestSchema = z
-  .string()
-  .check(z.regex(/^sha256:[0-9a-f]{64}$/, "Must be `sha256:` and 64 lowercase hexadecimal digits"));
+export const digestSchema: z.ZodMiniType<string, string> = z
+  .templateLiteral(["sha256:", z.hash("sha256")], "Must be `sha256:` and 64 hexadecimal digits")
+  .check(z.toLowerCase());
 
 /** How many bytes a file holds: at most `MAX_FILE_BYTES`, refused in the unit a person reads. */
 export const fileSizeBytesSchema = z
@@ -343,36 +345,20 @@ export const batchIdSchema = z
     z.regex(BATCH_ID_PATTERN, "Must be letters, digits, `_` and `-`, not beginning with `-`"),
   );
 
-/** The longest name a label key has after its optional prefix, as in Kubernetes. */
-export const MAX_LABEL_NAME_LENGTH = 63;
+/** The most characters a label's key has, and its value. */
+export const MAX_LABEL_LENGTH = 256;
 
-// Shared with the dashboard input, whose HTML pattern uses Unicode sets. The name's first and last
-// characters are outside its repeated middle.
-export const LABEL_KEY_PATTERN = new RegExp(
-  String.raw`^(?:(?=.{1,253}\/)[a-z0-9](?:[\-a-z0-9]*[a-z0-9])?(?:\.[a-z0-9](?:[\-a-z0-9]*[a-z0-9])?)*\/)?[A-Za-z0-9](?:[\-_.A-Za-z0-9]{0,${MAX_LABEL_NAME_LENGTH - 2}}[A-Za-z0-9])?$`,
-  "v",
+/** A label's key: any text without square brackets, kept exactly as given, as its value is. */
+export const labelKeySchema = textSchema.check(
+  z.regex(LABEL_KEY, "Must be text without `[` or `]`, and not empty"),
+  z.maxLength(MAX_LABEL_LENGTH),
 );
-
-/**
- * A label's key, in Kubernetes's syntax, so it reads as one parameter of a list's
- * `labels[key]=value` filter: a name of at most 63 characters, beginning and ending with a letter or
- * digit, with `-`, `_` and `.` between, optionally behind a DNS subdomain prefix and `/`, such as
- * `customer` or `example.com/team`.
- */
-export const labelKeySchema = z
-  .string()
-  .check(
-    z.regex(
-      LABEL_KEY_PATTERN,
-      `Must be a name of at most ${MAX_LABEL_NAME_LENGTH} letters, digits, \`-\`, \`_\` and \`.\`, beginning and ending with a letter or digit, optionally behind a DNS subdomain and \`/\``,
-    ),
-  );
 
 /**
  * A label's value: any Unicode text of at most 256 characters, which Zod counts as code points, kept
  * exactly as given, without trimming, case folding or normalization.
  */
-export const labelValueSchema = textSchema.check(z.maxLength(256));
+export const labelValueSchema = textSchema.check(z.maxLength(MAX_LABEL_LENGTH));
 
 /** The most labels a job carries, its Batch's included. */
 export const MAX_LABELS = 64;

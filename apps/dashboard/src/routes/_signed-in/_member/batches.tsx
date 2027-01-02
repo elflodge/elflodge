@@ -5,7 +5,7 @@ import {
   useChildMatches,
   useLocation,
 } from "@tanstack/solid-router";
-import { batchStatusSchema, LABEL_KEY_PATTERN, MAX_LABEL_NAME_LENGTH } from "contract";
+import { batchStatusSchema, LABEL_KEY, MAX_LABEL_LENGTH } from "contract";
 import { createSignal } from "solid-js";
 import * as z from "zod/mini";
 
@@ -97,8 +97,9 @@ function Batches() {
           <Field label="Label key">
             <Input
               name="labelKey"
-              pattern={LABEL_KEY_PATTERN.source}
-              title={`Use a name of up to ${MAX_LABEL_NAME_LENGTH} letters, digits, hyphens, underscores or dots. Start and end with a letter or digit. An optional DNS prefix ends in a slash.`}
+              pattern={LABEL_KEY.source}
+              title="Any text without [ or ]"
+              maxlength={MAX_LABEL_LENGTH}
               defaultValue={appliedFilters().labelKey ?? ""}
               required={!!(draftValue() ?? appliedFilters().labelValue)}
             />
