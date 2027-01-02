@@ -44,13 +44,10 @@ import {
   runnerCapabilitiesSchema,
 } from "./runner-protocol.ts";
 import {
-  DEFAULT_SECRET_HEADER,
-  secretHeaderSchema,
-  secretHostsSchema,
   secretNameSchema,
   secretNamesSchema,
   secretSchema,
-  secretValueSchema,
+  secretSettingSchema,
 } from "./secret.ts";
 
 /** A Runner as the hub reports it. */
@@ -1279,14 +1276,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
         }),
         ...byKeyOrMember({ secret: ["set"] }),
       )
-      .input(
-        z.strictObject({
-          name: secretNameSchema,
-          value: secretValueSchema,
-          hosts: secretHostsSchema,
-          header: z._default(secretHeaderSchema, DEFAULT_SECRET_HEADER),
-        }),
-      )
+      .input(secretSettingSchema)
       .output(secretSchema),
     delete: forMembers
       .errors({ [NotFound.code]: NotFound })

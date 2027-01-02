@@ -39,6 +39,7 @@ import {
   MAX_FILES_PER_CHECK,
   MAX_JOBS_PER_REQUEST,
   problemOf,
+  secretSettingSchema,
   SUGGESTED_AT_ONCE,
   type OpenStatusUnknownReason,
   type StatusUnknownReason,
@@ -1414,6 +1415,11 @@ function submitBatchCommand() {
               "How hard the model thinks before it answers: a level the model has. Left out, it is the level set with the default model, if the Batch takes that model and a level was set with it, and otherwise medium, or on a model without it the next one up, or else down.",
             ),
           ),
+          secrets: agentSchema.shape.secrets.check(
+            z.describe(
+              "The names of the Secrets every job may use, such as GITHUB_TOKEN. elflodge secrets list shows them.",
+            ),
+          ),
           id: batchCreationSchema.shape.id.check(
             z.describe(
               "The Batch's ID, 1 to 100 letters, digits, _ and -, not beginning with -; one is made when left out, and printed if the command stops early or, without --wait, in the hint for following the Batch. Running the command again with it returns the same Batch and adds only the jobs it lacks.",
@@ -1513,6 +1519,7 @@ function submitBatchCommand() {
             instructions: flags.instructions,
             model,
             thinkingLevel: flags.thinking,
+            secrets: flags.secrets,
             outputContract: { schema },
           });
           if (!parsedAgent.success) {
@@ -1598,6 +1605,38 @@ function submitBatchCommand() {
     );
 }
 
+/**
+ * `secrets set`: the contract's call, with the value read from stdin, as `gh secret set` takes it: in
+ * a flag, the shell's history and the system's process list would keep it.
+ */
+function setSecretCommand() {
+  return os
+    .meta({
+      description: `${getOpenAPIMeta(apiContract.secrets.set)?.description} The value is read from stdin.`,
+      examples: [
+        'printf %s "$TOKEN" | elflodge secrets set --name GITHUB_TOKEN --hosts github.com api.github.com',
+      ],
+    })
+    .input(z.omit(secretSettingSchema, { value: true }))
+    .handler(({ input }) =>
+      runCommand(
+        Effect.gen(function* () {
+          if (process.stdin.isTTY) {
+            yield* Effect.fail(
+              new Error("Pipe the value in, so that your shell's history does not keep it"),
+            );
+          }
+          // A file or `echo` ends it with a line break, which no credential has.
+          const value = (yield* Effect.promise(() => text(process.stdin))).trim();
+          const client = yield* apiClient;
+          yield* printStep(
+            yield* hubCall((signal) => client.secrets.set({ ...input, value }, { signal })),
+          );
+        }),
+      ),
+    );
+}
+
 /** The `elflodge` command line. */
 export function elflodgeCli(version: string) {
   const commands = commandsOf(apiContract);
@@ -1622,6 +1661,7 @@ export function elflodgeCli(version: string) {
         wait: waitCommand(),
         download: downloadCommand(),
       },
+      secrets: { ...commands["secrets"], set: setSecretCommand() },
       stack: stackCommands(version),
     }),
   });

@@ -649,6 +649,7 @@ function createMissingKeys(state: State, owner: ReturnType<typeof signIn>) {
         permissions: {
           job: [...KEY_PERMISSIONS.job],
           runner: ["read"],
+          secret: [...KEY_PERMISSIONS.secret],
         },
       });
       return { ...state, apiKey: key, runnerReadKey: key };

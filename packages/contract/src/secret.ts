@@ -94,6 +94,14 @@ export const secretSchema = z
   .register(z.globalRegistry, { id: "Secret" });
 export type Secret = z.infer<typeof secretSchema>;
 
+/** A Secret as it is set. */
+export const secretSettingSchema = z.strictObject({
+  name: secretNameSchema,
+  value: secretValueSchema,
+  hosts: secretHostsSchema,
+  header: z._default(secretHeaderSchema, DEFAULT_SECRET_HEADER),
+});
+
 /** The names of the Secrets a Batch's jobs may use. */
 export const secretNamesSchema = z.array(secretNameSchema).check(
   z.maxLength(MAX_BATCH_SECRETS),
