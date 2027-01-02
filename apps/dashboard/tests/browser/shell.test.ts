@@ -43,6 +43,7 @@ test("the bar leads to the dashboard's pages, and on a phone names the current o
     Runners: "runners",
     Usage: "usage",
     "API keys": "api-keys",
+    Secrets: "secrets",
     Organization: "organization",
   };
   const links = destinations.getByRole("link");
