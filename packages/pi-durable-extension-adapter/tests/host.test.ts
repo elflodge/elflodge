@@ -35,16 +35,20 @@ import { afterAll, beforeAll, expect, onTestFinished, test } from "vite-plus/tes
 import { type ExtensionHostOptions, startExtensionHost, type WorkerExit } from "../src/host.ts";
 import { type PreparedExtensions, prepareExtensions } from "../src/prepare.ts";
 
-const fixtures = path.join(import.meta.dirname, "fixtures");
+// Relative, as an application may give a local path.
+const fixtures = path.relative(process.cwd(), path.join(import.meta.dirname, "fixtures"));
+const missingSource = path.join(fixtures, "missing");
 
-// Preparing takes most of a test's time, so one bundle holds every fixture.
+// Preparing starts a process that loads Pi and bundles: over a second, and five on a busy CI
+// machine. So the file prepares once, every fixture and a missing one, and a test of preparing
+// reads this result too.
 let bundle: PreparedExtensions;
 let bundleDir: string;
 beforeAll(async () => {
   bundleDir = await mkdtemp(path.join(tmpdir(), "pi-durable-extension-adapter-"));
   const sources = (await readdir(fixtures)).map((name) => path.join(fixtures, name));
-  bundle = await prepareExtensions({ sources, dir: bundleDir });
-  expect(bundle.failures).toEqual([]);
+  bundle = await prepareExtensions({ sources: [...sources, missingSource], dir: bundleDir });
+  expect(bundle.extensions).toHaveLength(sources.length);
 }, 30_000);
 afterAll(() => rm(bundleDir, { recursive: true, force: true }));
 
@@ -84,24 +88,11 @@ function offeredTools(messages: readonly Message[]) {
   return [...tools];
 }
 
-// It bundles in a child process, which alone can take the default five seconds on a cold start.
-test(
-  "prepare resolves a relative local path from the working directory and reports one with no extension",
-  { timeout: 20_000 },
-  async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "pi-durable-extension-adapter-"));
-    onTestFinished(() => rm(dir, { recursive: true, force: true }));
-    const missing = path.join("tests", "fixtures", "missing");
-    const prepared = await prepareExtensions({
-      sources: [path.relative(process.cwd(), path.join(fixtures, "notes")), missing],
-      dir,
-    });
-    expect(prepared.extensions).toHaveLength(1);
-    expect(prepared.failures).toEqual([
-      { source: missing, message: `No extension was found at ${path.resolve(missing)}.` },
-    ]);
-  },
-);
+test("prepare resolves relative local paths from the working directory and reports one with no extension", () => {
+  expect(preparedWith("notes").failures).toEqual([
+    { source: missingSource, message: `No extension was found at ${path.resolve(missingSource)}.` },
+  ]);
+});
 
 test("a conversation runs an extension's tools, saved entries, gate and input transform", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "pi-durable-extension-adapter-"));
