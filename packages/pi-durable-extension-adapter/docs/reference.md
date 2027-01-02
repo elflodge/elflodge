@@ -18,7 +18,7 @@ Exact behaviour, for when you need it. To get started, read the [README](../READ
 - **Keep `dir` between starts,** and use it from one process at a time. Pi reuses the packages in it while the sources stay the same.
 - **Call it once per process.** Every call builds the bundle again, in about a second, so a second call would replace the files a running host's workers load.
 - **It runs in a child process,** which takes several hundred MiB for a few extensions and gives them back when it exits.
-- **Files it writes:** each extension installed in `dir` gets an entry beside its source, `<name>.pi-durable-extension-adapter.mjs`. Everything else that is built goes in `dir/bundle`, so nothing is written beside a local extension outside `dir`.
+- **Files it writes:** each extension installed in `dir` gets an entry beside its source, `<name>.pi-durable-extension-adapter.mjs`. Everything else that is built goes in `dir/bundle`.
 - **Every extension runs on one Pi version,** the one this package pins and is tested with. `pi-ai`, `pi-agent-core`, `pi-coding-agent`, `pi-tui` and TypeBox come from that copy. A new Pi release reaches extensions through a release of this package.
 
 Extensions then run in worker threads, two at most by default. Each worker loads an extension's code once, and each conversation gets its own instance. State an extension keeps in its factory belongs to one conversation, while module-level state is shared by every conversation on the worker. In Pi, one session has the process to itself.
@@ -50,16 +50,11 @@ You can call `close` right after `submission.wait()` or `conversation.abort(cont
 
 ## Subagents and forks
 
-A conversation created from an attached one starts with its selection. It is offered the same tools, but its calls to them fail until you do one of these:
-
-- **Attach it.** Its own extensions replace the inherited ones.
-- **Give it the default selection back.** If its model comes from one of those extensions, give it one of your app's models too:
+A conversation created from an attached one, such as a subagent's, is offered the same tools, but its calls to them fail. Attach it too, or give it your default extensions back, with one of your app's models if it was using an extension's:
 
 ```ts
 await child.configure({ extensions: null, model }, context);
 ```
-
-Requests to a provider that the original's extensions serve with a [custom stream](#model-providers) fail as well, because a fork gets a provider session of its own.
 
 ## Errors and time limits
 
@@ -71,58 +66,27 @@ Requests to a provider that the original's extensions serve with a [custom strea
 
 ## When a worker exits
 
-A worker exits when an extension throws an uncaught error, calls `process.exit()` or fills the worker's heap. Your app goes on.
+A worker exits when an extension throws an uncaught error, calls `process.exit()` or fills the worker's heap. Your app goes on. Only a crash inside a native add-on ends the whole process.
 
 1. Tool calls and model requests running in the worker fail with the reason.
-2. The host opens the extensions of that worker's conversations on another worker, with `session_start` reason `resume`. What they kept in memory is lost.
-3. If they fail to open again, or `restart` is false, the conversation is **lost**: it goes on without its extensions, and their tools fail. If they handle `tool_call`, every tool call is blocked, because the host can't tell a handler that guards calls from one that only watches.
+2. The host opens the extensions of that worker's conversations on another worker, with `session_start` reason `resume`. What they kept in memory is lost, and they register their providers again.
+3. If they fail to open again, or `restart` is false, the conversation goes on without them. Their tools fail, and if they handle `tool_call`, every tool call is blocked, as in Pi when such a handler fails.
 
-To act on a lost conversation, for instance to fail a job, pass `onLost` to `attach`. The host's `onWorkerExit` gets the IDs of all reopened and lost conversations. IDs are unique only within one Harness, so with several Harnesses on one host, use `onLost`.
+To act on a conversation that lost its extensions, for instance to fail a job, pass `onLost` to `attach`.
 
-Providers that extensions registered go when the worker exits. They come back as reopened extensions register them again, and are gone for good from a lost conversation:
-
-- A request in flight fails, and pi-durable's retry policy applies. Without a retry, the run ends with reason `model_error`.
-- Until the extensions have registered again, a run that needs one of their models ends with `no_model`, or with `model_error` if other conversations still serve that provider with streams of their own.
-- A provider registered from a handler, rather than at load or in `session_start`, comes back once that handler runs again.
-- **If extensions change one of your app's providers,** such as its base URL, and no other conversation has a registration under it, the change goes too. Until it is registered again, requests can go to your app's endpoint with your app's credentials. If that must never happen, make the gateway your app's own registration, or give that provider no credentials.
-- If another conversation does have a registration under that provider, the settings stay as merged, the exited extension's endpoint and credentials included.
-- If the exited conversation had the provider's last stream while another conversation keeps settings alone under it, the reopened stream is refused until that other conversation closes.
+If an extension points one of your app's providers at a gateway, requests can go to your app's own endpoint until the extension is back. If they must not, register the gateway in your app instead.
 
 ## Model providers
 
-Extensions can add models, or change a provider's settings such as its base URL, when you give `Harness.open` and `host.attach` the same Pi `ModelRuntime` as `models`.
+Extensions can add models, or change a provider's settings such as its base URL, when you give `Harness.open` and `host.attach` the same Pi `ModelRuntime` as `models`. With other `models`, `registerProvider` throws and the rest of the extension works.
 
-With other `models`, such as `builtinModels()`, tools and events work as before and `registerProvider` throws. At load, that error is in `extensions.errors` and the extension keeps the rest. Later, in a handler or after a worker exit, it goes to `onError`.
+A provider can use one of Pi's built-in APIs, whose requests are made in your app, or its own `streamSimple` function, which runs in the worker and can keep a query open across tool calls. Cancelling a run cancels its requests.
 
-A provider can use one of Pi's built-in APIs, whose requests are made in your app, or its own `streamSimple` function. That custom stream runs in the worker, in the conversation that registered it, so it can keep a query open across tool calls. Cancelling a run cancels its requests, including a query kept open while a tool runs.
+**Conversations on one `ModelRuntime` share its providers.** If one extension changes a provider's URL or credentials, another conversation's next request uses them too. When conversations need settings of their own, give each its own Harness and `ModelRuntime`.
 
-### Providers are shared
-
-Conversations on one `ModelRuntime` share provider settings and model lists. **If one extension changes a provider's URL or credentials, another conversation's next request can send its prompt there.** A registration with a `models` list replaces the list for everyone. That happens again when an extension opens in a conversation attached later, or reopens after a worker exit. A conversation whose model is gone ends its next run with `no_model`.
-
-When conversations need settings of their own, give each its own Harness and `ModelRuntime`.
-
-### Your app's own providers
-
-- Configure them before attaching extensions.
-- An extension that registers one of their names replaces it for every conversation. Yours is back when the last attachment that registered it closes.
-- A provider added with `registerNativeProvider` can't be replaced: the extension's registration is refused.
-- To take a provider back while extensions have it, unregister it and then register it in full. A partial registration merges into the extensions' one, custom stream included. Later registrations by extensions under that name then throw, and when they close, the provider stays as your app left it.
-
-### Writing an extension that registers a provider
-
-- **Give a provider with a custom stream a name of its own.** A conversation that didn't register the stream fails its requests to the provider's models of that API with "No attached conversation … has a stream registered". Models of another API go to Pi's stream for that API.
-- **With a custom stream, guard registration with `ctx.modelRegistry.getProvider(name)`.** It shows a custom stream only to the conversation that registered it. `find` and `getAll` also list other conversations' models, so an extension guarded by them skips registering and its requests fail.
-- **With settings alone, register unconditionally.** A guard would find another conversation's registration, and that one goes when its conversation closes.
-- **Streams and settings-only registrations don't mix under one name.** Adding a stream to a provider another conversation registered with settings alone throws, unless an extension's stream already serves it. In the other order, the settings-only conversation's requests fail until the last conversation with a stream closes. Your app's own stream for that API then serves them, or else Pi's built-in one, with the settings merged so far. If neither implements the API, requests fail with "No API provider registered".
-
-### If your app calls the runtime itself
-
-- Pass the conversation's provider session ID as `sessionId`, so the request reaches its stream. Read it with `harness.snapshot(ProviderDoc, conversationId, context)`.
-- `onPayload`, `onResponse` and `onProviderStreamEvent` reach a custom stream. A `fetch` function can't, and the request fails. The telemetry object stays in your app.
-- Pass a signal, and abort it when the exchange and all its tool rounds are done. Outside a run, a stream's open query is held until then, or until the conversation closes or its worker exits. During a run it ends with the run, unless the run has answered and only its `afterRun` tasks are left.
-
-Closing a conversation's extensions ends such queries and withdraws their providers before `session_shutdown` runs.
+- Configure your app's providers before attaching. An extension that registers one of their names replaces it until the last conversation that registered it closes. One added with `registerNativeProvider` can't be replaced.
+- An extension with its own `streamSimple` should use a provider name of its own, and register it in every conversation. To check first, use `ctx.modelRegistry.getProvider(name)`: `find` and `getAll` also show other conversations' models.
+- If your app calls the runtime itself, pass the conversation's provider session ID as `sessionId`, and a signal that you abort once the exchange is done. Read the ID with `harness.snapshot(ProviderDoc, conversationId, context)`.
 
 ## Pi APIs
 
@@ -130,7 +94,7 @@ Pi's own loader and runner load extensions and call their handlers, so handler o
 
 ### Tools
 
-- `registerTool` works, with `prepareArguments`, `executionMode`, `exposure`, `defaultActive`, `promptSnippet` and `promptGuidelines`. Cancelling a call cancels it in the extension too. Tools, like event handlers, can be registered after loading.
+- `registerTool` works, with `prepareArguments`, `executionMode`, `exposure`, `defaultActive`, `promptSnippet` and `promptGuidelines`. Cancelling a call cancels it in the extension too. Tools can be registered after loading.
 - Tools that Pi wouldn't activate at registration are deferred.
 - pi-durable validates arguments before `prepareArguments` runs. Arrays and objects sent as JSON text are parsed first, but a `prepareArguments` that renames fields or fills in required ones can't rescue arguments that fail validation.
 - `tool_call` and `tool_result` run for every tool call, your app's tools included, and can block a call or change its arguments or result. `tool_result` also runs for calls pi-durable rejects, such as an unknown tool, where Pi doesn't.
@@ -143,7 +107,6 @@ Pi's own loader and runner load extensions and call their handlers, so handler o
 - `sendMessage`, `sendUserMessage`, `ctx.compact()` and `ctx.abort()` act on the conversation. `sendUserMessage` goes through the `input` handlers, with source `extension`.
 - While the conversation is busy, `sendUserMessage`, or `sendMessage` with `triggerTurn`, steers the run with `deliverAs: "steer"` and is queued as a follow-up otherwise. `sendMessage` without `triggerTurn` is written to the conversation and starts nothing.
 - What is sent after `close` is dropped.
-- `input` handlers are told `streamingBehavior` only while a run is under way.
 
 ### Requests and models
 
@@ -151,52 +114,24 @@ Pi's own loader and runner load extensions and call their handlers, so handler o
 - `ctx.model`, `setModel`, `getThinkingLevel`, `setThinkingLevel`, `model_select` and `thinking_level_select` work as in Pi. `setModel` switches only to a model with credentials.
 - `ctx.modelRegistry` has `find`, `getAll`, `getAvailable`, `getProvider`, `hasConfiguredAuth`, `getApiKeyAndHeaders`, `getProviderAuth` and `getApiKeyForProvider`. `getProvider` gives the ID, name and base URL.
 - `registerProvider(name, config)` and `unregisterProvider(name)` work as [Model providers](#model-providers) says.
-- `ctx.getContextUsage()` measures the context as pi-durable does to decide when to compact. On a new conversation and right after a compaction, its tokens are unknown until the next request. After a change to the system prompt or tools, it reads low until then.
+- `ctx.getContextUsage()` measures the context as pi-durable does to decide when to compact. On a new conversation and right after a compaction, its tokens are unknown until the next request.
 
 ### Runs
 
-pi-durable has no hook where a run starts, so `before_agent_start` and `agent_start` run once per run, at its first request.
-
-**At the start:**
-
-- `before_agent_start` gets the first input that started the run as the prompt, or as a custom message when an extension sent it with `triggerTurn`.
-- They don't run again when the run goes on after an answer. A run your app continues after a failure, without new input, gets `agent_start` only, as in Pi.
+- `before_agent_start` and `agent_start` run once per run, at its first request. A run your app continues after a failure gets `agent_start` only, as in Pi.
 - A follow-up placed after an answer starts a run of its own. In Pi it stays in the same one.
-- `sections`, `appendSystemPrompt` and `promptGuidelines` are added to each of the run's requests, also after a restart. A section name Pi rejects is left out and reported to `onError`, where Pi fails the run.
-- A returned `systemPrompt` is ignored, because pi-durable builds the prompt. In `before_agent_start` handlers, `event.systemPrompt` and `ctx.getSystemPrompt()` show the prompt Pi would build. Elsewhere `ctx.getSystemPrompt()` is empty.
-- A returned message goes with the first request and is saved after its answer. A changed `selectedTools` applies from the next request.
-
-**Turns:** `turn_start`, `message_end` and `turn_end` are for watching; what handlers return is ignored. `message_end` is for the model's messages only. Every response has a turn, a failed attempt's included. One that calls no tool ends its turn before it is saved, so its `turn_end` has no entry ID.
-
-**At the end:**
-
-- `agent_end` and `agent_settled` follow every run, including one that failed or was aborted before its first request and so had no `agent_start`. What handlers return is ignored.
-- A failed or aborted run's messages end in one with its error or with `stopReason` `aborted`, as in Pi, unless it was aborted after its answer.
-- A retry stays in the run, where Pi ends it and starts it again.
-- A run continued after a failure gives the messages since the failed run's end. Extensions attached in between get the failed run's saved messages too.
-- `agent_settled` follows each run, even when queued input starts the next one, and `ctx.isIdle()` is false in it then. Pi sends it once nothing more will run.
-- The next request waits for these handlers, including one your app sends straight to an extension's provider. `conversation.waitForIdle` doesn't. A model, thinking level or tools set in them can miss the first request of a run that was already queued.
-- If the process stops just as a run ends, its extensions get neither event.
+- What `before_agent_start` handlers add with `sections`, `appendSystemPrompt` and `promptGuidelines` goes into each of the run's requests, also after a restart. A message they return goes with the first request, and a changed `selectedTools` applies from the next.
+- A returned `systemPrompt` is ignored, because pi-durable builds the prompt. In these handlers `ctx.getSystemPrompt()` shows the prompt Pi would build. Elsewhere it is empty.
+- `turn_start`, `message_end`, `turn_end`, `agent_end` and `agent_settled` are for watching: what handlers return is ignored. `message_end` is for the model's messages only.
+- `agent_end` and `agent_settled` follow every run, also one that failed or was aborted. Pi sends `agent_settled` only once nothing more will run. A retry stays in the run.
+- The next request waits for the `agent_end` and `agent_settled` handlers. `conversation.waitForIdle` doesn't.
 
 ### Compaction
 
-**`session_before_compact`** can return `cancel` to decline, or a `compaction` whose `summary` replaces pi-durable's.
-
-- `preparation` has the messages to summarize, the first kept entry's ID and the context's estimated size. The size is read just before the handlers run, so it can include an answer that arrived while an app's own hook waited. `willRetry` is true after a context overflow.
-- `tokensBefore`, `details` and `usage` are saved as JSON and appear on the summary's `compaction` entry, also in a fork. A value JSON can't hold is left out and reported to `onError`. `firstKeptEntryId` is ignored: pi-durable keeps its own.
-- Two summaries with the same text that keep the same entries share these fields, and the later ones win. That can also happen in a fork, or after a restart between saving the fields and placing the summary.
-
-**`session_compact`** runs once a summary is placed, whoever asked for the compaction. `compactionEntry` is the entry `ctx.sessionManager` shows, `fromExtension` says whether a handler supplied the summary, and `willRetry` is true when pi-durable sends the request again after an overflow.
-
-**`session_compact_failed`** runs once for each compaction that ends without a summary.
-
-- `reason` is what started it, `willRetry` is false, and `fromExtension` says whether a handler had supplied the summary.
-- `aborted` is true if it was aborted or a handler cancelled it. For a failure, `errorMessage` has Pi's words for the reason, then pi-durable's error.
-- A manual compaction with nothing to compact has Pi's error for that. An automatic one has no event, as in Pi. One your app's own hook declined looks the same.
-- A summary dropped because a later compaction or a reset came first has an error saying so.
-- It also runs when a response overflows again after an overflow compaction, or is cut off below the model's output limit. It then has Pi's error for that, with `reason` `overflow`, and comes between `agent_end` and `agent_settled`. As in Pi, there is none for a response of another model than the conversation's, one older than the latest compaction, or while the conversation's own compaction setting is off. Unlike Pi, there is none with a virtual model. A cut-off answer's event can also be lost when your app's `onYield` moves the run to another generation.
-
-The conversation's next request waits for the handlers of both events, including one your app sends straight to an extension's provider. Every summary is a `compaction` entry with the fields Pi stores, also one placed while no extensions were attached.
+- `session_before_compact` can return `cancel` to decline, or a `compaction` whose `summary` replaces pi-durable's. Its `tokensBefore`, `details` and `usage` are saved as JSON. Its `firstKeptEntryId` is ignored.
+- `session_compact` runs once a summary is placed, whoever asked for the compaction.
+- `session_compact_failed` runs when a compaction ends without a summary, with the reason in `errorMessage` or `aborted` true. As in Pi, it also runs when a response overflows again after an overflow compaction. With a virtual model it doesn't.
+- The next request waits for the handlers of the last two.
 
 ### Session and other APIs
 
@@ -209,6 +144,6 @@ The conversation's next request waits for the handlers of both events, including
 - **Accepted and unused:** commands, shortcuts, renderers and UI, as in Pi's print mode (`ctx.hasUI` is false). So are session names, labels, `ctx.shutdown()`, and handlers for other events, such as `session_tree` and `message_update`.
 - **Refused:** `registerProvider(provider)` with a provider object, `registerVirtualModel`, provider OAuth, image generation, prompt classifiers, model discovery (`refreshModels`) and `getDefaultModelId`. At load they are reported in `extensions.errors` and the extension keeps the rest. Later they throw.
 - **`appendUsage` throws,** so usage from another session isn't added to the conversation's totals.
-- A tool's `directCallError` is never asked, and requests don't wait for a `registerPendingNamespace`'s tools.
-- `billion-context` doesn't work when it patches `fetch`: a patch in a worker sees only that worker's requests, and built-in model APIs make theirs in your app. Its routing through `registerProvider` hasn't been tested.
+- `billion-context` doesn't work when it patches `fetch`: a patch in a worker sees only that worker's requests, and built-in model APIs make theirs in your app.
+- If your process dies during an extension's tool call, pi-durable doesn't run the call again.
 - Any other Pi API does nothing or throws an error saying it isn't supported.

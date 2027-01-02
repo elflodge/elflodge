@@ -62,34 +62,24 @@ Your editor shows every option. The [reference](https://github.com/elflodge/elfl
 
 ## Will my extension work?
 
-Most tools, event handlers and saved state work as in Pi, with [a few exceptions](https://github.com/elflodge/elflodge/blob/main/packages/pi-durable-extension-adapter/docs/reference.md#what-doesnt-work). Only these have been tested:
+Tools, event handlers and saved state work, with [a few exceptions](https://github.com/elflodge/elflodge/blob/main/packages/pi-durable-extension-adapter/docs/reference.md#what-doesnt-work). Tested so far:
 
-| Extension                                                                                                | Version | What it did                                                              |
-| -------------------------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------ |
-| [`@dietrichgebert/ponytail`](https://www.npmjs.com/package/@dietrichgebert/ponytail)                     | 5.3.3   | Gave the model its instructions                                          |
-| [`@juicesharp/rpiv-ask-user-question`](https://www.npmjs.com/package/@juicesharp/rpiv-ask-user-question) | 2.15.0  | Told the model there is no UI to ask in                                  |
-| [`@juicesharp/rpiv-todo`](https://www.npmjs.com/package/@juicesharp/rpiv-todo)                           | 2.15.0  | Kept its tasks through a restart                                         |
-| [`@langchain/langsmith-pi-extension`](https://www.npmjs.com/package/@langchain/langsmith-pi-extension)   | 0.2.1   | Traced model and tool calls to a stand-in for LangSmith                  |
-| [`cc-safety-net`](https://www.npmjs.com/package/cc-safety-net)                                           | 2.7.8   | Blocked `git reset --hard`                                               |
-| [`context-mode`](https://www.npmjs.com/package/context-mode)                                             | 2.1.7   | Ran JavaScript, with its tools offered from the second request           |
-| [`pi-claude-bridge`](https://www.npmjs.com/package/pi-claude-bridge)                                     | 0.13.0  | Served two conversations at once, with Claude simulated                  |
-| [`pi-lens`](https://www.npmjs.com/package/pi-lens)                                                       | 4.4.11  | Reported a syntax error                                                  |
-| [`pi-lmstudio`](https://www.npmjs.com/package/pi-lmstudio)                                               | 1.5.0   | Found and ran models on a stand-in for LM Studio                         |
-| [`pi-mcp-adapter`](https://www.npmjs.com/package/pi-mcp-adapter)                                         | 7.0.1   | Called a local MCP server, after logging a harmless `package.json` error |
-| [`pi-mcp-extension`](https://www.npmjs.com/package/pi-mcp-extension)                                     | 1.14.5  | Called a local MCP server                                                |
-| [`pi-web-access`](https://www.npmjs.com/package/pi-web-access)                                           | 0.47.0  | Fetched web pages and read PDFs                                          |
-| [`pi-web-search`](https://www.npmjs.com/package/pi-web-search)                                           | 1.7.0   | Loaded and registered its tools                                          |
+- **Web:** [`pi-web-access`](https://www.npmjs.com/package/pi-web-access), [`pi-web-search`](https://www.npmjs.com/package/pi-web-search)
+- **MCP:** [`pi-mcp-adapter`](https://www.npmjs.com/package/pi-mcp-adapter), [`pi-mcp-extension`](https://www.npmjs.com/package/pi-mcp-extension)
+- **Models:** [`pi-claude-bridge`](https://www.npmjs.com/package/pi-claude-bridge), [`pi-lmstudio`](https://www.npmjs.com/package/pi-lmstudio)
+- **Code:** [`pi-lens`](https://www.npmjs.com/package/pi-lens), [`context-mode`](https://www.npmjs.com/package/context-mode)
+- **Guardrails:** [`cc-safety-net`](https://www.npmjs.com/package/cc-safety-net)
+- **Tracing:** [`@langchain/langsmith-pi-extension`](https://www.npmjs.com/package/@langchain/langsmith-pi-extension)
+- **Instructions and tasks:** [`@dietrichgebert/ponytail`](https://www.npmjs.com/package/@dietrichgebert/ponytail), [`@juicesharp/rpiv-todo`](https://www.npmjs.com/package/@juicesharp/rpiv-todo)
 
 ## Limits
 
 - **No sandbox.** As in Pi, an extension can do anything your app can. Install only ones you trust.
 - **No UI.** Commands, shortcuts and dialogs do nothing.
 - **No extensions that start Pi themselves,** such as `pi-subagents`, or that reroute model requests by patching `fetch`, such as `billion-context`.
-- **Native crashes are still crashes.** One inside a native add-on ends your whole process.
-- **Interrupted tools don't run again.** If your process dies during an extension's tool call, pi-durable won't repeat it.
 
 ## Who makes this
 
-This package comes from [Elflodge](https://elflodge.com), which runs hundreds of Pi agents unattended on your own machine and uses it to give them extensions. You don't need Elflodge to use it. The package isn't part of Pi.
+This package comes from [Elflodge](https://elflodge.com), which runs hundreds of Pi agents unattended on your own machine and uses it to give them extensions.
 
 MIT licence.
