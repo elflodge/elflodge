@@ -33,6 +33,8 @@ const SOURCES = [
   "npm:pi-lens@4.4.11",
   // A provider that adds models after startup.
   "npm:pi-lmstudio@1.5.0",
+  // A `systemPrompt` returned from `before_agent_start`, with what it remembers.
+  "npm:pi-memory@0.4.2",
   // MCP tools, and a cycle of top-level awaits with TypeBox. It logs that it cannot read a
   // `package.json`, which does not stop it.
   "npm:pi-mcp-adapter@7.0.1",

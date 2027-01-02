@@ -379,10 +379,17 @@ const functions: WorkerFunctions = {
     runtime.convertToLlm(await runnerFor(key).emitContext(messages)),
   providerRequest: (key, payload) => runnerFor(key).emitBeforeProviderRequest(payload),
   input: (key, ...args) => runnerFor(key).emitInput(...args),
-  async agentStart(key, trigger, cwd, activeTools) {
+  async agentStart(key, trigger, cwd, activeTools, systemPrompt) {
     const runner = runnerFor(key);
     const selectedTools = [...activeTools];
-    const started = await runner.emitBeforeAgentStart(trigger, { cwd, selectedTools });
+    const started = await runner.emitBeforeAgentStart(trigger, {
+      cwd,
+      selectedTools,
+      // Handlers add to the prompt they are shown and return it whole, see `addingToPrompt`. Pi takes
+      // an empty one as none and shows its own coding prompt instead. Not as `forceSystemPrompt`,
+      // which extensions read as another one having replaced the prompt.
+      customPrompt: systemPrompt || "\n",
+    });
     const options = started.systemPromptOptions;
     const sections = promptSections(options, (name) =>
       // Pi fails the run before `agent_start`; a request's hook cannot, so the section is left out.
@@ -631,9 +638,8 @@ const SECTION_NAME = /^[a-z][a-z0-9_-]*$/;
  * parts in `buildSystemPromptSections` (pi-coding-agent's `core/system-prompt.js`): their
  * guidelines, trimmed and once each, as Pi adds them to its rules; the appended text as the
  * addendum; then their own sections, whose names Pi checks, `invalid` getting each it rejects. That
- * function builds Pi's whole prompt and puts its own default rules among the guidelines, so it is
- * not called: pi-durable builds the prompt, and Pi's preamble, tools, default rules and skills have
- * no counterpart here.
+ * function is not called: it builds Pi's whole prompt, and either puts its own default rules among
+ * the guidelines or, for a custom prompt, leaves the guidelines out.
  */
 function promptSections(
   options: {

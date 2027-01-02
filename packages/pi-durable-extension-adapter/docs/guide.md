@@ -44,6 +44,76 @@ Conversations on one `ModelRuntime` share its providers, with their URLs and cre
 
 If requests must always go through a gateway, set it up in your app, not in an extension. When an extension that set one up crashes, requests use your app's own settings for that provider until it is back.
 
+## Use MCP servers
+
+**Your app's own servers** connect to pi-durable directly, without this adapter, through Pi's MCP client (`npm install @earendil-works/pi-mcp`). All conversations share one connection:
+
+```ts
+import { defineExtension, defineTool, Harness } from "@earendil-works/pi-durable";
+import {
+  createMcpToolName,
+  isMcpInputSchemaDeclarable,
+  McpClient,
+  normalizeMcpInputSchema,
+  StreamableHttpTransport,
+  toMcpModelContent,
+} from "@earendil-works/pi-mcp";
+
+// Once, when your app starts. For a server that runs as a local program, use StdioTransport.
+const client = new McpClient({ name: "my-app", version: "1.0.0" });
+await client.connect(new StreamableHttpTransport({ url: "https://example.com/mcp" }));
+
+const tools = (await client.listTools())
+  // Model APIs can refuse every request that offers a tool with a parameter like `$filter`.
+  .filter((tool) => isMcpInputSchemaDeclarable(tool.inputSchema))
+  .map((tool) =>
+    defineTool({
+      name: createMcpToolName("docs", tool.name),
+      description: tool.description ?? tool.name,
+      parameters: normalizeMcpInputSchema(tool.inputSchema),
+      execute: async (args: Record<string, unknown>, _api, context) => {
+        const result = await client.callTool(tool.name, args, { signal: context.abortSignal });
+        const output = await toMcpModelContent("docs", result);
+        return { output, isError: result.isError === true };
+      },
+    }),
+  );
+
+// Every conversation of this Harness gets the tools.
+const docs = defineExtension({ name: "docs", tools });
+registry.install(docs);
+const harness = await Harness.open(
+  storage,
+  { models, registry, settings: { extensions: [docs] } },
+  context,
+);
+
+await client.close(); // when your app stops, after the Harness
+```
+
+If the connection drops, connect a new client and build the tools again.
+
+**Servers that an extension brings**, with `registerMcpServer`, need two more things. One is Pi's MCP extension, in a file you add to `sources`:
+
+```ts
+// mcp.ts
+import { createMcpExtension } from "@earendil-works/pi-coding-agent";
+
+// Only the servers extensions bring, not those in your own mcp.json.
+export default createMcpExtension({ loadConfig: () => ({ servers: [], errors: [] }) });
+```
+
+The other is code mode, which the model calls their tools from (`npm install @earendil-works/pi-codemode`). Install it in your registry and settings, like `docs` above:
+
+```ts
+import { CodemodeSandbox } from "@earendil-works/pi-codemode";
+import { createCodemodeExtension } from "@earendil-works/pi-durable/codemode";
+
+const codemode = createCodemodeExtension({ sandbox: new CodemodeSandbox() });
+```
+
+Each conversation connects separately, just after `attach`, so its first message can miss these tools. Servers that need a browser sign-in don't work.
+
 ## Use subagents
 
 A subagent is also offered its parent's extension tools, but those only work once you attach it too. To run it without extensions instead:
@@ -64,10 +134,10 @@ Anything not listed does nothing or throws an error.
 
 ### What works
 
-- **Tools:** `registerTool`, `getActiveTools`, `setActiveTools`, `getAllTools`
+- **Tools:** `registerTool`, `getActiveTools`, `setActiveTools`, `getAllTools`, and `registerMcpServer` with [Pi's MCP extension](#use-mcp-servers)
 - **Tool events:** `tool_call` and `tool_result`, which can block or change any tool call, your app's own included, and `tool_execution_start`, `tool_execution_update`, `tool_execution_end`
 - **Requests:** `context`, `context_with_system`, `before_provider_request`
-- **Runs:** `input`, `before_agent_start`, `agent_start`, `turn_start`, `message_end`, `turn_end`, `agent_end`, `agent_settled`
+- **Runs:** `before_agent_start`, which can add messages and system prompt text, and `input`, `agent_start`, `turn_start`, `message_end`, `turn_end`, `agent_end`, `agent_settled`
 - **Sessions:** `session_start`, `session_shutdown`, `session_before_compact`, `session_compact`, `session_compact_failed`
 - **State and messages:** `appendEntry`, `sendMessage`, `sendUserMessage`, and `ctx.sessionManager`'s `getBranch`, `getEntries`, `getEntry`, `getLeafId`, `getSessionId` and `getCwd`
 - **Models:** `registerProvider(name, config)`, `unregisterProvider`, `ctx.model`, `ctx.thinkingLevel`, `setModel`, `getThinkingLevel`, `setThinkingLevel`, `model_select`, `thinking_level_select`, and `ctx.modelRegistry` to look up models and credentials, but not to call models
@@ -75,9 +145,9 @@ Anything not listed does nothing or throws an error.
 
 ### What differs from Pi
 
-- **System prompt:** pi-durable builds it, so a `systemPrompt` returned from `before_agent_start` is ignored. Add to it with `sections`, `appendSystemPrompt` or `promptGuidelines`.
+- **System prompt:** a returned `systemPrompt` can add to your app's prompt, but not replace it.
 - **Tools changed in `before_agent_start`** are offered from the next request.
-- **Arguments** are validated before `prepareArguments` runs, so it can't repair a call that doesn't match the schema.
+- **`prepareArguments`** runs after the arguments are validated, so it can't supply a missing required field.
 - **Module-level state** is shared by the conversations on a worker. Keep a conversation's state inside the extension's factory.
 - **`message_end`** runs for the model's responses only. What `message_end` and `turn_end` handlers return is ignored.
 - **`agent_settled`** runs after every run, even when more input is queued.
@@ -87,5 +157,5 @@ Anything not listed does nothing or throws an error.
 
 - Commands, shortcuts, dialogs and other UI
 - Session names, labels and `ctx.shutdown()`
-- `appendUsage` and `registerMcpServer`
+- `appendUsage`
 - Provider objects, virtual models, provider sign-in, image generation and model discovery (`refreshModels`)

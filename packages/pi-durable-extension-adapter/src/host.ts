@@ -18,6 +18,7 @@ import {
   type Api,
   type AssistantMessage,
   getCurrentSystemMessage,
+  getCurrentSystemPrompt,
   type ImageContent,
   type Message,
   type Model,
@@ -1362,6 +1363,7 @@ class AttachedConversation {
       trigger,
       cwd,
       tools.map((tool) => tool.name),
+      getCurrentSystemPrompt(messages),
     );
     const recorded: RunStart = {
       sections: started.sections,

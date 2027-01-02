@@ -113,14 +113,15 @@ export interface DispatchFunctions {
   providerRequest(key: string, payload: unknown): Promise<unknown>;
   input(key: string, ...args: Parameters<Runner["emitInput"]>): ReturnType<Runner["emitInput"]>;
   /**
-   * Starts a run as Pi's agent does: `before_agent_start`, from a prompt options of `cwd` and the
-   * offered tools, then `agent_start`.
+   * Starts a run as Pi's agent does: `before_agent_start`, from a prompt options of `cwd`, the
+   * offered tools and the request's own system prompt, then `agent_start`.
    */
   agentStart(
     key: string,
     trigger: AgentStartTrigger,
     cwd: string,
     activeTools: readonly string[],
+    systemPrompt: string,
   ): Promise<AgentStarted>;
   messageEnd(key: string, message: MessageEndEvent["message"]): Promise<void>;
   /** `turn_end`, whose entries and continuation are not honoured. */
@@ -140,8 +141,8 @@ export interface AgentStarted {
   /** The messages they return, sent after the prompt. */
   readonly messages: Awaited<ReturnType<Runner["emitBeforeAgentStart"]>>["messages"];
   /**
-   * What they add to the system prompt (`sections`, `appendSystemPrompt`, `promptGuidelines`),
-   * rendered as Pi renders those parts and keyed by section name.
+   * What they add to the system prompt (`sections`, `appendSystemPrompt`, `promptGuidelines`, or a
+   * returned `systemPrompt`), rendered as Pi renders those parts and keyed by section name.
    */
   readonly sections: Readonly<Record<string, string>>;
   /** The tools they selected, when they changed the selection, and the tools registered now. */

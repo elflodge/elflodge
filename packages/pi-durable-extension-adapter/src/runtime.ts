@@ -1,4 +1,6 @@
 import {
+  type BeforeAgentStartEvent,
+  type BeforeAgentStartEventResult,
   createEventBus,
   createExtensionRuntime,
   ExtensionRunner,
@@ -6,6 +8,7 @@ import {
   type ExecResult,
   type Extension,
   type ExtensionActions,
+  type ExtensionHandler,
   type ExtensionRuntime,
   type ExtensionContextActions,
   type ExtensionError as PiExtensionError,
@@ -20,9 +23,10 @@ import type { ExtensionError, Flags, HandlerError, Reads } from "./protocol.ts";
 // The part of a worker that runs extensions, built into the same bundle as the extensions so they
 // share one copy of Pi's code. Pi's own loader builds each extension's `pi`, which its package does
 // not export (the bundle reaches it by path, see `prepare-process.ts`), and Pi's `ExtensionRunner`
-// dispatches events, so registration, handler order, chaining and error isolation are Pi's. Two
-// departures: `pi.exec` runs through the host, and `pi.on` tells the host of a subscription made
-// after loading, so it hooks only the events some extension listens to.
+// dispatches events, so registration, handler order, chaining and error isolation are Pi's. Three
+// departures: `pi.exec` runs through the host, `pi.on` tells the host of a subscription made after
+// loading, so it hooks only the events some extension listens to, and a `systemPrompt` a handler
+// returns adds to the prompt, see `addingToPrompt`.
 
 // The worker takes Pi's values from here, which shares the bundle's copy of Pi. Its pi-ai is the one
 // extensions import, so the session resources their providers register are those it releases.
@@ -134,10 +138,15 @@ export async function createInstance(
             runtime.assertActive();
             return bridge.exec(command, args, options);
           };
-          // A proxy keeps the overloaded signature of Pi's `on` and passes its arguments as given.
+          // A proxy keeps the overloaded signature of Pi's `on`.
           pi.on = new Proxy(pi.on.bind(pi), {
-            apply(on, receiver, args) {
-              const unsubscribe: () => void = Reflect.apply(on, receiver, args);
+            apply(on, receiver, [event, handler]) {
+              const unsubscribe: () => void = Reflect.apply(on, receiver, [
+                event,
+                event === "before_agent_start"
+                  ? addingToPrompt(handler, (message) => bridge.error({ source, event, message }))
+                  : handler,
+              ]);
               if (active) bridge.changed();
               let subscribed = true;
               return () => {
@@ -206,6 +215,43 @@ export async function createInstance(
     errors,
     loaded,
     events: () => [...new Set(records.flatMap((record) => [...record.handlers.keys()]))],
+  };
+}
+
+/**
+ * `handler`, with a `systemPrompt` it returns taken as an addition to the one it was shown, as if
+ * it had put the text before and after that in `appendSystemPrompt`. Pi would send the returned
+ * prompt whole, and with it the working directory Pi shows, which keeps conversations from sharing
+ * a prompt cache. A returned prompt that lacks the one shown is reported and left out, stricter than
+ * Pi, where someone watches the conversation: the app's prompt holds what the agent was asked to do,
+ * and an unattended run without it would go unnoticed.
+ */
+function addingToPrompt(
+  handler: ExtensionHandler<BeforeAgentStartEvent, BeforeAgentStartEventResult>,
+  report: (message: string) => void,
+): typeof handler {
+  return async (event, ctx) => {
+    const options = event.systemPromptOptions;
+    const before = event.systemPrompt;
+    const result = await handler(event, ctx);
+    // Setting `forceSystemPrompt` is Pi's other way to return one.
+    const returned = result?.systemPrompt ?? options.forceSystemPrompt;
+    if (returned === undefined) return result;
+    options.forceSystemPrompt = undefined;
+    // The handler may have read the prompt before or after changing the options it is built from.
+    const shown = [event.systemPrompt, before]
+      .map((prompt) => prompt.trim())
+      .find((prompt) => returned.includes(prompt));
+    if (shown === undefined) {
+      report(
+        "Ignored the returned systemPrompt: it can add to the prompt shown, but not change it",
+      );
+    } else {
+      options.appendSystemPrompt = [options.appendSystemPrompt, returned.replace(shown, "").trim()]
+        .filter(Boolean)
+        .join("\n\n");
+    }
+    return result?.message && { message: result.message };
   };
 }
 
