@@ -1,9 +1,9 @@
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  NoSuchKey,
   PutObjectCommand,
   S3Client,
-  S3ServiceException,
 } from "@aws-sdk/client-s3";
 import { FetchHttpHandler } from "@smithy/fetch-http-handler";
 import { Context, Effect, Layer, Redacted } from "effect";
@@ -104,7 +104,7 @@ export function bucketStoreLayer(
         try {
           await s3.send(new DeleteObjectCommand({ Bucket, Key }), { abortSignal });
         } catch (error) {
-          if (!(error instanceof S3ServiceException && error.name === "NoSuchKey")) throw error;
+          if (!(error instanceof NoSuchKey)) throw error;
         }
       }),
   });
