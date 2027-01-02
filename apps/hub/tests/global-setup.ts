@@ -5,7 +5,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
-import { GenericContainer } from "testcontainers";
+import { GenericContainer, type StartedTestContainer } from "testcontainers";
 import type { TestProject } from "vite-plus/test/node";
 
 import { migrateDatabase } from "../src/db/migrate.ts";
@@ -35,22 +35,30 @@ export default async function setup(project: TestProject) {
     ["run", "dashboard#build"],
     { env },
   );
-  const resources = new AsyncDisposableStack();
+  // Node 22, on which CI runs these tests too, has no `AsyncDisposableStack`.
+  const stops: (() => Promise<unknown>)[] = [];
+  const teardown = async () => {
+    await Promise.all(stops.map((stop) => stop()));
+  };
   try {
+    const started = <T extends StartedTestContainer>(container: T) => {
+      stops.push(() => container.stop());
+      return container;
+    };
     const [database, store] = await Promise.all([
-      new PostgreSqlContainer("postgres:19-alpine").start().then((it) => resources.use(it)),
+      new PostgreSqlContainer("postgres:19-alpine").start().then(started),
       // An S3-compatible server in one small image that makes its bucket at start.
       new GenericContainer("ghcr.io/shyim/local-s3:0.2.0")
         .withEnvironment({ S3_BUCKETS: "files", S3_ACCOUNT_ADMIN: "test-key:test-secret" })
         .withExposedPorts(9000)
         .start()
-        .then((it) => resources.use(it)),
+        .then(started),
     ]);
     const databaseUrl = database.getConnectionUri();
     await migrateDatabase(databaseUrl);
     project.provide("databaseUrl", databaseUrl);
     const folder = await mkdtemp(path.join(tmpdir(), "hub-files-"));
-    resources.defer(() => rm(folder, { recursive: true }));
+    stops.push(() => rm(folder, { recursive: true }));
     project.provide("fileStores", {
       node: { DATA_DIR: folder },
       workers: {
@@ -62,8 +70,8 @@ export default async function setup(project: TestProject) {
     });
   } catch (error) {
     // Setup failed before Vitest could register teardown. Keep both errors if stopping also fails.
-    await using _ = resources;
+    await using _ = { [Symbol.asyncDispose]: teardown };
     throw error;
   }
-  return () => resources.disposeAsync();
+  return teardown;
 }
