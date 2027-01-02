@@ -135,7 +135,7 @@ Anything not listed does nothing or throws an error.
 
 ### What differs from Pi
 
-- **System prompt:** an extension that returns a `systemPrompt` can add to your app's prompt, but not replace it. A replacement is ignored and reported to `onError`.
+- **System prompt:** an extension that returns a `systemPrompt` can add text before or after the prompt it was shown, but not change that prompt. Anything else is ignored and reported to `onError`.
 - **Tools changed in `before_agent_start`** are offered from the next request.
 - **`prepareArguments`** runs after the arguments are validated, so it can't supply a missing required field. Lists and objects sent as JSON text are usually repaired before that.
 - **Module-level state** is shared by the conversations on a worker. Keep a conversation's state inside the extension's factory.

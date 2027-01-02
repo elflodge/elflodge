@@ -638,9 +638,8 @@ const SECTION_NAME = /^[a-z][a-z0-9_-]*$/;
  * parts in `buildSystemPromptSections` (pi-coding-agent's `core/system-prompt.js`): their
  * guidelines, trimmed and once each, as Pi adds them to its rules; the appended text as the
  * addendum; then their own sections, whose names Pi checks, `invalid` getting each it rejects. That
- * function builds Pi's whole prompt and puts its own default rules among the guidelines, so it is
- * not called: pi-durable builds the prompt, and Pi's preamble, tools, default rules and skills have
- * no counterpart here.
+ * function is not called: it builds Pi's whole prompt, and either puts its own default rules among
+ * the guidelines or, for a custom prompt, leaves the guidelines out.
  */
 function promptSections(
   options: {

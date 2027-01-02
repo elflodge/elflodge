@@ -220,37 +220,38 @@ export async function createInstance(
 
 /**
  * `handler`, with a `systemPrompt` it returns taken as an addition to the one it was shown, as if
- * it had put the text it added in `appendSystemPrompt`. Pi would send the returned prompt whole, and
- * with it the working directory Pi shows, which keeps conversations from sharing a prompt cache. A
- * returned prompt that lacks the one shown is reported and left out, stricter than Pi, where
- * someone watches the conversation: the app's prompt holds what the agent was asked to do, and an
- * unattended run without it would go unnoticed.
+ * it had put the text before and after that in `appendSystemPrompt`. Pi would send the returned
+ * prompt whole, and with it the working directory Pi shows, which keeps conversations from sharing
+ * a prompt cache. A returned prompt that lacks the one shown is reported and left out, stricter than
+ * Pi, where someone watches the conversation: the app's prompt holds what the agent was asked to do,
+ * and an unattended run without it would go unnoticed.
  */
 function addingToPrompt(
   handler: ExtensionHandler<BeforeAgentStartEvent, BeforeAgentStartEventResult>,
   report: (message: string) => void,
 ): typeof handler {
   return async (event, ctx) => {
+    const options = event.systemPromptOptions;
     const before = event.systemPrompt;
     const result = await handler(event, ctx);
-    if (result?.systemPrompt === undefined) return result;
-    const { systemPrompt, ...rest } = result;
+    // Setting `forceSystemPrompt` is Pi's other way to return one.
+    const returned = result?.systemPrompt ?? options.forceSystemPrompt;
+    if (returned === undefined) return result;
+    options.forceSystemPrompt = undefined;
     // The handler may have read the prompt before or after changing the options it is built from.
     const shown = [event.systemPrompt, before]
       .map((prompt) => prompt.trim())
-      .find((prompt) => systemPrompt.includes(prompt));
+      .find((prompt) => returned.includes(prompt));
     if (shown === undefined) {
-      report("Ignored the returned systemPrompt: it can add to the prompt, but not replace it");
-      return rest;
+      report(
+        "Ignored the returned systemPrompt: it can add to the prompt shown, but not change it",
+      );
+    } else {
+      options.appendSystemPrompt = [options.appendSystemPrompt, returned.replace(shown, "").trim()]
+        .filter(Boolean)
+        .join("\n\n");
     }
-    const options = event.systemPromptOptions;
-    options.appendSystemPrompt = [
-      options.appendSystemPrompt,
-      systemPrompt.replace(shown, "").trim(),
-    ]
-      .filter(Boolean)
-      .join("\n\n");
-    return rest;
+    return result?.message && { message: result.message };
   };
 }
 
