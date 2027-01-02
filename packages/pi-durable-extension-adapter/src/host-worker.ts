@@ -386,7 +386,8 @@ const functions: WorkerFunctions = {
       cwd,
       selectedTools,
       // Handlers add to the prompt they are shown and return it whole. Pi takes an empty one as
-      // none and shows its own coding prompt, which would then replace the app's.
+      // none and shows its own coding prompt, which would then replace the app's. Not as
+      // `forceSystemPrompt`, which extensions read as another one having replaced the prompt.
       customPrompt: systemPrompt || "\n",
     });
     const options = started.systemPromptOptions;
@@ -403,7 +404,9 @@ const functions: WorkerFunctions = {
     return {
       messages: started.messages,
       sections,
-      ...(options.forceSystemPrompt !== undefined && { systemPrompt: options.forceSystemPrompt }),
+      ...(options.forceSystemPrompt !== undefined && {
+        systemPrompt: withoutCwd(options.forceSystemPrompt, options.cwd),
+      }),
       // With the tools as they are now, which a handler may have just registered.
       ...(edited && {
         selection: { names: options.selectedTools, registrations: registrations(instanceFor(key)) },
@@ -632,6 +635,17 @@ function promptSnippet(text: string | undefined) {
 
 /** The section names Pi accepts, as `core/system-prompt.js` checks them. */
 const SECTION_NAME = /^[a-z][a-z0-9_-]*$/;
+
+/**
+ * A prompt a handler returned, without the `cwd` section Pi adds to the one it shows
+ * (`buildSystemPromptSections` in `core/system-prompt.js`). The app did not write it, and where
+ * each conversation has a directory of its own, it would keep them from sharing a prompt cache.
+ */
+function withoutCwd(systemPrompt: string, cwd: string): string {
+  const section = `\n\n<cwd>\n${cwd.replaceAll("\\", "/")}\n</cwd>`;
+  // Trimmed, as Pi was given a line break for an empty prompt.
+  return systemPrompt.replace(section, "").trimStart();
+}
 
 /**
  * What `before_agent_start` handlers added to the system prompt, rendered as Pi renders those

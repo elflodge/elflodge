@@ -88,7 +88,7 @@ import { createMcpExtension } from "@earendil-works/pi-coding-agent";
 export default createMcpExtension({ loadConfig: () => ({ servers: [], errors: [] }) });
 ```
 
-The model finds these tools through pi-durable's tool search or code mode, so install `createToolSearchExtension()` or `createCodemodeExtension()` as you did `docs`. Each conversation opens its own connections and starts its own copy of a local server. Servers that need you to sign in with `/mcp login`, such as Postman's, offer no tools, since commands don't run here.
+The model finds these tools through pi-durable's tool search or code mode, so install `createToolSearchExtension()` or `createCodemodeExtension()` as you did `docs`. They connect after `attach` returns, so a message sent straight away can miss them. Each conversation opens its own connections and starts its own copy of a local server. Servers that need you to sign in with `/mcp login`, such as Postman's, offer no tools, since commands don't run here.
 
 ## Use subagents
 
