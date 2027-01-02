@@ -401,11 +401,19 @@ const functions: WorkerFunctions = {
     );
     await runner.emit({ type: "agent_start" });
     const edited = !isDeepStrictEqual(options.selectedTools, selectedTools);
+    const returned = withoutCwd(options.forceSystemPrompt ?? "", options.cwd);
     return {
       messages: started.messages,
       sections,
       ...(options.forceSystemPrompt !== undefined && {
-        systemPrompt: withoutCwd(options.forceSystemPrompt, options.cwd),
+        systemPrompt: [
+          // Trimmed of the line break Pi was given for an empty prompt.
+          systemPrompt ? returned : returned.trimStart(),
+          // Pi shows handlers the other sections, but leaves guidelines out of a custom prompt.
+          sections["pi-extensions-rules"],
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
       }),
       // With the tools as they are now, which a handler may have just registered.
       ...(edited && {
@@ -642,9 +650,7 @@ const SECTION_NAME = /^[a-z][a-z0-9_-]*$/;
  * each conversation has a directory of its own, it would keep them from sharing a prompt cache.
  */
 function withoutCwd(systemPrompt: string, cwd: string): string {
-  const section = `\n\n<cwd>\n${cwd.replaceAll("\\", "/")}\n</cwd>`;
-  // Trimmed, as Pi was given a line break for an empty prompt.
-  return systemPrompt.replace(section, "").trimStart();
+  return systemPrompt.replace(`\n\n<cwd>\n${cwd.replaceAll("\\", "/")}\n</cwd>`, "");
 }
 
 /**

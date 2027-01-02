@@ -52,6 +52,7 @@ Connect your app's own MCP servers to pi-durable directly, with Pi's MCP client 
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 import {
   createMcpToolName,
+  isMcpInputSchemaDeclarable,
   McpClient,
   normalizeMcpInputSchema,
   StreamableHttpTransport,
@@ -61,7 +62,11 @@ import {
 const client = new McpClient({ name: "my-app", version: "1.0.0" });
 await client.connect(new StreamableHttpTransport({ url: "https://example.com/mcp" }));
 
-const tools = (await client.listTools()).map((tool) =>
+// Model APIs can refuse every request that offers a tool with a parameter like `$filter`.
+const usable = (await client.listTools()).filter((tool) =>
+  isMcpInputSchemaDeclarable(tool.inputSchema),
+);
+const tools = usable.map((tool) =>
   defineTool({
     name: createMcpToolName("docs", tool.name),
     description: tool.description ?? tool.name,
@@ -75,7 +80,7 @@ const tools = (await client.listTools()).map((tool) =>
 const docs = defineExtension({ name: "docs", tools });
 ```
 
-Install it with `registry.install(docs)`, and open your Harness with `settings: { extensions: [docs] }`. For a server that runs as a local program, use `StdioTransport` instead. If the connection closes, calls fail until you connect a new client.
+Install it with `registry.install(docs)`, and open your Harness with `settings: { extensions: [docs] }`. For a server that runs as a local program, use `StdioTransport` instead. Call `await client.close()` when your app stops. This doesn't reconnect: if the connection closes, calls fail until you build the tools again with a new client.
 
 ### Servers that extensions bring
 
@@ -88,7 +93,7 @@ import { createMcpExtension } from "@earendil-works/pi-coding-agent";
 export default createMcpExtension({ loadConfig: () => ({ servers: [], errors: [] }) });
 ```
 
-The model finds these tools through pi-durable's tool search or code mode, so install `createToolSearchExtension()` or `createCodemodeExtension()` as you did `docs`. They connect after `attach` returns, so a message sent straight away can miss them. Each conversation opens its own connections and starts its own copy of a local server. Servers that need you to sign in with `/mcp login`, such as Postman's, offer no tools, since commands don't run here.
+The model finds these tools through pi-durable's tool search, so install `createToolSearchExtension()` from `@earendil-works/pi-durable/tool-search` as you did `docs`. They connect after `attach` returns, so a message sent straight away can miss them. Each conversation opens its own connections and starts its own copy of a local server. Servers that need you to sign in with `/mcp login`, such as Postman's, offer no tools, since commands don't run here.
 
 ## Use subagents
 
@@ -122,7 +127,7 @@ Anything not listed does nothing or throws an error.
 ### What differs from Pi
 
 - **Tools changed in `before_agent_start`** are offered from the next request.
-- **`prepareArguments`** runs after the arguments are validated, so it can't rename or fill in fields. Lists and objects sent as JSON text are repaired before that.
+- **`prepareArguments`** runs after the arguments are validated, so it can't supply a missing required field. A list or object sent as JSON text is repaired before that, unless it is nested in another.
 - **Module-level state** is shared by the conversations on a worker. Keep a conversation's state inside the extension's factory.
 - **`message_end`** runs for the model's responses only. What `message_end` and `turn_end` handlers return is ignored.
 - **`agent_settled`** runs after every run, even when more input is queued.

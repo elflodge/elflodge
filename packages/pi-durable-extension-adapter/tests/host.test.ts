@@ -817,7 +817,7 @@ test("a system prompt an extension returns replaces the app's in every request o
   for (const messages of requests) {
     // The app's own prompt and the extension's text, with nothing of Pi's coding prompt.
     expect(getCurrentSystemPrompt(messages)).toBe(
-      "<instructions>\nYou keep a shop.\n</instructions>\n\nThe user likes milk.",
+      "<instructions>\nYou keep a shop.\n</instructions>\n\nThe user likes milk.\n\n<rules>\n- Be kind.\n</rules>",
     );
     expect(offeredTools(messages)).toEqual(["stock"]);
   }
