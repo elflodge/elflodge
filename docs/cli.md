@@ -86,7 +86,7 @@ Each job finds a placeholder in the environment variable `GITHUB_TOKEN` and uses
 
 With several credentials for one tool, say which one takes the variable the tool reads: `--secrets GITHUB_TOKEN=GITHUB_TOKEN_STAGING` puts the Secret `GITHUB_TOKEN_STAGING` in `GITHUB_TOKEN`. In JSON, for `jobs submit` too, the agent's `secrets` always gives both, variable first: `{"GITHUB_TOKEN": "GITHUB_TOKEN_STAGING", "LINEAR_KEY": "LINEAR_KEY"}`.
 
-`secrets set` with a name already there replaces its value and hosts, and its header if you give one; running jobs get the new value within a minute. `secrets list` shows names, hosts and headers, never values. `secrets delete --name GITHUB_TOKEN` deletes one: queued jobs that name it wait, with `blockedBy: "secretMissing"` unless something else blocks them first. A key needs `secret: ["use"]` to list Secrets and submit jobs that name them, and `secret: ["set"]` to change them.
+`secrets set` with a name already there replaces its value and hosts, and its header if you give one; running jobs get the new value within about a minute. `secrets list` shows names, hosts and headers, never values. `secrets delete --name GITHUB_TOKEN` deletes one: queued jobs that name it wait, with `blockedBy: "secretMissing"` unless something else blocks them first. A key needs `secret: ["use"]` to list Secrets and submit jobs that name them, and `secret: ["set"]` to change them.
 
 Secrets serve whatever signs in with an HTTPS header: APIs, git over HTTPS and package registries. They do not reach databases, SSH, WebSocket or AWS's signed requests. [What a Runner needs](../apps/runner/README.md#secrets) to run jobs with Secrets.
 

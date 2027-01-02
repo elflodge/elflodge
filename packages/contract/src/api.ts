@@ -1272,7 +1272,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           method: "PUT",
           path: "/secrets/{name}",
           description:
-            "Stores a Secret, or replaces the value and hosts of the one with that name, as when it is rotated; running jobs use the new value within a minute, once their Runner is connected. Without a `header`, one replaced keeps its own, and a new one gets `authorization`. Of members, only owners and admins may set one.",
+            "Stores a Secret, or replaces the value and hosts of the one with that name, as when it is rotated; running jobs use the new value within about a minute, once their Runner is connected. Without a `header`, one replaced keeps its own, and a new one gets `authorization`. Of members, only owners and admins may set one.",
         }),
         ...byKeyOrMember({ secret: ["set"] }),
       )
@@ -1285,7 +1285,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           method: "DELETE",
           path: "/secrets/{name}",
           description:
-            'Deletes a Secret. Running jobs can no longer use it within a minute, once their Runner is connected, and queued jobs of the Batches that name it wait until one with its name is set, with `blockedBy: "secretMissing"` unless something else blocks them first. Of members, only owners and admins may delete one.',
+            'Deletes a Secret. Running jobs can no longer use it within about a minute, once their Runner is connected, and queued jobs of the Batches that name it wait until one with its name is set, with `blockedBy: "secretMissing"` unless something else blocks them first. Of members, only owners and admins may delete one.',
         }),
         ...byKeyOrMember({ secret: ["set"] }),
       )

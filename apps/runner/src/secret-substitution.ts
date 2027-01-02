@@ -3,7 +3,7 @@ import { format, parse } from "basic-auth";
 import type { JobSecret } from "contract";
 
 // What the proxy does with a placeholder in a job's request (ADR 0060). Kept apart from the worker
-// that runs it, which starts a proxy as it loads.
+// that runs it, which loads only in a thread of its own.
 
 /** What a job's placeholder stands for. */
 export interface Grant extends Pick<JobSecret, "value" | "hosts" | "header"> {

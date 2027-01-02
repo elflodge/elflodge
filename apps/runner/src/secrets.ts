@@ -89,8 +89,6 @@ function startWorker(network: NetworkSettings, ended: () => void) {
     );
     // An uncaught error ends the thread; without a listener it would end the Runner instead.
     worker.on("error", (error) => console.error("The proxy of jobs with Secrets failed:", error));
-    // The Runner's jobs keep the process, not this.
-    worker.unref();
     const rpc = createBirpc<SecretWorkerFunctions, Record<string, never>>(
       {},
       {
@@ -101,18 +99,16 @@ function startWorker(network: NetworkSettings, ended: () => void) {
         eventNames: ["release", "grant"],
       },
     );
-    const exited = () => {
-      rpc.$close(new Error("The proxy of jobs with Secrets ended"));
-      ended();
-    };
-    worker.once("exit", exited);
+    worker.once("exit", () => rpc.$close(new Error("The proxy of jobs with Secrets ended")));
     yield* Effect.tryPromise({ try: () => rpc.start(network), catch: couldNotStart });
-    yield* Effect.addFinalizer(() =>
-      Effect.promise(async () => {
-        worker.off("exit", exited);
-        if (!rpc.$closed) await rpc.reset();
-      }),
-    );
+    // The Runner's jobs keep the process, not this. Listening for messages had it keep it again.
+    worker.unref();
+    worker.once("exit", ended);
+    yield* Effect.addFinalizer(() => {
+      worker.off("exit", ended);
+      // Nothing is left to reset if the thread has ended, or ends meanwhile.
+      return Effect.ignore(Effect.tryPromise(() => rpc.reset()));
+    });
     return {
       wrap: (dirs, readable) => rpc.wrap(dirs, readable),
       release() {

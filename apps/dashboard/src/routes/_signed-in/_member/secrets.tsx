@@ -289,8 +289,8 @@ function Secrets() {
       >
         {() => (
           <p>
-            Running jobs lose it within a minute, once their Runner is connected. Queued jobs that
-            name it wait until a Secret of that name is added again.
+            Running jobs lose it within about a minute, once their Runner is connected. Queued jobs
+            that name it wait until a Secret of that name is added again.
           </p>
         )}
       </ConfirmDialog>
