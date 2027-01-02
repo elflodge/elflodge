@@ -3,8 +3,6 @@ import { MODEL_THINKING_LEVELS } from "@earendil-works/pi-ai/providers/model-sch
 import isValidFilename from "valid-filename";
 import * as z from "zod/mini";
 
-import { LABEL_KEY, MAX_LABEL_NAME_LENGTH } from "./patterns.ts";
-
 // What a job is made of, as a caller submits it and as a Runner receives it: the same schemas on
 // both sides, so neither can drift from the other.
 
@@ -346,20 +344,11 @@ export const batchIdSchema = z
     z.regex(BATCH_ID_PATTERN, "Must be letters, digits, `_` and `-`, not beginning with `-`"),
   );
 
-/**
- * A label's key, in Kubernetes's syntax, so it reads as one parameter of a list's
- * `labels[key]=value` filter: a name of at most 63 characters, beginning and ending with a letter or
- * digit, with `-`, `_` and `.` between, optionally behind a DNS subdomain prefix and `/`, such as
- * `customer` or `example.com/team`.
- */
-export const labelKeySchema = z
-  .string()
-  .check(
-    z.regex(
-      LABEL_KEY,
-      `Must be a name of at most ${MAX_LABEL_NAME_LENGTH} letters, digits, \`-\`, \`_\` and \`.\`, beginning and ending with a letter or digit, optionally behind a DNS subdomain and \`/\``,
-    ),
-  );
+/** The longest key a label has. */
+export const MAX_LABEL_KEY_LENGTH = 64;
+
+/** A label's key: any text, kept exactly as given, as a label's value is. */
+export const labelKeySchema = textSchema.check(z.minLength(1), z.maxLength(MAX_LABEL_KEY_LENGTH));
 
 /**
  * A label's value: any Unicode text of at most 256 characters, which Zod counts as code points, kept

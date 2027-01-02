@@ -10,7 +10,7 @@ import {
 } from "@tanstack/solid-router";
 import { FieldControl } from "@ui-sdk/solid/field";
 import {
-  LABEL_KEY,
+  MAX_LABEL_KEY_LENGTH,
   problemOf,
   usageGroupBySchema,
   MAX_USAGE_DAYS,
@@ -330,8 +330,7 @@ function ReportForm(props: { report?: UsageReport; error?: unknown }) {
           <Field layout="inline" label="Label key" error={field("label")}>
             <Input
               name="labelKey"
-              pattern={LABEL_KEY.source}
-              title="A Label name, optionally after a DNS prefix and /"
+              maxlength={MAX_LABEL_KEY_LENGTH}
               required
               defaultValue={grouping().labelKey ?? ""}
             />

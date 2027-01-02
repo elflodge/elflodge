@@ -311,7 +311,7 @@ test("an add with an invalid job adds none, and each refusal names its problems 
   await expect(
     client.batches.addJobs({
       id: batch.id,
-      jobs: [jobNamed("d", { labels: { "team/~name": "ok" } })],
+      jobs: [jobNamed("d", { labels: { "team/~name": "\0" } })],
     }),
   ).rejects.toMatchObject({
     cause: problemResponse({ errors: [{ pointer: "/jobs/0/labels/team~1~0name" }] }),

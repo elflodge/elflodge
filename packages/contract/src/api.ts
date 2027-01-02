@@ -23,6 +23,7 @@ import {
   labelValueSchema,
   MAX_BATCH_ID_LENGTH,
   MAX_FILE_BYTES,
+  MAX_LABEL_KEY_LENGTH,
   MAX_LABELS,
   modelBudgetUsdSchema,
   modelSchema,
@@ -553,7 +554,7 @@ export const jobSubmissionSchema = z
     labels: z._default(
       labelsSchema.check(
         z.describe(
-          `Labels to find the job, group it and attribute its cost by, by key, such as \`{ "customer": "acme" }\`, beside its Batch's, which they win over where both name a key; none by default. Keys follow Kubernetes's label key syntax; values are any text of at most 256 characters, kept exactly as given. At most ${MAX_LABELS}, the Batch's and the job's own together.`,
+          `Labels to find the job, group it and attribute its cost by, by key, such as \`{ "customer": "acme" }\`, beside its Batch's, which they win over where both name a key; none by default. Keys are any text of 1 to ${MAX_LABEL_KEY_LENGTH} characters, values of at most 256, kept exactly as given. At most ${MAX_LABELS}, the Batch's and the job's own together.`,
         ),
       ),
       {},
@@ -601,7 +602,7 @@ export const batchCreationSchema = z
     labels: z._default(
       labelsSchema.check(
         z.describe(
-          `Labels every job of the Batch gets, beside its own, which win where both name a key; none by default. Keys follow Kubernetes's label key syntax; values are any text of at most 256 characters, kept exactly as given. A job has at most ${MAX_LABELS} labels, the Batch's and its own together, so a job whose own labels take it past that is refused.`,
+          `Labels every job of the Batch gets, beside its own, which win where both name a key; none by default. Keys are any text of 1 to ${MAX_LABEL_KEY_LENGTH} characters, values of at most 256, kept exactly as given. A job has at most ${MAX_LABELS} labels, the Batch's and its own together, so a job whose own labels take it past that is refused.`,
         ),
       ),
       {},
@@ -857,7 +858,10 @@ export const usagePeriodSchema = z
   .string()
   .check(z.refine((value) => parseUsagePeriod(value) !== undefined, USAGE_PERIOD_ERROR));
 
-const usageLabelGroupingSchema = z.templateLiteral(["label:", labelKeySchema]);
+// Checked apart, as a template literal keeps only some of its parts' checks.
+const usageLabelGroupingSchema = z
+  .templateLiteral(["label:", z.string()])
+  .check(z.refine((value) => z.safeParse(labelKeySchema, value.slice("label:".length)).success));
 
 /**
  * What a read of usage groups it by: the jobs' Batch, who submitted them, the Runner each was
