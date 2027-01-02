@@ -417,6 +417,8 @@ const functions: WorkerFunctions = {
     const runner = runnerFor(key);
     // As Pi's `_buildBoundaryContext`: the session with what the handlers added so far. Pi's runner
     // reports what throws here against the handler that added it, and leaves its additions out.
+    // Messages sent with `pi.sendMessage` are not in it, as Pi's are: the host counts those when it
+    // decides whether the run can go on (`#waiting`).
     const preview = (entries: readonly SessionBoundaryDraft[]) => {
       const { cwd, sessionManager: current } = runner.createContext();
       const header = current.getHeader();
@@ -751,7 +753,7 @@ function supportedEntry(entry: SessionBoundaryDraft): BoundaryEntry {
 
 function sessionManager(key: string, sessionId: string, cwd: string): ReadonlySessionManager {
   // pi-durable gives a conversation a UUIDv7, as Pi does a session: its first 48 bits are when it
-  // was made, in milliseconds.
+  // was made, in milliseconds, or first attached, for one from before pi-durable gave them.
   const started = Number.parseInt(sessionId.replaceAll("-", "").slice(0, 12), 16);
   const header: SessionHeader = {
     type: "session",

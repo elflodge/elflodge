@@ -242,10 +242,9 @@ export interface AttachedExtensions {
    * Ends the extensions' session: `session_shutdown` runs, and what they do later, such as a
    * background message, is dropped. Call it when the conversation's work is decided, and before
    * closing the Harness. It does not wait for a run still under way or for queued input, which go
-   * on without the extensions; `conversation.waitForIdle` before it does. An answer their
-   * `agent_before_settle` handlers are checking waits, until they check it again after a restart of
-   * the app, or the run is aborted. It gives up on handlers
-   * that take longer than 10 s.
+   * on without the extensions; `conversation.waitForIdle` before it does. If `agent_before_settle`
+   * handlers are still checking an answer, the run stays open: they check it again once the app
+   * restarts, unless you abort the run. It gives up on handlers that take longer than 10 s.
    */
   close(): Promise<void>;
 }
@@ -1595,33 +1594,33 @@ class AttachedConversation {
       ? await this.#runMessages({ kind: "answered", first: run.first ?? last, last }, given, false)
       : undefined;
     this.#checking = true;
-    const told: { settlement?: Settlement; failure?: unknown } = {};
+    const outcome: { settlement?: Settlement; failure?: unknown } = {};
     // Queued like a run's other events, so an aborted run's `agent_settled`, and the next request,
     // come after handlers still at work, as in Pi.
-    const tell = () => {
+    const check = () => {
       this.#queueEvents(async (emit) => {
         try {
           if (messages) await emit({ type: "agent_end", messages });
           // Aborted meanwhile, the run has no answer to check.
-          if (this.#checking) told.settlement = await this.#rpc.beforeSettle(this.#route);
+          if (this.#checking) outcome.settlement = await this.#rpc.beforeSettle(this.#route);
         } catch (error) {
-          told.failure = error;
+          outcome.failure = error;
         }
       });
       return this.#awaitQueued(context);
     };
     const hosted = this.#hosted;
-    await tell();
+    await check();
     // Once more when their worker exited meanwhile, as the run would otherwise end unchecked: both
     // events, since the reopened extensions have not seen the first.
-    if (!told.settlement && !this.closing && this.#hosted !== hosted) await tell();
+    if (!outcome.settlement && !this.closing && this.#hosted !== hosted) await check();
     // An app that stops closes its extensions before the Harness, and a check they give up then says
     // nothing of the answer: left undecided, it is checked after the restart.
     if (this.closing) await untilEnded(context);
     this.#checking = false;
-    if (!told.settlement)
-      throw told.failure ?? new Error("The conversation's extension worker exited");
-    const { entries, continues, canContinue } = told.settlement;
+    if (!outcome.settlement)
+      throw outcome.failure ?? new Error("The conversation's extension worker exited");
+    const { entries, continues, canContinue } = outcome.settlement;
     const waiting = continues && !canContinue ? await this.#waiting(context) : undefined;
     this.#continues = continues && (canContinue || waiting === "message");
     if (continues && !this.#continues && !waiting) {

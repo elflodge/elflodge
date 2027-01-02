@@ -347,7 +347,8 @@ export class ConversationProviders {
   /** The models Pi has credentials for. */
   async available(): Promise<readonly Model<Api>[]> {
     // An object's from Pi's last check, as Pi's own registry reads them all: asking anew would ask
-    // the worker, which waits for this answer.
+    // the worker, which waits for this answer. The others anew, as an app can make its runtime
+    // without a check (`refreshOnCreate: false`).
     const objects = new Set(
       [...this.#catalog].flatMap(([name, { object }]) => (object ? [name] : [])),
     );

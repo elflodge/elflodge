@@ -130,7 +130,17 @@ await child.configure({ extensions: null, model }, context);
 
 ## When an extension crashes
 
-The host starts the extensions again on a new worker, and the conversation goes on. What they saved is there; what they held in memory is gone.
+The host starts the extensions again on a new worker, and the conversation goes on. What they saved is there; what they held in memory is gone, such as a list of models they fetched. `onWorkerExit` is called once they are back, so you can ask for it again:
+
+```ts
+const host = startExtensionHost({
+  prepared,
+  onWorkerExit(error) {
+    console.error(error);
+    void models.refresh({ allowNetwork: true });
+  },
+});
+```
 
 If they can't start again, `attach`'s `onLost` is called, so you can fail the job or carry on without them. If one of them handles `tool_call`, every tool call is blocked until you close the conversation's extensions.
 
@@ -157,7 +167,7 @@ Anything not listed does nothing or throws an error.
 - **Module-level state** is shared by the conversations on a worker. Keep a conversation's state inside the extension's factory.
 - **`message_end`** runs for the model's responses only. What `message_end` and `turn_end` handlers return is ignored.
 - **`agent_before_settle`** isn't called when a run fails or is aborted, and can add messages but not compact or edit the context. pi-durable's `maxTurns` starts over each time it continues, so set a budget of your own.
-- **`agent_before_settle`** and **`agent_settled`** run at the end of each run, and each queued input gets a run of its own. Pi works through the queue first.
+- **`agent_before_settle`** and **`agent_settled`** run at the end of every run, even when more input is queued. Pi works through the queue first.
 - **`ctx.compact()`** never calls `onComplete` or `onError`. Use `session_compact` and `session_compact_failed` instead.
 
 ### What doesn't work
