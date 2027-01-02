@@ -2597,7 +2597,6 @@ class AttachedConversation {
     // Its provider queries end by their IDs first, so a `session_shutdown` handler that hangs
     // cannot keep them open; their registrations go with them.
     this.providers.close();
-    await awaitWithContext(this.providers.renewed(), limited).catch(() => {});
     const hosted = this.#hosted;
     if (hosted) {
       // What `session_shutdown` handlers write is kept, as the worker waits for it before it

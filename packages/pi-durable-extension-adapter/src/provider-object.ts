@@ -23,8 +23,6 @@ export interface ProviderCall {
   readonly list?: (models: ProviderModels) => void;
   /** Ends the call. */
   readonly signal?: AbortSignal;
-  /** Whether it is left to end by itself when the conversation closes. */
-  readonly outlives?: boolean;
 }
 
 /** Calls the worker for a provider; `id` names the call there. */
@@ -35,9 +33,9 @@ export type CallWorker = <T>(
 
 /**
  * The provider Pi holds for an extension's provider object: its models as the object last listed
- * them, and its keys, refreshes and streams served by the object in the worker. What only a person
- * can do, sign in, and what the worker does not serve (`hostProviderParts`) come from `replaced`, the
- * app's provider of that name, when the object has them too.
+ * them, with its keys, refreshes and streams served by the object in the worker. Signing in, and
+ * what else the worker does not serve (`hostProviderParts`), come from `replaced`, the app's provider
+ * of that name, when the object has them too.
  */
 export function providerStandIn(
   object: ProviderObject,
@@ -59,17 +57,11 @@ export function providerStandIn(
     headers,
     chatApis,
     auth: {
+      // Without the object's `check`, which is optional: Pi then resolves the key to check it.
       ...(apiKey && {
         apiKey: {
           name: apiKey.name,
           ...(apiKey.login && own?.apiKey?.login && { login: own.apiKey.login.bind(own.apiKey) }),
-          ...(apiKey.check && {
-            check: ({ ctx, credential, signal }) =>
-              call((rpc, route, request) => rpc.checkProviderKey(route, id, request, credential), {
-                ctx,
-                signal,
-              }),
-          }),
           resolve: ({ ctx, credential, signal }) =>
             call((rpc, route, request) => rpc.resolveProviderKey(route, id, request, credential), {
               ctx,
@@ -77,27 +69,7 @@ export function providerStandIn(
             }),
         },
       }),
-      ...(oauth && {
-        oauth: {
-          ...oauth,
-          login:
-            own?.oauth?.login.bind(own.oauth) ??
-            (() =>
-              Promise.reject(
-                new Error(
-                  `Signing in to "${name}" is not supported by pi-durable-extension-adapter`,
-                ),
-              )),
-          // Pi lets a renewal it started end, and stores it: the token it replaces may be spent.
-          refresh: (credential, signal) =>
-            call((rpc, route, request) => rpc.renewProviderSignIn(route, id, request, credential), {
-              signal,
-              outlives: true,
-            }),
-          toAuth: (credential) =>
-            call((rpc, route) => rpc.providerSignInAuth(route, id, credential)),
-        },
-      }),
+      ...(oauth && { oauth: own?.oauth }),
     },
     getModels: () => models.chat,
     getAllModels: () => models.all ?? models.chat,

@@ -187,8 +187,6 @@ export class ConversationProviders {
   #worker: ProviderWorker | undefined;
   /** Why the last worker went, for the requests that find none. */
   #gone: Error | undefined;
-  /** The sign-in renewals under way. */
-  readonly #renewals = new Set<Promise<unknown>>();
   readonly #parked = new Map<SubmissionId, Parking>();
   /**
    * Requests of callers other than pi-durable that asked for tools, open until their caller aborts
@@ -279,7 +277,10 @@ export class ConversationProviders {
         `Provider "${name}" already serves another conversation without this provider object`,
       );
     // Dropping one silently would leave a provider that does not do what its extension relies on.
-    const unserved = object.hostParts.filter((part) => entry.replaced?.[part] === undefined);
+    const unserved: string[] = object.hostParts.filter(
+      (part) => entry.replaced?.[part] === undefined,
+    );
+    if (!object.apiKey && !entry.replaced?.auth.oauth) unserved.push("signing in");
     if (unserved.length)
       throw new Error(
         `Provider "${name}": ${unserved.join(", ")} not supported by pi-durable-extension-adapter`,
@@ -317,10 +318,9 @@ export class ConversationProviders {
   readonly #call: CallWorker = async (ask, call = {}) => {
     const worker = this.#worker;
     if (!worker) throw this.#gone ?? new Error("The conversation's extension worker exited");
-    const ended = AbortSignal.any([
-      ...(call.signal ? [call.signal] : []),
-      ...(call.outlives ? [] : [this.#life.signal]),
-    ]);
+    const ended = call.signal
+      ? AbortSignal.any([call.signal, this.#life.signal])
+      : this.#life.signal;
     ended.throwIfAborted();
     const id = worker.requests.addCall(call);
     const cancel = () => {
@@ -328,21 +328,14 @@ export class ConversationProviders {
       void worker.rpc.cancelProvider(id, serializedFailure(ended.reason)).catch(() => {});
     };
     ended.addEventListener("abort", cancel, { once: true });
-    const asked = ask(worker.rpc, worker.route, id);
-    if (call.outlives) this.#renewals.add(asked);
     try {
+      const asked = ask(worker.rpc, worker.route, id);
       return await awaitWithContext(asked, withAbortSignal(ended, BACKGROUND_CONTEXT));
     } finally {
       ended.removeEventListener("abort", cancel);
       worker.requests.delete(id);
-      this.#renewals.delete(asked);
     }
   };
-
-  /** Resolves once the sign-in renewals under way have ended, which a close of the worker cuts. */
-  async renewed() {
-    await Promise.allSettled(this.#renewals);
-  }
 
   /** The models Pi has credentials for. */
   async available(): Promise<readonly Model<Api>[]> {

@@ -134,24 +134,10 @@ export class InstanceProviders {
     }
   }
 
-  checkKey(...[name, request, credential]: Serves<"checkProviderKey">) {
-    return this.#serve(request, async (signal) =>
-      this.#object(name).auth.apiKey?.check?.({ ctx: this.#context(request), credential, signal }),
-    );
-  }
-
   resolveKey(...[name, request, credential]: Serves<"resolveProviderKey">) {
     return this.#serve(request, async (signal) =>
       this.#object(name).auth.apiKey?.resolve({ ctx: this.#context(request), credential, signal }),
     );
-  }
-
-  renewSignIn(...[name, request, credential]: Serves<"renewProviderSignIn">) {
-    return this.#serve(request, (signal) => this.#oauth(name).refresh(credential, signal));
-  }
-
-  async signInAuth(...[name, credential]: Serves<"providerSignInAuth">) {
-    return this.#oauth(name).toAuth(credential);
   }
 
   refreshObject(...[name, request, refresh]: Serves<"refreshProviderObject">) {
@@ -193,12 +179,6 @@ export class InstanceProviders {
     return object;
   }
 
-  #oauth(name: string) {
-    const { oauth } = this.#object(name).auth;
-    if (!oauth) throw new Error(`Provider ${name} has no sign-in`);
-    return oauth;
-  }
-
   #context(request: number): AuthContext {
     return {
       env: (name) => this.#host.providerEnv(request, name),
@@ -231,17 +211,8 @@ export function describeProvider(provider: Provider): ProviderObject {
     chatApis,
     refreshModelsAuth,
     models: modelsOf(provider),
-    apiKey: apiKey && {
-      name: apiKey.name,
-      check: apiKey.check !== undefined,
-      login: apiKey.login !== undefined,
-    },
-    oauth: oauth && {
-      name: oauth.name,
-      isSubscription: oauth.isSubscription,
-      loginLabel: oauth.loginLabel,
-      signedInLabel: oauth.signedInLabel,
-    },
+    apiKey: apiKey && { name: apiKey.name, login: apiKey.login !== undefined },
+    oauth: oauth !== undefined,
     refreshes: provider.refreshModels !== undefined,
     hostParts: hostProviderParts.filter((part) => provider[part] !== undefined),
   };
