@@ -220,7 +220,7 @@ export interface JobEnvironments {
 
 /** Starts a job's daemon in a sandbox of sandbox-runtime's. */
 export interface JobSandbox {
-  /** The shell command that starts the daemon in a sandbox; fails once `signal` is aborted. */
+  /** The shell command that starts the daemon in a sandbox. It may give up once `signal` is aborted. */
   wrap(dirs: JobDirs, readable: readonly string[], signal: AbortSignal): Promise<string>;
   /** Releases one wrap, once its daemon is gone. */
   release(): void;

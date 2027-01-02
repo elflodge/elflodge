@@ -122,13 +122,13 @@ function secretsNamed(names: Expression<BatchRow["secrets"]>) {
 
 /** What a run tells its Runner of the Secrets `names` (`Run["secrets"]`). */
 export function runSecretsOf(names: Expression<BatchRow["secrets"]>) {
-  const named = sql<{ name: SecretName }>`unnest(${names})`.as<"named">(sql`named(name)`);
+  const eb = expressionBuilder<Database>();
   return jsonArrayFrom(
-    expressionBuilder<Database>()
-      .selectFrom(named)
-      .leftJoin("secret", "secret.name", "named.name")
-      .select(["named.name", "secret.setAt"])
-      .orderBy("named.name"),
+    eb
+      .selectFrom(eb.fn<{ named: SecretName }>("unnest", [names]).as("named"))
+      .leftJoin("secret", "secret.name", "named.named")
+      .select(["named.named as name", "secret.setAt"])
+      .orderBy("named.named"),
   );
 }
 
@@ -210,23 +210,19 @@ export function readJobSecrets(runnerId: RunnerId, jobId: JobId) {
       ),
     );
     if (!job) return yield* Effect.fail(new NotFound());
+    const key = yield* auth.call(async ({ $context }) => (await $context).secretConfig);
     return yield* Effect.forEach(job.secrets, ({ encryptedValue, ...secret }) =>
-      auth
-        .call(async ({ $context }) => {
-          const key = (await $context).secretConfig;
-          return symmetricDecrypt({ key, data: encryptedValue }).catch(
-            (cause: unknown) =>
-              new SecretUnreadable({
-                message: `The Secret ${secret.name} cannot be decrypted. Set it again if the hub's BETTER_AUTH_SECRET was replaced.`,
-                cause,
-              }),
-          );
-        })
-        .pipe(
-          Effect.flatMap((value) =>
-            typeof value === "string" ? Effect.succeed({ ...secret, value }) : Effect.fail(value),
-          ),
-        ),
+      Effect.tryPromise({
+        try: async () => ({
+          ...secret,
+          value: await symmetricDecrypt({ key, data: encryptedValue }),
+        }),
+        catch: (cause) =>
+          new SecretUnreadable({
+            message: `The Secret ${secret.name} cannot be decrypted. Set it again if the hub's BETTER_AUTH_SECRET was replaced.`,
+            cause,
+          }),
+      }),
     );
   });
 }

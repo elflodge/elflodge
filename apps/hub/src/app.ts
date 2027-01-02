@@ -770,7 +770,7 @@ export function createApp<Bindings extends object>(platform: HubPlatform<Binding
     (c) => serveDownload(c),
   );
   // The Secrets' values, which no cache on the way may keep.
-  app.get("/jobs/:id/secrets", async (c) => {
+  app.on("GET", ["/jobs/:id/secrets", "/jobs/:id/secrets/"], async (c) => {
     const response = await serve(c, api);
     response.headers.set("cache-control", "no-store");
     return response;

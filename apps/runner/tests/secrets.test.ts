@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import type { JobSecret, Run } from "contract";
-import { Effect } from "effect";
+import { Effect, Exit, Scope } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import type { HubHttpClient } from "../src/agent.ts";
@@ -32,6 +32,7 @@ describe.runIf(onLinux)("a job's Secrets", () => {
   /** A service no exception opens. */
   let closedHost: string;
   let environments: JobEnvironments;
+  const runner = Scope.makeUnsafe();
   let secrets: JobSecrets;
   /** What the hub answers a read of any job's Secrets with. */
   let stored: JobSecret[];
@@ -52,11 +53,13 @@ describe.runIf(onLinux)("a job's Secrets", () => {
     environments = await prepareTestEnvironments(network);
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the one call the Secrets make
     const hubHttp = { readJobSecrets: async () => stored } as unknown as HubHttpClient;
-    secrets = new JobSecrets(network, hubHttp, "the Runner's key");
+    secrets = await Effect.runPromise(
+      JobSecrets.make({ network, hubHttp, key: "the Runner's key" }).pipe(Scope.provide(runner)),
+    );
   }, 60_000);
 
   afterAll(async () => {
-    await Effect.runPromise(secrets.stop);
+    await Effect.runPromise(Scope.close(runner, Exit.void));
     for (const service of services) service.close();
     await rm(dir, { recursive: true, force: true });
   });
@@ -79,13 +82,17 @@ describe.runIf(onLinux)("a job's Secrets", () => {
     secrets: stored.map(({ name, setAt }) => ({ name, setAt })),
   });
 
+  const openIn = (scope: Scope.Scope, held: Run) =>
+    Effect.runPromise(secrets.open(held, () => {}).pipe(Scope.provide(scope)));
+
   /** Runs `use` with a job's shell, for a job with the `stored` Secrets. */
   async function withSecrets(
     jobId: string,
     use: (sh: (command: string) => Promise<string>, held: Run) => Promise<void>,
   ) {
     const held = runOf(jobId);
-    const given = await Effect.runPromise(secrets.open(held, () => {}));
+    const scope = Scope.makeUnsafe();
+    const given = await openIn(scope, held);
     const dirs = { workspace: path.join(dir, jobId), temp: path.join(dir, `${jobId}-tmp`) };
     await mkdir(dirs.workspace);
     const job = environments.open(jobId, dirs, given);
@@ -98,7 +105,7 @@ describe.runIf(onLinux)("a job's Secrets", () => {
       );
     } finally {
       await job.close();
-      secrets.close(held);
+      await Effect.runPromise(Scope.close(scope, Exit.void));
     }
   }
   const send = (header: string, to = host) => `curl -sS -H "${header}" https://${to}/`;
@@ -192,9 +199,11 @@ describe.runIf(onLinux)("a job's Secrets", () => {
       const deleted = { ...runOf(held.jobId), secrets: [{ name: "API_TOKEN", setAt: null }] };
       secrets.update(deleted);
       await expect.poll(() => sh(command)).toContain("has been deleted");
-      // Nor does a Runner that picks the job up now leave it without the variable.
-      secrets.close(held);
-      await Effect.runPromise(secrets.open(deleted, () => {}));
+      // A job picked up meanwhile has the variable too, for when the Secret is set again.
+      const scope = Scope.makeUnsafe();
+      const pickedUp = await openIn(scope, { ...deleted, runId: "picked up" });
+      expect(pickedUp?.variables).toHaveProperty("API_TOKEN");
+      await Effect.runPromise(Scope.close(scope, Exit.void));
       stored = [secret({ setAt: "2027-01-03T00:00:00Z" })];
       secrets.update(runOf(held.jobId));
       await expect.poll(() => sh(command)).toContain(`Bearer ${VALUE}`);

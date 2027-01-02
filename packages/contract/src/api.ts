@@ -1285,7 +1285,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           method: "DELETE",
           path: "/secrets/{name}",
           description:
-            'Deletes a Secret. Running jobs can no longer use it within a minute, once their Runner is connected, and queued jobs of the Batches that name it wait, with `blockedBy: "secretMissing"`, until one with its name is set. Of members, only owners and admins may delete one.',
+            'Deletes a Secret. Running jobs can no longer use it within a minute, once their Runner is connected, and queued jobs of the Batches that name it wait until one with its name is set, with `blockedBy: "secretMissing"` unless something else blocks them first. Of members, only owners and admins may delete one.',
         }),
         ...byKeyOrMember({ secret: ["set"] }),
       )

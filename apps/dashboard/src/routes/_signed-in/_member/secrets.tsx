@@ -65,7 +65,7 @@ function Secrets() {
         hosts: fieldText(data, "hosts")
           .split(/[\s,]+/)
           .filter(Boolean),
-        header: fieldText(data, "header").toLowerCase() || DEFAULT_SECRET_HEADER,
+        header: fieldText(data, "header").toLowerCase(),
       });
     } finally {
       void reread();
@@ -266,6 +266,7 @@ function Secrets() {
               <Input
                 name="header"
                 class="font-mono"
+                required
                 autocomplete="off"
                 autocapitalize="off"
                 spellcheck={false}

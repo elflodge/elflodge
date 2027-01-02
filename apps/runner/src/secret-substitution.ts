@@ -38,10 +38,10 @@ export function substituteSecrets(grants: ReadonlyMap<string, Grant>): FilterReq
     for (const [name, header] of request.headers) {
       const basic = BASIC.exec(header)?.[1];
       const sent = basic === undefined ? header : Buffer.from(basic, "base64").toString("latin1");
-      let value = sent;
       for (const [placeholder] of sent.matchAll(PLACEHOLDERS)) {
         const grant = grants.get(placeholder);
-        if (!grant) return refuse("This Secret has been deleted, or is not this job's.");
+        if (!grant)
+          return refuse("This Secret has been deleted or is being replaced, or is not this job's.");
         if (name !== grant.header) {
           return refuse(
             `The Secret ${grant.name} is sent in the ${grant.header} header, not ${name}.`,
@@ -56,8 +56,8 @@ export function substituteSecrets(grants: ReadonlyMap<string, Grant>): FilterReq
             `The Secret ${grant.name} may be sent to ${grant.hosts.join(", ")}, not to ${host}.`,
           );
         }
-        value = value.replace(placeholder, () => grant.value);
       }
+      const value = sent.replace(PLACEHOLDERS, (each) => grants.get(each)?.value ?? each);
       if (value === sent) continue;
       setHeaders.push([
         name,

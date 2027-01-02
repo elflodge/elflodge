@@ -135,7 +135,7 @@ A job whose Batch names [Secrets](../../docs/cli.md#secrets) finds a placeholder
 
 To do so, the proxy opens these jobs' HTTPS, with a certificate the sandbox tells `curl`, `git`, Python, Node and most other programs to trust. A program that trusts only certificates of its own fails to connect, and WebSocket and HTTP/2-only services cannot be reached from these jobs. Jobs without Secrets are not affected.
 
-A Runner takes these jobs only on Linux, with the sandbox and the network on, and without an `HTTP_PROXY` or `HTTPS_PROXY` of its own. Otherwise it says why as it starts, and they wait for another Runner with `blockedBy: "secretsUnsupported"`.
+A Runner takes these jobs only on Linux, with the sandbox and the network on, and without an `HTTP_PROXY` or `HTTPS_PROXY` of its own, unless `NO_PROXY=*`. Otherwise it says why as it starts, and they wait for another Runner with `blockedBy: "secretsUnsupported"`.
 
 ### Before you rely on it
 

@@ -263,9 +263,13 @@ function runRegistered(
         environments.unsandboxedBecause === undefined,
       );
       if (withoutSecrets) console.error(`Jobs with Secrets do not run here: ${withoutSecrets}`);
-      const secrets = new JobSecrets(network, hubHttp, registration.key, withoutSecrets);
       // Before the jobs, so it stops after them.
-      yield* Effect.addFinalizer(() => secrets.stop);
+      const secrets = yield* JobSecrets.make({
+        network,
+        hubHttp,
+        key: registration.key,
+        unsupported: withoutSecrets,
+      });
       const agent = {
         // By its real path, which every part of a job then uses (`JobDirs`). Registering created it.
         jobsDir: path.join(yield* fileSystem.realPath(options.dataDir).pipe(Effect.orDie), "jobs"),

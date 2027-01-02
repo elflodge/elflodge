@@ -78,7 +78,7 @@ exports[`the commands and their flags 1`] = `
             },
             {
               "attributeName": "header",
-              "description": "The one request header the Secret is sent in, in lower case: \`authorization\`, in whatever form the service takes it, Basic sign-in included, or a header of the service's own, such as \`x-api-key\`. A job's request with the placeholder in another header is refused.; Max length: 128; Pattern: ^[a-z0-9][a-z0-9_-]*$",
+              "description": "The one request header the Secret is sent in, in lower case: \`authorization\`, in whatever form the service takes it, Basic sign-in included, or a header of the service's own, such as \`x-api-key\`. A job's request with the placeholder in another header is refused.; Max length: 128; Pattern: ^[a-z0-9][a-z0-9-]*$",
               "flags": "--header [string]",
               "name": "header",
               "negate": false,
@@ -102,7 +102,7 @@ exports[`the commands and their flags 1`] = `
         {
           "arguments": [],
           "commands": [],
-          "description": "Deletes a Secret. Running jobs can no longer use it within a minute, once their Runner is connected, and queued jobs of the Batches that name it wait, with \`blockedBy: "secretMissing"\`, until one with its name is set. Of members, only owners and admins may delete one.",
+          "description": "Deletes a Secret. Running jobs can no longer use it within a minute, once their Runner is connected, and queued jobs of the Batches that name it wait until one with its name is set, with \`blockedBy: "secretMissing"\` unless something else blocks them first. Of members, only owners and admins may delete one.",
           "name": "delete",
           "options": [
             {

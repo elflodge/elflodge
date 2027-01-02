@@ -16,7 +16,7 @@ Jobs need credentials to open a pull request, install a private package or call 
 
 Owners and admins set and delete Secrets. Every member may name any of them in a Batch, as every member may submit (ADR 0045). An API key needs `secret:use` to create a Batch that names Secrets or to add a job to one, and `secret:set` to change them. A Batch names Secrets by name, so replacing one reaches queued and running jobs, and a Secret deleted and added again serves the Batches that named it.
 
-The hub's every answer to a Runner lists each job's Secrets and when each was set. A run can outlast a credential, as GitHub App tokens live for an hour, and a deleted one should stop serving. So the Runner reads a changed one again and forgets a deleted one, whose variable stays and serves again once a Secret of that name is set. One that is cut off from the hub keeps what it has until it reconnects, so a credential that must stop at once is revoked at its service.
+The hub's every answer to a Runner lists each job's Secrets and when each was set. A run can outlast a credential, as GitHub App tokens live for an hour, and a deleted one should stop serving. So the Runner forgets one that was deleted or set again at once, before it reads the new value, since the old one may no longer go where it did. The variable of a deleted one stays and serves again once a Secret of that name is set. One that is cut off from the hub keeps what it has until it reconnects, so a credential that must stop at once is revoked at its service.
 
 A queued job waits, and says why, while one of its Secrets is missing or no Runner can give it. A Runner cannot without a sandbox, with `RUNNER_NETWORK=none`, outside Linux, where it is untested, or behind an operator's proxy, as sandbox-runtime dials past that for the HTTPS it opens (anthropics/sandbox-runtime#744).
 
@@ -33,8 +33,8 @@ A queued job waits, and says why, while one of its Secrets is missing or no Runn
 ## Consequences
 
 - A job can still do with a service whatever the credential allows. Its scope at the service is the limit.
-- A service that repeats the credential's own header in its answer shows it to the job.
-- A job that obtains another running job's placeholder, on the same Runner, can use it until that job ends.
+- A service that repeats the credential in its answer shows it to the job, whether as the header it came in or as Basic sign-in's user name.
+- A job that obtains another running job's placeholder, on the same Runner, can use it until that job has ended and its Runner let go of it, and again if it is resumed there.
 - Databases, SSH, signed requests such as AWS's, query strings, request bodies and WebSocket are not served.
 - Replacing `BETTER_AUTH_SECRET` makes stored Secrets unreadable. Jobs that use one fail and say so, until it is set again.
 

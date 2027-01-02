@@ -490,28 +490,24 @@ export class JobRunner {
               // run's timeout, and the same stop race interrupts a waiting job as a running one.
               yield* ready;
               // The values are held in memory alone, so a restarted Runner reads them again too.
-              yield* Effect.addFinalizer(() => Effect.sync(() => settings.secrets.close(ref)));
-              let secretsRefused: string | undefined;
-              const runSecrets = yield* settings.secrets.open(run, dropRun).pipe(
-                Effect.catchTag("HubRequestFailed", ({ reason, transient }) =>
-                  Effect.logError("A job's Secrets could not be read", reason).pipe(
-                    Effect.andThen(
-                      Effect.sync(() => {
-                        // While the hub cannot answer, the job may still carry on, so it is not
-                        // failed: the hub's next answer, which lists it again, tries again.
-                        if (transient) dropRun();
-                        secretsRefused = reason;
-                      }),
-                    ),
-                    Effect.as(undefined),
-                  ),
-                ),
-              );
-              if (held.ended) return;
+              const runSecrets = yield* Effect.result(settings.secrets.open(run, dropRun));
+              if (Result.isFailure(runSecrets)) {
+                const { reason, transient } = runSecrets.failure;
+                yield* Effect.logError("A job cannot have its Secrets", reason);
+                // While the hub cannot answer, the job may still carry on, so it is not failed: the
+                // hub's next answer, which lists it again, tries again.
+                if (transient) {
+                  dropRun();
+                  return;
+                }
+              }
               const runAgent = yield* openJob(ref.jobId, content, {
                 ...settings,
                 runId: ref.runId,
-                runSecrets,
+                runSecrets: Result.getOrUndefined(runSecrets),
+                secretsRefused: Result.isFailure(runSecrets)
+                  ? runSecrets.failure.reason
+                  : undefined,
                 runTimeoutSeconds: run.runTimeoutSeconds,
                 modelBudgetUsd: run.modelBudgetUsd,
                 openedBefore,
@@ -522,10 +518,8 @@ export class JobRunner {
                   held.journal = journal;
                 },
               });
-              // Failed only now: a job that had started reports what its journal holds first.
-              if (secretsRefused !== undefined) yield* runFaulted(secretsRefused);
               changed();
-              if (secretsRefused === undefined) yield* runAgent;
+              yield* runAgent;
             }),
           )
           .pipe(

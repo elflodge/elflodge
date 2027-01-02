@@ -5,12 +5,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 
-import { createBirpc, type BirpcReturn } from "birpc";
+import { createBirpc } from "birpc";
 import type { JobSecret, Run } from "contract";
-import { Duration, Effect } from "effect";
+import { Data, Duration, Effect, RcRef, type Scope } from "effect";
+import ensureError from "ensure-error";
 
 import type { HubHttpClient } from "./agent.ts";
-import { HubRequestFailed, requestHub } from "./hub-requests.ts";
+import { requestHub } from "./hub-requests.ts";
 import { type NetworkSettings, parentProxy } from "./network.ts";
 import type { JobSandbox } from "./sandbox.ts";
 import { placeholderOf } from "./secret-substitution.ts";
@@ -43,55 +44,90 @@ export function secretsUnsupportedBecause(
   return undefined;
 }
 
+/** A job cannot have its Secrets: why, and whether trying again may help. */
+export class SecretsUnavailable extends Data.TaggedError("SecretsUnavailable")<{
+  reason: string;
+  transient: boolean;
+}> {}
+
+/** The running thread's calls. Once it has ended, `release` and `grant` do nothing. */
 interface SecretWorker {
-  readonly rpc: BirpcReturn<SecretWorkerFunctions, Record<string, never>>;
-  stop(): Promise<void>;
+  wrap: JobSandbox["wrap"];
+  release(): void;
+  grant(...args: Parameters<SecretWorkerFunctions["grant"]>): void;
 }
 
 /**
- * Starts the worker thread with `network`'s policy, and resolves once its proxy is up. `ended` is
- * called when the thread ends after that, by itself or stopped.
+ * The worker thread with `network`'s policy, once its proxy is up. `ended` is called when the thread
+ * ends by itself.
  */
-async function startWorker(network: NetworkSettings, ended: () => void): Promise<SecretWorker> {
-  // sandbox-runtime names a socket in the temp directory for the process's ID alone, so two copies
-  // in one process would answer each other's requests. A short path: a socket's has about 100
-  // characters.
-  const temp = mkdtempSync(path.join(tmpdir(), "elflodge-secrets-"));
-  const worker = new Worker(WORKER, {
-    workerData: { network },
-    env: { ...process.env, TMPDIR: temp },
+function startWorker(network: NetworkSettings, ended: () => void) {
+  return Effect.gen(function* () {
+    // sandbox-runtime names a socket in the temp directory for the process's ID alone, so two copies
+    // in one process would answer each other's requests. A short path: a socket's has about 100
+    // characters.
+    const temp = yield* Effect.acquireRelease(
+      Effect.sync(() => mkdtempSync(path.join(tmpdir(), "elflodge-secrets-"))),
+      (folder) => Effect.sync(() => rmSync(folder, { recursive: true, force: true })),
+    );
+    const worker = yield* Effect.acquireRelease(
+      Effect.sync(
+        () =>
+          new Worker(WORKER, {
+            workerData: { network },
+            env: { ...process.env, TMPDIR: temp },
+          }),
+      ),
+      (thread) => Effect.promise(() => thread.terminate()),
+    );
+    // An uncaught error ends the thread; without a listener it would end the Runner instead.
+    worker.on("error", (error) => console.error("The proxy of jobs with Secrets failed:", error));
+    yield* Effect.tryPromise({
+      try: () =>
+        new Promise<void>((resolve, reject) => {
+          worker.once("message", () => resolve());
+          worker.once("error", reject);
+          worker.once("exit", (code) => reject(new Error(`The thread exited with code ${code}`)));
+        }),
+      catch: (error) =>
+        new SecretsUnavailable({
+          reason: `The proxy for the job's Secrets could not start: ${ensureError(error).message}`,
+          transient: false,
+        }),
+    });
+    // The Runner's jobs keep the process, not this.
+    worker.unref();
+    const rpc = createBirpc<SecretWorkerFunctions, Record<string, never>>(
+      {},
+      {
+        // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a worker, not a window
+        post: (message) => worker.postMessage(message),
+        on: (handler) => worker.on("message", handler),
+        // Sent in order and not answered.
+        eventNames: ["release", "grant"],
+      },
+    );
+    const exited = () => {
+      rpc.$close(new Error("The proxy of jobs with Secrets ended"));
+      ended();
+    };
+    worker.once("exit", exited);
+    yield* Effect.addFinalizer(() =>
+      Effect.promise(async () => {
+        worker.off("exit", exited);
+        if (!rpc.$closed) await rpc.reset();
+      }),
+    );
+    return {
+      wrap: (dirs, readable) => rpc.wrap(dirs, readable),
+      release() {
+        if (!rpc.$closed) void rpc.release();
+      },
+      grant(placeholder, grant) {
+        if (!rpc.$closed) void rpc.grant(placeholder, grant);
+      },
+    } satisfies SecretWorker;
   });
-  // An uncaught error ends the thread; without a listener it would end the Runner instead.
-  worker.on("error", (error) => console.error("The proxy of jobs with Secrets failed:", error));
-  worker.once("exit", () => rmSync(temp, { recursive: true, force: true }));
-  await new Promise<void>((resolve, reject) => {
-    worker.once("message", () => resolve());
-    worker.once("error", reject);
-    worker.once("exit", (code) => reject(new Error(`The thread exited with code ${code}`)));
-  });
-  // The Runner's jobs keep the process, not this.
-  worker.unref();
-  const rpc = createBirpc<SecretWorkerFunctions, Record<string, never>>(
-    {},
-    {
-      // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a worker, not a window
-      post: (message) => worker.postMessage(message),
-      on: (handler) => worker.on("message", handler),
-      // Sent in order and not answered.
-      eventNames: ["release", "grant"],
-    },
-  );
-  worker.once("exit", () => {
-    rpc.$close(new Error("The proxy of jobs with Secrets ended"));
-    ended();
-  });
-  return {
-    rpc,
-    async stop() {
-      await rpc.reset();
-      await worker.terminate();
-    },
-  };
 }
 
 /** What a run with Secrets is opened with. */
@@ -103,30 +139,59 @@ export interface RunSecrets {
   sandbox: JobSandbox;
 }
 
+/** A run with Secrets while it is open. */
+interface OpenRun {
+  /** Its Secrets as the hub's last answer names them. */
+  named: Run["secrets"];
+  /** When each one the proxy has the value of was set, by name. */
+  readonly given: Map<string, string>;
+  readonly worker: SecretWorker;
+  readonly scope: Scope.Scope;
+  reading: boolean;
+  /** Lets go of the run, which the Runner then starts anew. */
+  readonly drop: () => void;
+}
+
+/** What a Runner gives its jobs Secrets with. */
+interface JobSecretsOptions {
+  network: NetworkSettings;
+  hubHttp: HubHttpClient;
+  /** The Runner's own key, which makes placeholders nobody else can guess. */
+  key: string;
+  /** Why this Runner cannot give jobs Secrets, if it cannot. */
+  unsupported?: string | undefined;
+}
+
 /** The Secrets of this Runner's jobs, from the hub to the proxy that uses them. */
 export class JobSecrets {
-  readonly #network: NetworkSettings;
-  readonly #hubHttp: HubHttpClient;
-  /** The Runner's own key, which makes placeholders nobody else can guess. */
-  readonly #key: string;
-  #worker: Promise<SecretWorker> | undefined;
-  /**
-   * Each open run's Secrets: as the hub's last answer `named` them, and when each one the proxy has
-   * the value of was set. `drop` lets go of the run, which the Runner then starts anew.
-   */
-  readonly #open = new Map<
-    string,
-    { named: Run["secrets"]; given: Map<string, string>; drop: () => void }
-  >();
-  readonly #reading = new Set<string>();
-  /** Why this Runner cannot give jobs Secrets, if it cannot. */
-  readonly #unsupported: string | undefined;
+  readonly #options: JobSecretsOptions;
+  readonly #worker: RcRef.RcRef<SecretWorker, SecretsUnavailable>;
+  readonly #open: Map<string, OpenRun>;
 
-  constructor(network: NetworkSettings, hubHttp: HubHttpClient, key: string, unsupported?: string) {
-    this.#unsupported = unsupported;
-    this.#network = network;
-    this.#hubHttp = hubHttp;
-    this.#key = key;
+  private constructor(
+    options: JobSecretsOptions,
+    worker: RcRef.RcRef<SecretWorker, SecretsUnavailable>,
+    open: Map<string, OpenRun>,
+  ) {
+    this.#options = options;
+    this.#worker = worker;
+    this.#open = open;
+  }
+
+  /** For as long as its scope, which also keeps the worker once a job has started it. */
+  static make(options: JobSecretsOptions): Effect.Effect<JobSecrets, never, Scope.Scope> {
+    return Effect.gen(function* () {
+      const open = new Map<string, OpenRun>();
+      const worker: RcRef.RcRef<SecretWorker, SecretsUnavailable> = yield* RcRef.make({
+        acquire: startWorker(options.network, () => {
+          // The runs that start anew get another.
+          Effect.runSync(RcRef.invalidate(worker));
+          for (const { drop } of open.values()) drop();
+        }),
+        idleTimeToLive: Duration.infinity,
+      });
+      return new JobSecrets(options, worker, open);
+    });
   }
 
   /**
@@ -134,118 +199,114 @@ export class JobSecrets {
    * program may have saved it in the Workspace, such as in an `.npmrc`.
    */
   #placeholder(jobId: string, name: string) {
-    return placeholderOf(createHmac("sha256", this.#key).update(`${jobId}:${name}`).digest("hex"));
+    const hash = createHmac("sha256", this.#options.key).update(`${jobId}:${name}`);
+    return placeholderOf(hash.digest("hex"));
   }
 
   /**
-   * Reads the values of `run`'s Secrets and opens the way for them; nothing for a run with none. A
-   * deleted one has its variable too, which serves once it is set again. `drop` is called if the proxy
-   * ends under the run.
+   * Reads the values of `run`'s Secrets and lets the proxy use them until the scope closes; nothing
+   * for a run with none. A deleted one has its variable too, which serves once it is set again.
+   * `drop` is called if the proxy ends under the run.
    */
-  open(run: Run, drop: () => void): Effect.Effect<RunSecrets | undefined, HubRequestFailed> {
+  open(
+    run: Run,
+    drop: () => void,
+  ): Effect.Effect<RunSecrets | undefined, SecretsUnavailable, Scope.Scope> {
     if (run.secrets.length === 0) return Effect.succeed(undefined);
     // The hub sends such a Runner none, but it may hold one from before it was started anew with
     // other settings.
-    if (this.#unsupported !== undefined) {
+    if (this.#options.unsupported !== undefined) {
       return Effect.fail(
-        new HubRequestFailed({
-          reason: `This Runner can no longer give the job its Secrets: ${this.#unsupported}`,
+        new SecretsUnavailable({
+          reason: `This Runner can no longer give the job its Secrets: ${this.#options.unsupported}`,
           transient: false,
         }),
       );
     }
-    this.#open.set(run.runId, { named: run.secrets, given: new Map(), drop });
-    return this.#give(run).pipe(
-      Effect.map((secrets) => ({
+    return Effect.gen({ self: this }, function* () {
+      const worker = yield* RcRef.get(this.#worker);
+      const scope = yield* Effect.scope;
+      const open = yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const opened = { named: run.secrets, given: new Map(), worker, scope, drop };
+          const held: OpenRun = { ...opened, reading: false };
+          this.#open.set(run.runId, held);
+          return held;
+        }),
+        ({ given }) =>
+          Effect.sync(() => {
+            this.#open.delete(run.runId);
+            for (const name of given.keys()) {
+              worker.grant(this.#placeholder(run.jobId, name), undefined);
+            }
+          }),
+      );
+      const secrets = yield* this.#give(run.jobId, open);
+      return {
         variables: Object.fromEntries(
           run.secrets.map(({ name }) => [name, this.#placeholder(run.jobId, name)]),
         ),
         note: noteOn(run.secrets, secrets),
-        sandbox: {
-          wrap: async (dirs, readable) => (await this.#started()).rpc.wrap(dirs, readable),
-          release: () => void this.#worker?.then(({ rpc }) => rpc.release()),
-        },
-      })),
-    );
+        sandbox: worker,
+      };
+    });
   }
 
   /**
-   * Brings a held run's Secrets to what the hub's answer says: one deleted is forgotten at once, and
-   * one set again is read again. A read that fails is tried again at the next answer, and the value
-   * before it serves until then.
+   * Brings a held run's Secrets to what the hub's answer says. One deleted or set again is forgotten
+   * at once, as it may no longer go where it did, and one set again is then read. A read that fails
+   * is tried again at the next answer.
    */
   update(run: Run): void {
     const open = this.#open.get(run.runId);
     if (!open) return;
     open.named = run.secrets;
-    for (const { name, setAt } of run.secrets) {
-      if (setAt === null && open.given.delete(name)) this.#forget(run.jobId, name);
-    }
-    const changed = run.secrets.some(
-      ({ name, setAt }) => setAt !== null && open.given.get(name) !== setAt,
+    const changed = run.secrets.filter(
+      ({ name, setAt }) => (open.given.get(name) ?? null) !== setAt,
     );
-    if (!changed || this.#reading.has(run.runId)) return;
-    this.#reading.add(run.runId);
-    Effect.runFork(
-      this.#give(run).pipe(
-        Effect.catchTag("HubRequestFailed", ({ reason }) =>
-          Effect.logWarning("A job's changed Secrets could not be read", reason),
-        ),
-        Effect.ensuring(Effect.sync(() => this.#reading.delete(run.runId))),
+    for (const { name } of changed) {
+      open.given.delete(name);
+      open.worker.grant(this.#placeholder(run.jobId, name), undefined);
+    }
+    if (open.reading || changed.every(({ setAt }) => setAt === null)) return;
+    open.reading = true;
+    const reading = this.#give(run.jobId, open).pipe(
+      Effect.catchTag("SecretsUnavailable", ({ reason }) =>
+        Effect.logWarning("A job's changed Secrets could not be read", reason),
+      ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          open.reading = false;
+        }),
       ),
     );
-  }
-
-  /** Forgets the Secrets of a run that has closed. */
-  close(run: { jobId: string; runId: string }): void {
-    for (const name of this.#open.get(run.runId)?.given.keys() ?? []) this.#forget(run.jobId, name);
-    this.#open.delete(run.runId);
-  }
-
-  /** Stops the worker, once the jobs have closed. */
-  readonly stop = Effect.promise(async () => {
-    const worker = this.#worker;
-    this.#worker = undefined;
-    await (await worker)?.stop();
-  });
-
-  #started() {
-    // After either, the next job with Secrets starts another.
-    this.#worker ??= startWorker(this.#network, () => {
-      this.#worker = undefined;
-      for (const { drop } of this.#open.values()) drop();
-    }).catch((error: unknown) => {
-      this.#worker = undefined;
-      throw error;
-    });
-    return this.#worker;
-  }
-
-  #forget(jobId: string, name: string) {
-    void this.#worker?.then(({ rpc }) => rpc.grant(this.#placeholder(jobId, name), undefined));
+    Effect.runSync(Effect.forkIn(reading, open.scope));
   }
 
   /**
-   * Reads the run's Secrets from the hub and gives the proxy their values, in place of those it had.
-   * A run that closed during the read is given nothing, and none a Secret deleted during it.
+   * Reads the job's Secrets from the hub and gives the proxy their values, except for one deleted or
+   * set again since the read, which the hub's latest answer shows.
    */
-  #give({ jobId, runId }: Run): Effect.Effect<readonly JobSecret[], HubRequestFailed> {
-    return requestHub((signal) => this.#hubHttp.readJobSecrets({ id: jobId }, { signal }), {
+  #give(jobId: string, open: OpenRun): Effect.Effect<readonly JobSecret[], SecretsUnavailable> {
+    const { hubHttp } = this.#options;
+    return requestHub((signal) => hubHttp.readJobSecrets({ id: jobId }, { signal }), {
       timeout: Duration.seconds(30),
       notFound: "the job is no longer placed on this Runner",
     }).pipe(
+      Effect.mapError(
+        ({ reason, transient }) =>
+          new SecretsUnavailable({
+            reason: `The job's Secrets could not be read: ${reason}`,
+            transient,
+          }),
+      ),
       Effect.tap((secrets) =>
-        Effect.promise(async () => {
-          if (!this.#open.has(runId)) return;
-          const { rpc } = await this.#started();
-          // From here on nothing waits, so no close or update comes between.
-          const open = this.#open.get(runId);
-          if (!open) return;
-          open.given.clear();
-          for (const { name, setAt } of open.named) {
-            const secret = setAt === null ? undefined : secrets.find((read) => read.name === name);
-            void rpc.grant(this.#placeholder(jobId, name), secret);
-            if (secret) open.given.set(name, secret.setAt);
+        Effect.sync(() => {
+          for (const secret of secrets) {
+            const named = open.named.find(({ name }) => name === secret.name);
+            if (!named?.setAt || Date.parse(secret.setAt) < Date.parse(named.setAt)) continue;
+            open.worker.grant(this.#placeholder(jobId, secret.name), secret);
+            open.given.set(secret.name, secret.setAt);
           }
         }),
       ),
@@ -259,7 +320,7 @@ function noteOn(named: Run["secrets"], secrets: readonly JobSecret[]) {
     const secret = secrets.find((read) => read.name === name);
     return secret
       ? `\`$${name}\` for ${secret.hosts.join(" and ")}, in the \`${secret.header}\` header`
-      : `\`$${name}\`, which is deleted and serves nowhere`;
+      : `\`$${name}\`, which was deleted, so it serves nowhere until it is set again`;
   });
   return `You have credentials, each in an environment variable that holds a placeholder: ${each.join("; ")}. Use the variable as you would the credential itself, in a command or a tool's own settings. The real one takes its place on the way out, only over HTTPS, only to those hosts and only in that header. In another header, or sent to another host, the request is refused; in an address or a body the placeholder stays as it is.`;
 }

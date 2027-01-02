@@ -32,8 +32,7 @@ export type SecretWorkerFunctions = typeof functions;
 
 if (!parentPort) throw new Error("secret-worker.ts runs only as a worker thread");
 const port = parentPort;
-// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- what `secrets.ts` starts it with
-const { network } = workerData as { network: NetworkSettings };
+const { network }: { network: NetworkSettings } = workerData;
 await initializeSandboxRuntime(network, substituteSecrets(grants));
 createBirpc<Record<string, never>, SecretWorkerFunctions>(functions, {
   // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a worker port, not a window

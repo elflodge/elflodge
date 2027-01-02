@@ -280,10 +280,10 @@ export function blockedByFrom(job: JobForBlock, batch: BatchForBlock) {
 
 /**
  * What blocks a single job at `now`, looking up its Batch: what `blockedByFrom` says, the monthly
- * spend limit when it leaves less than the job may still cost, its Batch's Secrets when one is
- * deleted or no connected Runner that may take the job can give them, or its model when none of those
- * offers it (`modelUnavailable`). The model comes last, as the lookup
- * with the most to read, so a job another reason blocks is spared it.
+ * spend limit when it leaves less than the job may still cost, its model when no connected Runner
+ * that may take the job offers it (`modelUnavailable`), or its Batch's Secrets when one is deleted or
+ * none of those Runners can give them. The lookups of the Runners come last, as those with the most
+ * to read, so a job another reason blocks is spared them.
  */
 export function blockedByOf(
   job: JobForBlock & {

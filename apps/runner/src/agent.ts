@@ -384,6 +384,8 @@ export function openJob(
       runId: string;
       /** The run's Secrets, if it has any. */
       runSecrets: RunSecrets | undefined;
+      /** Why the job cannot have its Secrets, if so, which fails it. */
+      secretsRefused: string | undefined;
       openedBefore: boolean;
       journalOpened: (journal: Harness) => void;
       modelResponded: (message: AssistantMessage) => void;
@@ -549,13 +551,17 @@ export function openJob(
           return false;
         }, context),
       ));
-    // Why the job fails before its agent starts. Either the Runner does not offer its model, though
+    // Why the job fails before its agent starts. It cannot have its Secrets, or the Runner does not
+    // offer its model, though
     // it did when the hub sent the job or the job started: Pi could still find a key for it in the
     // environment, which the operator did not offer. Or an extension failed as it loaded, or called
     // what the adapter refuses, such as registering the Runner's own provider while its model URL is
     // replaced: its agent would run without what the operator gave it, as a Runner that cannot
     // prepare one refuses to start.
-    let cannotRun = modelNotOffered(job.model, yield* options.availableModels);
+    let cannotRun: Failure | undefined =
+      options.secretsRefused === undefined
+        ? modelNotOffered(job.model, yield* options.availableModels)
+        : { reason: "runFaulted", message: failureMessage(options.secretsRefused) };
     const host = options.extensionHost;
     if (host && !closed && !cannotRun) {
       // Acquired uninterruptibly, so extensions attached as the job is paused still close. Opening
