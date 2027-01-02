@@ -117,7 +117,9 @@ export function FieldGroup(
       class={props.class}
       tabindex="-1"
     >
-      <FieldLegend render={(part) => <UI.FieldLegend {...part} />}>{props.label}</FieldLegend>
+      <FieldLegend render={(part) => <UI.FieldLegend variant="label" {...part} />}>
+        {props.label}
+      </FieldLegend>
       <Show when={!!props.hint}>
         <FieldDescription render={(part) => <UI.FieldDescription {...part} />}>
           {props.hint}

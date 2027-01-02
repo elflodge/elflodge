@@ -144,7 +144,7 @@ function SecretsField(props: {
         error={error()}
       >
         <div
-          class="flex flex-wrap gap-x-4 gap-y-1"
+          class="space-y-1"
           ref={(element) => {
             list = element;
           }}
@@ -155,7 +155,7 @@ function SecretsField(props: {
               const isChosen = () => chosen().includes(name);
               const refusal = () => props.refused(variableName(name));
               return (
-                <div class={["flex flex-wrap items-center gap-x-3", { "basis-full": isChosen() }]}>
+                <div class="flex flex-wrap items-center gap-x-3">
                   <label class="check">
                     <input
                       type="checkbox"
