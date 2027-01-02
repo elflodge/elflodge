@@ -11,7 +11,9 @@ import type {
   AssistantMessageEvent,
   Model,
   Models,
-  SimpleStreamOptions,
+  Provider,
+  StreamFunction,
+  StreamOptions,
   TranscriptContext,
 } from "@earendil-works/pi-ai";
 import { lazyStream } from "@earendil-works/pi-ai/api/lazy";
@@ -32,37 +34,38 @@ import ensureError from "ensure-error";
 import {
   serializedFailure,
   type HostFunctions,
+  type ProviderObject,
   type ProviderSettings,
   type WorkerFunctions,
 } from "./protocol.ts";
+import {
+  modelsOf,
+  providerStandIn,
+  refreshValues,
+  type CallWorker,
+  type ProviderCall,
+} from "./provider-object.ts";
 
-type ProviderRuntime = Pick<
-  ModelRuntime,
-  | "registerProvider"
-  | "unregisterProvider"
-  | "getRegisteredProviderConfig"
-  | "getRegisteredNativeProvider"
->;
+const runtimeMethods = [
+  "registerProvider",
+  "registerNativeProvider",
+  "unregisterProvider",
+  "getRegisteredProviderConfig",
+  "getRegisteredNativeProvider",
+  "getAvailableSnapshot",
+] as const;
+type ProviderRuntime = Pick<ModelRuntime, (typeof runtimeMethods)[number]>;
 
 // Duck-typed, not `instanceof ModelRuntime`: the app's ModelRuntime comes from its own copy of the
 // coding agent, which can differ from the exact version this package pins.
 function supportsProviders(models: Models): models is Models & ProviderRuntime {
-  return (
-    "registerProvider" in models &&
-    typeof models.registerProvider === "function" &&
-    "unregisterProvider" in models &&
-    typeof models.unregisterProvider === "function" &&
-    "getRegisteredProviderConfig" in models &&
-    typeof models.getRegisteredProviderConfig === "function" &&
-    "getRegisteredNativeProvider" in models &&
-    typeof models.getRegisteredNativeProvider === "function"
-  );
+  return runtimeMethods.every((name) => typeof Reflect.get(models, name) === "function");
 }
 
 type WorkerRpc = BirpcReturn<WorkerFunctions, HostFunctions>;
 type PendingRequest = {
   event(event: AssistantMessageEvent): void;
-  options: SimpleStreamOptions;
+  options: StreamOptions;
 };
 
 /**
@@ -71,11 +74,19 @@ type PendingRequest = {
  */
 export class ProviderRequests {
   readonly #pending = new Map<number, PendingRequest>();
+  readonly #calls = new Map<number, ProviderCall>();
   #next = 0;
 
   readonly callbacks: Pick<
     HostFunctions,
-    "providerEvent" | "providerPayload" | "providerResponse" | "providerStreamEvent"
+    | "providerEvent"
+    | "providerPayload"
+    | "providerResponse"
+    | "providerStreamEvent"
+    | "providerEnv"
+    | "providerFileExists"
+    | "publishProviderModels"
+    | "providerModels"
   > = {
     providerEvent: (id, event) => this.#pending.get(id)?.event(event),
     providerPayload: async (id, payload, model) =>
@@ -84,6 +95,12 @@ export class ProviderRequests {
       this.#pending.get(id)?.options.onResponse?.(response, model),
     providerStreamEvent: async (id, data, model) =>
       this.#pending.get(id)?.options.onProviderStreamEvent?.(data, model),
+    providerEnv: async (id, name) => this.#calls.get(id)?.ctx?.env(name),
+    providerFileExists: async (id, path) =>
+      (await this.#calls.get(id)?.ctx?.fileExists(path)) ?? false,
+    publishProviderModels: async (id, publication) =>
+      (await this.#calls.get(id)?.refresh?.publish(publication)) ?? false,
+    providerModels: async (id, models) => this.#calls.get(id)?.list?.(models),
   };
 
   add(request: PendingRequest) {
@@ -92,8 +109,15 @@ export class ProviderRequests {
     return id;
   }
 
+  addCall(call: ProviderCall) {
+    const id = ++this.#next;
+    this.#calls.set(id, call);
+    return id;
+  }
+
   delete(id: number) {
     this.#pending.delete(id);
+    this.#calls.delete(id);
   }
 }
 
@@ -104,13 +128,34 @@ export interface ProviderWorker {
   readonly route: string;
 }
 
+/** What one conversation's extensions registered under a name. */
+interface Registration {
+  /** Whether its requests stream through the worker. */
+  readonly stream: boolean;
+  /** Whether the worker can refresh its models. */
+  readonly refreshes: boolean;
+  /** The provider object, when it is one rather than settings. */
+  readonly object?: ProviderObject;
+}
+
 interface InstalledProvider {
   /** The app's registration, found when an extension first registered the name. */
   readonly previous: ProviderConfig | undefined;
+  /** The app's provider of the name then, one of Pi's own or none. */
+  readonly replaced: Provider | undefined;
   current: ProviderConfig | undefined;
-  /** The conversations that registered the provider, each with whether it registered a stream. */
-  readonly sessions: Map<ConversationProviders, boolean>;
-  readonly dispatch: NonNullable<ProviderConfig["streamSimple"]>;
+  /**
+   * The stand-in for a provider object, and the conversation whose object it stands for: the first
+   * to register one, so another that attaches does not put its own, not yet refreshed models in
+   * place of those in use. Each conversation's requests stream through its own object.
+   */
+  object: { readonly standIn: Provider; readonly owner: ConversationProviders } | undefined;
+  /** The conversations that registered the provider. */
+  readonly sessions: Map<ConversationProviders, Registration>;
+  /** Streams a request through the worker of the conversation it is for. */
+  readonly dispatch: (kind: "stream" | "streamSimple") => StreamFunction;
+  readonly streamSimple: StreamFunction;
+  readonly refreshModels: NonNullable<ProviderConfig["refreshModels"]>;
 }
 
 /** The requests a run's provider queries hold open across its tool rounds, cancelled together. */
@@ -142,6 +187,8 @@ export class ConversationProviders {
   #worker: ProviderWorker | undefined;
   /** Why the last worker went, for the requests that find none. */
   #gone: Error | undefined;
+  /** The sign-in renewals under way. */
+  readonly #renewals = new Set<Promise<unknown>>();
   readonly #parked = new Map<SubmissionId, Parking>();
   /**
    * Requests of callers other than pi-durable that asked for tools, open until their caller aborts
@@ -188,33 +235,128 @@ export class ConversationProviders {
     for (const name of this.#catalog.keys()) this.unregister(name);
   }
 
-  register(name: string, settings: ProviderSettings, customStream: boolean) {
-    this.#life.signal.throwIfAborted();
-    if (!this.#worker) throw new Error("The conversation's extension worker exited");
-    const models = this.#requireRuntime("registerProvider");
-    const entry = this.#catalog.get(name) ?? this.#createRegistration(name, models);
-    if (models.getRegisteredProviderConfig(name) !== entry.current)
-      throw new Error(`Provider "${name}" was replaced outside the extension host`);
-
+  register(
+    name: string,
+    settings: ProviderSettings,
+    { customStream, refreshes }: { customStream: boolean; refreshes: boolean },
+  ) {
+    const { runtime, entry, others } = this.#registering(name);
+    if (entry.object && others)
+      throw new Error(`Provider "${name}" already serves another conversation as an object`);
     // Installing a custom stream would strand a peer that uses Pi's built-in stream.
-    if (
-      customStream &&
-      entry.current?.streamSimple !== entry.dispatch &&
-      entry.sessions.size > (entry.sessions.has(this) ? 1 : 0)
-    )
+    if (customStream && others && entry.current?.streamSimple !== entry.streamSimple)
       throw new Error(
         `Provider "${name}" already serves another conversation without this custom stream`,
       );
     // Pi validates each incoming registration and merges it with the previous one. In particular,
     // a headers-only update must reach Pi without streamSimple, even on a streaming provider.
-    models.registerProvider(
-      name,
-      customStream ? { ...settings, streamSimple: entry.dispatch } : settings,
-    );
-    entry.current = models.getRegisteredProviderConfig(name);
-    // As in Pi, a settings-only update keeps the stream.
-    entry.sessions.set(this, customStream || entry.sessions.get(this) === true);
+    runtime.registerProvider(name, {
+      ...settings,
+      ...(customStream && { streamSimple: entry.streamSimple }),
+      ...(refreshes && { refreshModels: entry.refreshModels }),
+    });
+    // Settings drop an object, and as in Pi, a settings-only update keeps the functions of others.
+    const before = entry.object ? undefined : entry.sessions.get(this);
+    entry.object = undefined;
+    entry.current = runtime.getRegisteredProviderConfig(name);
+    entry.sessions.set(this, {
+      stream: customStream || before?.stream === true,
+      refreshes: refreshes || before?.refreshes === true,
+    });
     this.#catalog.set(name, entry);
+  }
+
+  registerObject(object: ProviderObject) {
+    const name = object.id;
+    const { runtime, entry, others } = this.#registering(name);
+    // Pi drops settings when the name is registered as an object, and the app's may route requests.
+    if (entry.previous)
+      throw new Error(
+        `Provider "${name}" has settings of the app, which a provider object would drop; register the extension's under a name of its own`,
+      );
+    if (others && !entry.object)
+      throw new Error(
+        `Provider "${name}" already serves another conversation without this provider object`,
+      );
+    // Dropping one silently would leave a provider that does not do what its extension relies on.
+    const unserved = object.hostParts.filter((part) => entry.replaced?.[part] === undefined);
+    if (unserved.length)
+      throw new Error(
+        `Provider "${name}": ${unserved.join(", ")} not supported by pi-durable-extension-adapter`,
+      );
+    if (!entry.object || entry.object.owner === this)
+      this.#installObject(runtime, name, entry, object);
+    entry.sessions.set(this, { stream: true, refreshes: object.refreshes, object });
+    this.#catalog.set(name, entry);
+  }
+
+  #registering(name: string) {
+    this.#life.signal.throwIfAborted();
+    if (!this.#worker) throw new Error("The conversation's extension worker exited");
+    const runtime = this.#requireRuntime("registerProvider");
+    const entry = this.#catalog.get(name) ?? this.#createRegistration(name, runtime);
+    if (!isInstalled(runtime, name, entry))
+      throw new Error(`Provider "${name}" was replaced outside the extension host`);
+    return { runtime, entry, others: entry.sessions.size > (entry.sessions.has(this) ? 1 : 0) };
+  }
+
+  /** Has Pi serve this conversation's provider object through a stand-in. */
+  #installObject(
+    runtime: ProviderRuntime,
+    name: string,
+    entry: InstalledProvider,
+    object: ProviderObject,
+  ) {
+    const standIn = providerStandIn(object, entry.replaced, this.#call, entry.dispatch);
+    runtime.registerNativeProvider(standIn);
+    entry.object = { standIn, owner: this };
+    entry.current = undefined;
+  }
+
+  /** Asks the worker for something a provider does beside streaming. */
+  readonly #call: CallWorker = async (ask, call = {}) => {
+    const worker = this.#worker;
+    if (!worker) throw this.#gone ?? new Error("The conversation's extension worker exited");
+    const ended = AbortSignal.any([
+      ...(call.signal ? [call.signal] : []),
+      ...(call.outlives ? [] : [this.#life.signal]),
+    ]);
+    ended.throwIfAborted();
+    const id = worker.requests.addCall(call);
+    const cancel = () => {
+      if (this.#worker !== worker) return;
+      void worker.rpc.cancelProvider(id, serializedFailure(ended.reason)).catch(() => {});
+    };
+    ended.addEventListener("abort", cancel, { once: true });
+    const asked = ask(worker.rpc, worker.route, id);
+    if (call.outlives) this.#renewals.add(asked);
+    try {
+      return await awaitWithContext(asked, withAbortSignal(ended, BACKGROUND_CONTEXT));
+    } finally {
+      ended.removeEventListener("abort", cancel);
+      worker.requests.delete(id);
+      this.#renewals.delete(asked);
+    }
+  };
+
+  /** Resolves once the sign-in renewals under way have ended, which a close of the worker cuts. */
+  async renewed() {
+    await Promise.allSettled(this.#renewals);
+  }
+
+  /** The models Pi has credentials for. */
+  async available(): Promise<readonly Model<Api>[]> {
+    // An object's from Pi's last check, as Pi's own registry reads them all: asking anew would ask
+    // the worker, which waits for this answer. The others anew, as an app can make its runtime
+    // without a check (`refreshOnCreate: false`).
+    const objects = new Set(
+      [...this.#catalog].flatMap(([name, { object }]) => (object ? [name] : [])),
+    );
+    if (!this.#runtime || !objects.size) return this.#models.getAvailable();
+    const others = this.#models.getProviders().filter(({ id }) => !objects.has(id));
+    const fresh = await Promise.all(others.map(({ id }) => this.#models.getAvailable(id)));
+    const checked = this.#runtime.getAvailableSnapshot();
+    return [...fresh.flat(), ...checked.filter(({ provider }) => objects.has(provider))];
   }
 
   #requireRuntime(call: string) {
@@ -231,26 +373,44 @@ export class ConversationProviders {
         `Provider "${name}" is a native provider of the app; register the extension's under a name of its own`,
       );
     const previous = runtime.getRegisteredProviderConfig(name);
+    // Not through `this`, which a peer's registration would keep past this conversation's close.
     const catalog = this.#catalog;
-    return {
-      previous,
-      current: previous,
-      sessions: new Map(),
-      dispatch: (model, context, options = {}) =>
+    const sessions: InstalledProvider["sessions"] = new Map();
+    const dispatch: InstalledProvider["dispatch"] =
+      (kind) =>
+      (model, context, options = {}) =>
         lazyStream(
           model,
           async () => {
             // A request can hold this function past a worker's exit, as while Pi prepares its
             // headers, so it routes by the registrations of now.
             const matches = [...(catalog.get(name)?.sessions ?? [])].filter(
-              ([session, stream]) => stream && session.#sessionId === options.sessionId,
+              ([session, { stream }]) => stream && session.#sessionId === options.sessionId,
             );
             if (matches.length !== 1) throw unrouted(name, options.sessionId);
-            return matches[0][0].#stream(name, model, context, options);
+            return matches[0][0].#stream(name, kind, model, context, options);
           },
           undefined,
           options.signal,
-        ),
+        );
+    return {
+      previous,
+      replaced: this.#models.getProvider(name),
+      current: previous,
+      object: undefined,
+      sessions,
+      dispatch,
+      streamSimple: dispatch("streamSimple"),
+      // By the first of the conversations that can, as an object's: Pi refreshes at every
+      // registration, and the latest would answer with a list it has not fetched yet.
+      refreshModels: async (refresh) => {
+        const session = [...sessions].find(([, { refreshes }]) => refreshes)?.[0];
+        if (!session) throw new Error(`No attached conversation can refresh provider "${name}"`);
+        return session.#call(
+          (rpc, route, id) => rpc.refreshProviderSettings(route, name, id, refreshValues(refresh)),
+          { refresh, signal: refresh.signal },
+        );
+      },
     };
   }
 
@@ -264,8 +424,10 @@ export class ConversationProviders {
     if (
       !provider ||
       (entry &&
-        this.#runtime?.getRegisteredProviderConfig(name)?.streamSimple === entry.dispatch &&
-        entry.sessions.get(this) !== true)
+        this.#runtime &&
+        isInstalled(this.#runtime, name, entry) &&
+        (entry.object || entry.current?.streamSimple === entry.streamSimple) &&
+        entry.sessions.get(this)?.stream !== true)
     )
       return undefined;
     return { id: provider.id, name: provider.name, baseUrl: provider.baseUrl };
@@ -275,23 +437,38 @@ export class ConversationProviders {
     const runtime = this.#requireRuntime("unregisterProvider");
     const entry = this.#catalog.get(name);
     if (!entry || !entry.sessions.delete(this)) return;
-    if (runtime.getRegisteredProviderConfig(name) !== entry.current) {
+    if (!isInstalled(runtime, name, entry)) {
       if (!entry.sessions.size) this.#catalog.delete(name);
       return;
     }
     if (entry.sessions.size) {
-      // The last stream went: the conversations left registered settings alone, which the app's own
-      // stream for that API serves, else Pi's built-in one, while the stand-in would find no
-      // conversation to route to.
-      const streaming = [...entry.sessions.values()].some(Boolean);
-      if (streaming || entry.current?.streamSimple !== entry.dispatch) return;
-      const { streamSimple: _, ...settings } = entry.current;
-      const own = entry.previous?.streamSimple;
+      if (entry.object) {
+        // Another conversation's object answers for the provider from now on.
+        const [next] = entry.sessions;
+        const { standIn, owner } = entry.object;
+        if (owner === this && next?.[1].object) {
+          // With the models listed now, which it may have not fetched itself and runs may be using.
+          const models = modelsOf(standIn);
+          next[0].#installObject(runtime, name, entry, { ...next[1].object, models });
+        }
+        return;
+      }
+      // The last stream or refresh went: the conversations left registered settings alone, which the
+      // app's own stream for that API serves, else Pi's built-in one, while the stand-in would find
+      // no conversation to route to.
+      const left = [...entry.sessions.values()];
+      const settings = { ...entry.current };
+      const unstreamed =
+        settings.streamSimple === entry.streamSimple && !left.some(({ stream }) => stream);
+      const unrefreshed =
+        settings.refreshModels === entry.refreshModels && !left.some(({ refreshes }) => refreshes);
+      if (!unstreamed && !unrefreshed) return;
+      const own = entry.previous;
+      if (unstreamed)
+        settings.streamSimple = own?.api === settings.api ? own?.streamSimple : undefined;
+      if (unrefreshed) settings.refreshModels = own?.refreshModels?.bind(own);
       runtime.unregisterProvider(name);
-      runtime.registerProvider(
-        name,
-        own && entry.previous?.api === settings.api ? { ...settings, streamSimple: own } : settings,
-      );
+      runtime.registerProvider(name, settings);
       entry.current = runtime.getRegisteredProviderConfig(name);
       return;
     }
@@ -315,9 +492,10 @@ export class ConversationProviders {
 
   async #stream(
     name: string,
+    kind: "stream" | "streamSimple",
     model: Model<Api>,
     context: TranscriptContext,
-    options: SimpleStreamOptions,
+    options: StreamOptions,
   ) {
     const {
       fetch,
@@ -341,7 +519,8 @@ export class ConversationProviders {
     const worker = this.#worker;
     if (!worker) throw this.#gone ?? new Error("The conversation's extension worker exited");
     // The worker may have exited and the reopened extensions registered otherwise meanwhile.
-    if (this.#catalog.get(name)?.sessions.get(this) !== true) throw unrouted(name, this.#sessionId);
+    if (this.#catalog.get(name)?.sessions.get(this)?.stream !== true)
+      throw unrouted(name, this.#sessionId);
     live.throwIfAborted();
     signal?.throwIfAborted();
     const events = createAssistantMessageEventStream();
@@ -387,7 +566,7 @@ export class ConversationProviders {
     // birpc posts a call as it is made (only a channel's first call waits, and `open` is always
     // first), so a cancel sent after this call follows it on the port, where the worker has
     // registered the request by the time the cancel arrives.
-    const call = worker.rpc.streamProvider(worker.route, name, id, model, context, {
+    const call = worker.rpc.streamProvider(worker.route, name, id, kind, model, context, {
       ...plain,
       onPayload: !!onPayload,
       onResponse: !!onResponse,
@@ -498,6 +677,18 @@ export class ConversationProviders {
     this.#held.add(held);
     signal?.addEventListener("abort", aborted, { once: true });
   }
+}
+
+/** Whether Pi still has what the host registered last under `name`, not something the app did since. */
+function isInstalled(
+  runtime: ProviderRuntime,
+  name: string,
+  { current, object }: InstalledProvider,
+) {
+  return (
+    runtime.getRegisteredProviderConfig(name) === current &&
+    runtime.getRegisteredNativeProvider(name) === object?.standIn
+  );
 }
 
 /** Why a request finds no stream to route to, as while a conversation's extensions open again. */

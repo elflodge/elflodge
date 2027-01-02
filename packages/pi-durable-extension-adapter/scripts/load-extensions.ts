@@ -15,6 +15,8 @@ import { prepareExtensions, startExtensionHost } from "../src/index.ts";
 
 /** Each with what it exercises, to choose which to also try by hand after a change. */
 const SOURCES = [
+  // Copies of Pi's own providers, each with another stream.
+  "npm:@onkernel/browser-loop@0.12.1",
   // Additions to the system prompt.
   "npm:@dietrichgebert/ponytail@5.3.3",
   // A tool that needs a UI, and tells the model there is none.
@@ -29,6 +31,8 @@ const SOURCES = [
   "npm:context-mode@2.1.7",
   // A provider whose own stream stays open while the model's tools run.
   "npm:pi-claude-bridge@0.13.0",
+  // A provider object that fetches its models.
+  "npm:pi-coralbricks-provider@1.0.61",
   // Native add-ons.
   "npm:pi-lens@4.4.11",
   // A provider that adds models after startup.

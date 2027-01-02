@@ -42,8 +42,10 @@ export function acquireModelRuntime(
         allowModelNetwork: false,
         // No availability snapshot as a runtime is made: it reads every provider's credentials, and
         // only `ModelRuntime`'s own snapshot readers use it (virtual-model routing, sign-in status),
-        // which the Runner, pi-durable and the adapter do not call; they ask for auth and available
-        // models directly, which reads them fresh. Pi's own `auth-check` makes its runtime so too.
+        // which the Runner and pi-durable do not call, and the adapter only for a provider an
+        // extension brings as an object, whose registration takes one; they ask for auth and
+        // available models directly, which reads them fresh. Pi's own `auth-check` makes its
+        // runtime so too.
         refreshOnCreate: false,
       }),
     ),

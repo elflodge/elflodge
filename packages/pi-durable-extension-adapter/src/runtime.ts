@@ -30,11 +30,19 @@ import type { ExtensionError, Flags, HandlerError, Reads } from "./protocol.ts";
 
 // The worker takes Pi's values from here, which shares the bundle's copy of Pi. Its pi-ai is the one
 // extensions import, so the session resources their providers register are those it releases.
-export { convertToLlm, DEFAULT_COMPACTION_SETTINGS } from "@earendil-works/pi-coding-agent";
+export {
+  convertToLlm,
+  CURRENT_SESSION_VERSION,
+  DEFAULT_COMPACTION_SETTINGS,
+  SessionManager,
+} from "@earendil-works/pi-coding-agent";
 export { cleanupSessionResources } from "@earendil-works/pi-ai/session-resources";
 
 /** What an instance needs from its host: the conversation's state and every action that leaves the worker. */
-export interface Bridge extends Pick<ExtensionRuntime, "registerProvider" | "unregisterProvider"> {
+export interface Bridge extends Pick<
+  ExtensionRuntime,
+  "registerProvider" | "registerNativeProvider" | "unregisterProvider"
+> {
   readonly cwd: string;
   /** Values for the flags extensions register, set once they have loaded, as Pi sets its command line's. */
   readonly flags: Flags;
@@ -202,7 +210,7 @@ export async function createInstance(
   const stopListening = runner.onError((error) => errors.push(toHandlerError(error)));
   runner.bindCore({ ...bridge.actions, refreshTools: () => bridge.changed() }, bridge.context, {
     registerProvider: bridge.registerProvider,
-    registerNativeProvider: () => unsupported("registerNativeProvider"),
+    registerNativeProvider: bridge.registerNativeProvider,
     unregisterProvider: bridge.unregisterProvider,
     registerVirtualModel: () => unsupported("registerVirtualModel"),
     unregisterVirtualModel: () => unsupported("unregisterVirtualModel"),

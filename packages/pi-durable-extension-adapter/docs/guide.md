@@ -40,6 +40,12 @@ import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 const models = await ModelRuntime.create();
 ```
 
+Some extensions fetch their list of models. Ask for it after `attach`:
+
+```ts
+await models.refresh({ allowNetwork: true });
+```
+
 Conversations on one `ModelRuntime` share its providers, with their URLs and credentials. To keep them apart, give each conversation its own Harness and `ModelRuntime`.
 
 If requests must always go through a gateway, set it up in your app, not in an extension. When an extension that set one up crashes, requests use your app's own settings for that provider until it is back.
@@ -124,7 +130,7 @@ await child.configure({ extensions: null, model }, context);
 
 ## When an extension crashes
 
-The host starts the extensions again on a new worker, and the conversation goes on. What they saved is there; what they held in memory is gone.
+The host starts the extensions again on a new worker, and the conversation goes on. What they saved is there; what they held in memory is gone. If they fetch their models, call `models.refresh({ allowNetwork: true })` again in the host's `onWorkerExit`.
 
 If they can't start again, `attach`'s `onLost` is called, so you can fail the job or carry on without them. If one of them handles `tool_call`, every tool call is blocked until you close the conversation's extensions.
 
@@ -137,10 +143,10 @@ Anything not listed does nothing or throws an error.
 - **Tools:** `registerTool`, `getActiveTools`, `setActiveTools`, `getAllTools`, and `registerMcpServer` with [Pi's MCP extension](#use-mcp-servers)
 - **Tool events:** `tool_call` and `tool_result`, which can block or change any tool call, your app's own included, and `tool_execution_start`, `tool_execution_update`, `tool_execution_end`
 - **Requests:** `context`, `context_with_system`, `before_provider_request`
-- **Runs:** `before_agent_start`, which can add messages and system prompt text, and `input`, `agent_start`, `turn_start`, `message_end`, `turn_end`, `agent_end`, `agent_settled`
+- **Runs:** `before_agent_start`, which can add messages and system prompt text, and `input`, `agent_start`, `turn_start`, `message_end`, `turn_end`, `agent_end`, `agent_settled`, and `agent_before_settle`, which can send the agent back to work
 - **Sessions:** `session_start`, `session_shutdown`, `session_before_compact`, `session_compact`, `session_compact_failed`
-- **State and messages:** `appendEntry`, `sendMessage`, `sendUserMessage`, and `ctx.sessionManager`'s `getBranch`, `getEntries`, `getEntry`, `getLeafId`, `getSessionId` and `getCwd`
-- **Models:** `registerProvider(name, config)`, `unregisterProvider`, `ctx.model`, `ctx.thinkingLevel`, `setModel`, `getThinkingLevel`, `setThinkingLevel`, `model_select`, `thinking_level_select`, and `ctx.modelRegistry` to look up models and credentials, but not to call models
+- **State and messages:** `appendEntry`, `sendMessage`, `sendUserMessage`, and everything `ctx.sessionManager` reads, for a session without a file, name or labels
+- **Models:** `registerProvider` with settings or a provider object, `refreshModels`, `unregisterProvider`, `ctx.model`, `ctx.thinkingLevel`, `setModel`, `getThinkingLevel`, `setThinkingLevel`, `model_select`, `thinking_level_select`, and `ctx.modelRegistry` to look up models and credentials, but not to call models
 - **The rest:** `exec`, `events`, `registerFlag`, `getFlag`, `ctx.cwd`, `ctx.compact()`, `ctx.abort()`, `ctx.isIdle()`, `ctx.getContextUsage()`
 
 ### What differs from Pi
@@ -150,6 +156,7 @@ Anything not listed does nothing or throws an error.
 - **`prepareArguments`** runs after the arguments are validated, so it can't supply a missing required field.
 - **Module-level state** is shared by the conversations on a worker. Keep a conversation's state inside the extension's factory.
 - **`message_end`** runs for the model's responses only. What `message_end` and `turn_end` handlers return is ignored.
+- **`agent_before_settle`** is called when the agent answers, not when a run fails or is aborted. It can add messages, but not compact or edit the context. Each time it sends the agent back, pi-durable's `maxTurns` starts over, so give the run a budget too.
 - **`agent_settled`** runs after every run, even when more input is queued.
 - **`ctx.compact()`** never calls `onComplete` or `onError`. Use `session_compact` and `session_compact_failed` instead.
 
@@ -158,4 +165,5 @@ Anything not listed does nothing or throws an error.
 - Commands, shortcuts, dialogs and other UI
 - Session names, labels and `ctx.shutdown()`
 - `appendUsage`
-- Provider objects, virtual models, provider sign-in, image generation and model discovery (`refreshModels`)
+- Virtual models
+- For a provider an extension adds: starting a sign-in, image generation, classifiers, model filters and deferred responses
