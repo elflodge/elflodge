@@ -27,25 +27,21 @@ const basic = (pair: string) => ({
 
 describe.runIf(onLinux)("a job's Secrets", () => {
   let dir: string;
-  let host: string;
-  let otherPort: string;
+  let service: Awaited<ReturnType<typeof startHttpsService>>;
+  let other: Awaited<ReturnType<typeof startHttpsService>>;
   /** A service no exception opens. */
-  let closedHost: string;
+  let closed: Awaited<ReturnType<typeof startHttpsService>>;
   let environments: JobEnvironments;
   const runner = Scope.makeUnsafe();
   let secrets: JobSecrets;
   /** What the hub answers a read of any job's Secrets with. */
   let stored: JobSecret[];
-  let services: Awaited<ReturnType<typeof startHttpsService>>[] = [];
 
   beforeAll(async () => {
     dir = await mkdtemp(path.join(await realpath(tmpdir()), "secrets-"));
-    const [service, other] = [await startHttpsService(), await startHttpsService()];
-    const closed = await startHttpsService();
-    services = [service, other, closed];
-    closedHost = closed.host;
-    host = service.host;
-    otherPort = other.host;
+    service = await startHttpsService();
+    other = await startHttpsService("127.0.0.2");
+    closed = await startHttpsService();
     const network: NetworkSettings = {
       mode: "open",
       exceptions: [service.exception, other.exception],
@@ -60,14 +56,14 @@ describe.runIf(onLinux)("a job's Secrets", () => {
 
   afterAll(async () => {
     await Effect.runPromise(Scope.close(runner, Exit.void));
-    for (const service of services) service.close();
+    for (const each of [service, other, closed]) each.close();
     await rm(dir, { recursive: true, force: true });
   });
 
   const secret = (given: Partial<JobSecret> = {}): JobSecret => ({
     name: "API_TOKEN",
     value: VALUE,
-    hosts: [host],
+    hosts: [service.host],
     header: "authorization",
     setAt: SET_AT,
     ...given,
@@ -108,7 +104,7 @@ describe.runIf(onLinux)("a job's Secrets", () => {
       await Effect.runPromise(Scope.close(scope, Exit.void));
     }
   }
-  const send = (header: string, to = host) => `curl -sS -H "${header}" https://${to}/`;
+  const send = (header: string, to = service.url) => `curl -sS -H "${header}" ${to}`;
 
   it("reach the service as its credential, while the job sees only a placeholder", async () => {
     stored = [secret(), secret({ name: "OTHER_KEY", value: "other-value", header: "x-api-key" })];
@@ -123,10 +119,10 @@ describe.runIf(onLinux)("a job's Secrets", () => {
       expect(await sent(send("X-API-Key: $OTHER_KEY"))).toMatchObject({
         "x-api-key": "other-value",
       });
-      expect(await sent(`curl -sS -u "x-access-token:$API_TOKEN" https://${host}/`)).toMatchObject(
+      expect(await sent(`curl -sS -u "x-access-token:$API_TOKEN" ${service.url}`)).toMatchObject(
         basic(`x-access-token:${VALUE}`),
       );
-      expect(await sent(`curl -sS -u "$API_TOKEN:" https://${host}/`)).toMatchObject(
+      expect(await sent(`curl -sS -u "$API_TOKEN:" ${service.url}`)).toMatchObject(
         basic(`${VALUE}:`),
       );
       // Some services have a form of their own.
@@ -136,14 +132,15 @@ describe.runIf(onLinux)("a job's Secrets", () => {
     });
   });
 
-  it("go nowhere else: not to another port or in another header, which a service may repeat", async () => {
+  it("go nowhere else: not to another host or in another header, which a service may repeat", async () => {
     stored = [secret()];
     await withSecrets("misplaces", async (sh) => {
+      const elsewhere = send("Authorization: Bearer $API_TOKEN", other.url);
       const refusals = {
-        [send("Authorization: Bearer $API_TOKEN", otherPort)]: `not to ${otherPort}`,
+        [elsewhere]: `not to ${other.host}`,
         // The tunnel decides where a request goes, whatever host the request then names.
-        [`${send("Authorization: Bearer $API_TOKEN", otherPort)} -H "Host: ${host}"`]: `not to ${otherPort}`,
-        [`${send("Authorization: Bearer $API_TOKEN", otherPort)} --request-target "https://${host}/"`]: `not to ${otherPort}`,
+        [`${elsewhere} -H "Host: ${service.host}"`]: `not to ${other.host}`,
+        [`${elsewhere} --request-target "${service.url}"`]: `not to ${other.host}`,
         [send("X-Request-Id: $API_TOKEN")]: "in the authorization header",
       };
       for (const [command, reason] of Object.entries(refusals)) {
@@ -152,16 +149,17 @@ describe.runIf(onLinux)("a job's Secrets", () => {
         expect(answer).not.toContain(VALUE);
       }
       // Neither a body nor an address is looked into.
-      expect(await sh(`curl -sS -d "$API_TOKEN" "https://${host}/?key=$API_TOKEN"`)).toContain(
+      expect(await sh(`curl -sS -d "$API_TOKEN" "${service.url}?key=$API_TOKEN"`)).toContain(
         "host",
       );
     });
   });
 
   it("leave the job held to the Runner's network", async () => {
-    stored = [secret({ hosts: [closedHost, "169.254.169.254"] })];
+    const metadata = "169.254.169.254";
+    stored = [secret({ hosts: [closed.host, metadata] })];
     await withSecrets("reaches-out", async (sh) => {
-      for (const refused of [closedHost, "169.254.169.254"]) {
+      for (const refused of [closed.url, `https://${metadata}/`]) {
         expect(await sh(send("Authorization: Bearer $API_TOKEN", refused))).toMatch(/403/);
       }
     });
@@ -181,7 +179,7 @@ describe.runIf(onLinux)("a job's Secrets", () => {
       stored = [];
       await withSecrets("plain", async (plain) => {
         // Its HTTPS is not opened, so it meets the service's own certificate.
-        const command = `curl -sSk -H "Authorization: Bearer ${placeholder}" https://${host}/`;
+        const command = `curl -sSk -H "Authorization: Bearer ${placeholder}" ${service.url}`;
         expect(await plain(command)).toContain(placeholder);
       });
     });

@@ -6,7 +6,8 @@ Jobs need credentials to open a pull request, install a private package or call 
 
 - **A Secret is sent in one header**, `authorization` unless it names another. Services repeat other headers in their answers, a request's ID or its origin among them, and a job could read the value there. Within the header the placeholder may stand anywhere, also inside Basic sign-in's encoding, as services have forms of their own.
 - **A Batch says which variable holds which Secret**, by default the one of its name. The stored name says which credential it is, and the variable is the one a tool reads, so a staging and a production token can each be the `GITHUB_TOKEN` of some Batch. The API takes them as one map, which cannot hold a variable twice.
-- **Hosts are exact, over HTTPS only.** A wildcard would include hosts nobody thought of, and plain HTTP shows the value to everyone on the way.
+- **Hosts are exact, over HTTPS only, on any port.** A wildcard would include hosts nobody thought of, and plain HTTP shows the value to everyone on the way. A port is left out, as most services of one host are one operator's, and self-hosted ones often use a port of their own.
+- **Any variable and any header may be named.** The sandbox's own variables, such as `PATH`, keep their values, and a header that routes a request, such as `Host`, only makes the request fail. A list of names to refuse would repeat what sandbox-runtime does and fall behind it.
 - **A misplaced placeholder is refused, with the reason.** Passed on, it would come back as a sign-in error that names no cause. Bodies and addresses are not looked into: services show those to others.
 - **Jobs with Secrets have a proxy of their own.** sandbox-runtime chooses by host which HTTPS its proxy opens, never by job, and HTTPS it has opened carries no WebSocket or HTTP/2. A second copy of it runs in a worker thread, started for the first job with Secrets, so other jobs' traffic stays closed. The worker has a temp directory of its own, as sandbox-runtime names a socket there for the process's ID alone.
 - **The placeholder stays the same** when the job carries on or is resumed on its Runner, as a program may have saved it in the Workspace. It is a keyed hash, so a job cannot work out another's.
@@ -34,6 +35,7 @@ A queued job waits, and says why, while one of its Secrets is missing or no Runn
 
 ## Consequences
 
+- Services on different ports of one host all get a Secret meant for one of them, if a job sends it there.
 - A job can still do with a service whatever the credential allows. Its scope at the service is the limit.
 - A service that repeats the credential in its answer shows it to the job, whether as the header it came in or as Basic sign-in's user name.
 - A job that obtains another running job's placeholder, on the same Runner, can use it until that job has ended and its Runner let go of it, and again if it is resumed there.

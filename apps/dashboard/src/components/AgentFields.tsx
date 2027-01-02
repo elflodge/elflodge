@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { Field as UIField, FieldControl } from "@ui-sdk/solid/field";
-import { SECRET_VARIABLE_PATTERN, asError } from "contract";
+import { ENVIRONMENT_VARIABLE_NAME, asError } from "contract";
 import { For, Show, createMemo, createSignal, flush } from "solid-js";
 
 import { Input } from "~/components/ui/input";
@@ -8,7 +8,7 @@ import { Textarea } from "~/components/ui/textarea";
 
 import type { DraftAgent } from "../batch-draft.ts";
 import { duration } from "../duration.ts";
-import { fieldText } from "../form.ts";
+import { fieldText, markRepeated } from "../form.ts";
 import { USD_THRESHOLD, formatCount } from "../format.ts";
 import { useJobLimits } from "../job-limits.ts";
 import { useSecrets } from "../secrets.ts";
@@ -122,14 +122,6 @@ function SecretsField(props: {
     ...new Set([...(secrets.held() ?? []).map(({ name }) => name), ...chosen()]),
   ]);
   let list: HTMLDivElement | undefined;
-  function markRepeatedVariables() {
-    const seen = new Set<string>();
-    for (const input of list?.querySelectorAll<HTMLInputElement>("input[data-variable]") ?? []) {
-      const repeated = input.value !== "" && seen.has(input.value);
-      input.setCustomValidity(repeated ? "Another Secret has this variable" : "");
-      seen.add(input.value);
-    }
-  }
   const error = () => props.refused(agentFields.secrets);
   return (
     <Show when={names().length || secrets.query.isError || error()}>
@@ -148,7 +140,12 @@ function SecretsField(props: {
           ref={(element) => {
             list = element;
           }}
-          onInput={markRepeatedVariables}
+          onInput={() =>
+            markRepeated(
+              list?.querySelectorAll("input[data-variable]"),
+              "Another Secret has this variable",
+            )
+          }
         >
           <For each={names()}>
             {(name) => {
@@ -184,8 +181,8 @@ function SecretsField(props: {
                           aria-label={`Variable of ${name}`}
                           class="font-mono"
                           required
-                          pattern={SECRET_VARIABLE_PATTERN.source}
-                          title="Capital letters, digits and _, a letter first"
+                          pattern={ENVIRONMENT_VARIABLE_NAME.source}
+                          title="Letters, digits and _, not beginning with a digit"
                           autocomplete="off"
                           autocapitalize="characters"
                           spellcheck={false}
@@ -213,7 +210,8 @@ function formatSeconds(value: number) {
 
 /**
  * The agent a job runs, or every job of a Batch: its Instructions, Output schema, model, Secrets,
- * Model budget and Run timeout, with the hub's limits in the hints. Submit a job and Submit a Batch send these alike.
+ * Model budget and Run timeout, with the hub's limits in the hints. Submit a job and Submit a Batch
+ * send these alike.
  */
 export function AgentFields(props: {
   /** Whose agent it is: one job's, or that of each job of a Batch. */

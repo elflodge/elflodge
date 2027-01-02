@@ -5,7 +5,7 @@ import { For, Show, createSignal, flush } from "solid-js";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 
-import { fieldText, focusNextRemove } from "../form.ts";
+import { fieldText, focusNextRemove, markRepeated } from "../form.ts";
 import { FieldGroup, RefusalDescription } from "./Field.tsx";
 
 // A row's fields are named by the row's own number, not its place, so a refusal at one stays with
@@ -57,14 +57,8 @@ export function LabelFields(props: {
   const [rows, setRows] = createSignal<readonly number[]>([]);
   let list: HTMLUListElement | undefined;
   let addButton: HTMLButtonElement | undefined;
-  function markRepeatedKeys() {
-    const seen = new Set<string>();
-    for (const input of list?.querySelectorAll<HTMLInputElement>("input[data-label-key]") ?? []) {
-      const repeated = input.value !== "" && seen.has(input.value);
-      input.setCustomValidity(repeated ? "Another Label has this key" : "");
-      seen.add(input.value);
-    }
-  }
+  const markRepeatedKeys = () =>
+    markRepeated(list?.querySelectorAll("input[data-label-key]"), "Another Label has this key");
   function add() {
     const row = nextRow++;
     setRows((previous) => [...previous, row]);

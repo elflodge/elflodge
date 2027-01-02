@@ -16,6 +16,7 @@ import {
   apiContract,
   asError,
   createProblemDetailsLink,
+  ENVIRONMENT_VARIABLE_NAME,
   KEY_PERMISSIONS,
   type KeyPermissions,
   type Model,
@@ -761,7 +762,7 @@ function stateForStart(flags: StartFlags, saved: State) {
 
 /** Explicit forwarding must not replace the stack's endpoint, web search or volume location. */
 const environmentName = z.string().check(
-  z.regex(/^[A-Za-z_][A-Za-z0-9_]*$/, "Give an environment variable name, without a value"),
+  z.regex(ENVIRONMENT_VARIABLE_NAME, "Give an environment variable name, without a value"),
   z.refine(
     (name) =>
       ![

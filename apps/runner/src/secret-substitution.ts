@@ -1,8 +1,5 @@
-import type {
-  FilterRequestCallback,
-  RequestDecision,
-  RequestInfo,
-} from "@anthropic-ai/sandbox-runtime";
+import type { FilterRequestCallback, RequestDecision } from "@anthropic-ai/sandbox-runtime";
+import { format, parse } from "basic-auth";
 import type { JobSecret } from "contract";
 
 // What the proxy does with a placeholder in a job's request (ADR 0060). Kept apart from the worker
@@ -15,16 +12,9 @@ export interface Grant extends Pick<JobSecret, "value" | "hosts" | "header"> {
 }
 
 const PLACEHOLDERS = /elf_secret_[0-9a-f]{64}/g;
-const BASIC = /^Basic +([A-Za-z0-9+/]+={0,2})$/i;
 
 /** The placeholder for the keyed hash `digest`, in hex. */
 export const placeholderOf = (digest: string) => `elf_secret_${digest}`;
-
-/** `target` as a Secret's hosts are written: with its port only when that is not HTTPS's own. */
-function hostOf({ host, port }: NonNullable<RequestInfo["target"]>) {
-  const name = host.includes(":") ? `[${host}]` : host;
-  return port === 443 ? name : `${name}:${port}`;
-}
 
 const refuse = (reason: string): RequestDecision => ({ action: "deny", reason });
 
@@ -36,12 +26,18 @@ const refuse = (reason: string): RequestDecision => ({ action: "deny", reason })
  * left as they are: a service may show those to others, as it does an issue's text.
  */
 export function substituteSecrets(grants: ReadonlyMap<string, Grant>): FilterRequestCallback {
+  const fill = (text: string) =>
+    text.replace(PLACEHOLDERS, (each) => grants.get(each)?.value ?? each);
   return async (request, info) => {
+    // Where the job's tunnel leads, whatever host the request then names.
+    const host = new URL(request.url).hostname;
     const setHeaders: [string, string][] = [];
     for (const [name, header] of request.headers) {
-      const basic = BASIC.exec(header)?.[1];
-      const sent = basic === undefined ? header : Buffer.from(basic, "base64").toString("latin1");
-      for (const [placeholder] of sent.matchAll(PLACEHOLDERS)) {
+      const basic = parse(header);
+      const sent = basic ? `${basic.name}:${basic.pass}` : header;
+      const placeholders = sent.match(PLACEHOLDERS);
+      if (!placeholders) continue;
+      for (const placeholder of placeholders) {
         const grant = grants.get(placeholder);
         if (!grant)
           return refuse("This Secret has been deleted or is being replaced, or is not this job's.");
@@ -50,26 +46,18 @@ export function substituteSecrets(grants: ReadonlyMap<string, Grant>): FilterReq
             `The Secret in $${grant.variable} is sent in the ${grant.header} header, not ${name}.`,
           );
         }
-        if (info?.scheme !== "https" || info.target === undefined) {
+        if (info?.scheme !== "https") {
           return refuse(`The Secret in $${grant.variable} is sent only over HTTPS.`);
         }
-        const host = hostOf(info.target);
         if (!grant.hosts.includes(host)) {
           return refuse(
             `The Secret in $${grant.variable} may be sent to ${grant.hosts.join(", ")}, not to ${host}.`,
           );
         }
       }
-      const value = sent.replace(PLACEHOLDERS, (each) => grants.get(each)?.value ?? each);
-      if (value === sent) continue;
-      // sandbox-runtime sends `x-api-key` and `x_api_key` as one header, with both values.
-      const merged = setHeaders.find(
-        ([set]) => set.replaceAll("_", "-") === name.replaceAll("_", "-"),
-      );
-      if (merged) return refuse(`Secrets cannot be sent in both ${merged[0]} and ${name}.`);
       setHeaders.push([
         name,
-        basic === undefined ? value : `Basic ${Buffer.from(value, "latin1").toString("base64")}`,
+        basic ? format({ name: fill(basic.name), pass: fill(basic.pass) }) : fill(header),
       ]);
     }
     return { action: "allow", setHeaders };

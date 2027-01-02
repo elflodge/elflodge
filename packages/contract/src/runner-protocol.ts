@@ -121,8 +121,8 @@ const runSchema = z.object({
   modelBudgetUsd: modelBudgetUsdSchema,
   /**
    * The Secrets the job's Batch names, each with the variable the job finds it under, and when it was
-   * last set, or null for one that is deleted, which the Runner forgets. Never their values, which the Runner reads apart
-   * (`runnerHttpContract.readJobSecrets`) when it holds none or an earlier one.
+   * last set, or null for one that is deleted, which the Runner forgets. Never their values, which
+   * the Runner reads apart (`runnerHttpContract.readJobSecrets`) when it holds none or an earlier one.
    */
   secrets: z.array(
     z.object({

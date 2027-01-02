@@ -1,4 +1,4 @@
-import { parentPort, workerData } from "node:worker_threads";
+import { parentPort } from "node:worker_threads";
 
 import { createBirpc } from "birpc";
 
@@ -18,6 +18,8 @@ import { type Grant, substituteSecrets } from "./secret-substitution.ts";
 const grants = new Map<string, Grant>();
 
 const functions = {
+  /** Starts the proxy with the policy of `network`. */
+  start: (network: NetworkSettings) => initializeSandboxRuntime(network, substituteSecrets(grants)),
   /** Wraps a job's daemon in a sandbox that reaches the network through this copy's proxy. */
   wrap: (dirs: JobDirs, readable: readonly string[]) => wrapDaemon(dirs, readable),
   release: () => releaseWrap(),
@@ -32,12 +34,7 @@ export type SecretWorkerFunctions = typeof functions;
 
 if (!parentPort) throw new Error("secret-worker.ts runs only as a worker thread");
 const port = parentPort;
-const { network }: { network: NetworkSettings } = workerData;
-await initializeSandboxRuntime(network, substituteSecrets(grants));
 createBirpc<Record<string, never>, SecretWorkerFunctions>(functions, {
-  // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a worker port, not a window
   post: (message) => port.postMessage(message),
   on: (handler) => port.on("message", handler),
 });
-// oxlint-disable-next-line unicorn/require-post-message-target-origin -- a worker port, not a window
-port.postMessage("ready");

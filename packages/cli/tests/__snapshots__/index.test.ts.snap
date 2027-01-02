@@ -57,7 +57,7 @@ exports[`the commands and their flags 1`] = `
           "options": [
             {
               "attributeName": "name",
-              "description": "The Secret's name, such as \`GITHUB_TOKEN\`: capital letters, digits and \`_\`, a letter first, as jobs mostly find it under an environment variable of the same name.; Max length: 128; Pattern: ^[A-Z][A-Z0-9_]*$",
+              "description": "The Secret's name, such as \`GITHUB_TOKEN\`: letters, digits and \`_\`, not beginning with a digit, as jobs mostly find it under an environment variable of the same name.; Pattern: ^[A-Za-z_][A-Za-z0-9_]*$",
               "flags": "--name <string>",
               "name": "name",
               "negate": false,
@@ -68,7 +68,7 @@ exports[`the commands and their flags 1`] = `
             {
               "attributeName": "hosts",
               "defaultValue": [],
-              "description": "Type: string; Max length: 260 The hosts the Secret may be sent to, over HTTPS: exact names, each with its port when that is not 443, such as \`api.github.com\`. \`github.com\` does not include \`api.github.com\`.; Min items: 1; Max items: 20 array",
+              "description": "Type: string; Format: hostname; Pattern: ^(?=.{1,253}\\.?$)[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\\.[a-zA-Z0-9](?:[-0-9a-zA-Z]{0,61}[0-9a-zA-Z])?)*\\.?$ The hosts the Secret may be sent to, over HTTPS on any port: exact names, such as \`api.github.com\`. \`github.com\` does not include \`api.github.com\`.; Min items: 1 array",
               "flags": "--hosts [values...]",
               "name": "hosts",
               "negate": false,
@@ -78,7 +78,7 @@ exports[`the commands and their flags 1`] = `
             },
             {
               "attributeName": "header",
-              "description": "The one request header the Secret is sent in, in lower case: \`authorization\`, in whatever form the service takes it, Basic sign-in included, or a header of the service's own, such as \`x-api-key\`. A job's request with the placeholder in another header is refused.; Max length: 128; Pattern: ^[a-z0-9][a-z0-9_-]*$",
+              "description": "The one request header the Secret is sent in: \`authorization\`, in whatever form the service takes it, Basic sign-in included, or a header of the service's own, such as \`x-api-key\`. A job's request with the placeholder in another header is refused.; Min length: 1",
               "flags": "--header [string]",
               "name": "header",
               "negate": false,
@@ -107,7 +107,7 @@ exports[`the commands and their flags 1`] = `
           "options": [
             {
               "attributeName": "name",
-              "description": "The Secret's name, such as \`GITHUB_TOKEN\`: capital letters, digits and \`_\`, a letter first, as jobs mostly find it under an environment variable of the same name.; Max length: 128; Pattern: ^[A-Z][A-Z0-9_]*$",
+              "description": "The Secret's name, such as \`GITHUB_TOKEN\`: letters, digits and \`_\`, not beginning with a digit, as jobs mostly find it under an environment variable of the same name.; Pattern: ^[A-Za-z_][A-Za-z0-9_]*$",
               "flags": "--name <string>",
               "name": "name",
               "negate": false,

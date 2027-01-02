@@ -7,7 +7,7 @@ import { Worker } from "node:worker_threads";
 
 import { createBirpc } from "birpc";
 import type { JobSecret, Run } from "contract";
-import { Data, Duration, Effect, RcRef, type Scope } from "effect";
+import { Data, Duration, Effect, FiberHandle, RcRef, type Scope } from "effect";
 import ensureError from "ensure-error";
 
 import type { HubHttpClient } from "./agent.ts";
@@ -82,7 +82,6 @@ function startWorker(network: NetworkSettings, ended: () => void) {
       Effect.sync(
         () =>
           new Worker(WORKER, {
-            workerData: { network },
             env: { ...process.env, TMPDIR: temp },
           }),
       ),
@@ -90,15 +89,6 @@ function startWorker(network: NetworkSettings, ended: () => void) {
     );
     // An uncaught error ends the thread; without a listener it would end the Runner instead.
     worker.on("error", (error) => console.error("The proxy of jobs with Secrets failed:", error));
-    yield* Effect.tryPromise({
-      try: () =>
-        new Promise<void>((resolve, reject) => {
-          worker.once("message", () => resolve());
-          worker.once("error", reject);
-          worker.once("exit", (code) => reject(new Error(`The thread exited with code ${code}`)));
-        }),
-      catch: couldNotStart,
-    });
     // The Runner's jobs keep the process, not this.
     worker.unref();
     const rpc = createBirpc<SecretWorkerFunctions, Record<string, never>>(
@@ -116,6 +106,7 @@ function startWorker(network: NetworkSettings, ended: () => void) {
       ended();
     };
     worker.once("exit", exited);
+    yield* Effect.tryPromise({ try: () => rpc.start(network), catch: couldNotStart });
     yield* Effect.addFinalizer(() =>
       Effect.promise(async () => {
         worker.off("exit", exited);
@@ -150,13 +141,11 @@ export interface RunSecrets {
 
 /** A run with Secrets while it is open. */
 interface OpenRun {
-  /** Its Secrets as the hub's last answer names them. */
-  named: Run["secrets"];
-  /** When each one the proxy has the value of was set, by variable. */
+  /** When each Secret the proxy has the value of was set, by variable. */
   readonly given: Map<string, string>;
   readonly worker: SecretWorker;
-  readonly scope: Scope.Scope;
-  reading: boolean;
+  /** The read of its changed Secrets, one at a time. */
+  readonly reading: FiberHandle.FiberHandle;
   /** Lets go of the run, which the Runner then starts anew. */
   readonly drop: () => void;
 }
@@ -234,23 +223,22 @@ export class JobSecrets {
     }
     return Effect.gen({ self: this }, function* () {
       const worker = yield* RcRef.get(this.#worker);
-      const scope = yield* Effect.scope;
-      const open = yield* Effect.acquireRelease(
+      const given = new Map<string, string>();
+      yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
-          const opened = { named: run.secrets, given: new Map(), worker, scope, drop };
-          const held: OpenRun = { ...opened, reading: false };
-          this.#open.set(run.runId, held);
-          return held;
+          for (const variable of given.keys()) {
+            worker.grant(this.#placeholder(run.jobId, variable), undefined);
+          }
         }),
-        ({ given }) =>
-          Effect.sync(() => {
-            this.#open.delete(run.runId);
-            for (const variable of given.keys()) {
-              worker.grant(this.#placeholder(run.jobId, variable), undefined);
-            }
-          }),
       );
-      const secrets = yield* this.#give(run.jobId, open);
+      // After that finalizer, so that no read is under way when it runs.
+      const reading = yield* FiberHandle.make();
+      const open: OpenRun = { given, worker, reading, drop };
+      yield* Effect.acquireRelease(
+        Effect.sync(() => this.#open.set(run.runId, open)),
+        () => Effect.sync(() => this.#open.delete(run.runId)),
+      );
+      const secrets = yield* this.#give(run, open);
       return {
         variables: Object.fromEntries(
           run.secrets.map(({ variable }) => [variable, this.#placeholder(run.jobId, variable)]),
@@ -263,13 +251,12 @@ export class JobSecrets {
 
   /**
    * Brings a held run's Secrets to what the hub's answer says. One deleted or set again is forgotten
-   * at once, as it may no longer go where it did, and one set again is then read. A read that fails
-   * is tried again at the next answer.
+   * at once, as it may no longer go where it did, and one set again is then read. A read that fails,
+   * or that the Secret was set again during, is made up for at the next answer.
    */
   update(run: Run): void {
     const open = this.#open.get(run.runId);
     if (!open) return;
-    open.named = run.secrets;
     const changed = run.secrets.filter(
       ({ variable, setAt }) => (open.given.get(variable) ?? null) !== setAt,
     );
@@ -277,26 +264,19 @@ export class JobSecrets {
       open.given.delete(variable);
       open.worker.grant(this.#placeholder(run.jobId, variable), undefined);
     }
-    if (open.reading || changed.every(({ setAt }) => setAt === null)) return;
-    const reading = this.#give(run.jobId, open).pipe(
+    if (changed.every(({ setAt }) => setAt === null)) return;
+    const reading = this.#give(run, open).pipe(
       Effect.catchTag("SecretsUnavailable", ({ reason }) =>
         Effect.logWarning("A job's changed Secrets could not be read", reason),
       ),
     );
-    Effect.runSync(Effect.forkIn(reading, open.scope));
+    Effect.runSync(FiberHandle.run(open.reading, reading, { onlyIfMissing: true }));
   }
 
-  /**
-   * Reads the job's Secrets from the hub and gives the proxy the values of those there still are,
-   * except for one set again since the read, which the hub's latest answer shows and which is then
-   * read anew.
-   */
-  #give(jobId: string, open: OpenRun): Effect.Effect<readonly JobSecret[], SecretsUnavailable> {
+  /** Reads the run's Secrets from the hub and gives the proxy the values of those there still are. */
+  #give(run: Run, open: OpenRun): Effect.Effect<readonly JobSecret[], SecretsUnavailable> {
     const { hubHttp } = this.#options;
-    const { named } = open;
-    // One read at a time, so that an older answer never comes after a newer one.
-    open.reading = true;
-    return requestHub((signal) => hubHttp.readJobSecrets({ id: jobId }, { signal }), {
+    return requestHub((signal) => hubHttp.readJobSecrets({ id: run.jobId }, { signal }), {
       timeout: Duration.seconds(30),
       notFound: "the job is no longer placed on this Runner",
     }).pipe(
@@ -310,27 +290,15 @@ export class JobSecrets {
       ),
       Effect.tap((secrets) =>
         Effect.sync(() => {
-          for (const { variable, name, setAt } of open.named) {
+          for (const { variable, name } of run.secrets) {
             const read = secrets.find((secret) => secret.name === name);
-            const current = read && setAt && Date.parse(read.setAt) >= Date.parse(setAt);
             open.worker.grant(
-              this.#placeholder(jobId, variable),
-              current ? { ...read, variable } : undefined,
+              this.#placeholder(run.jobId, variable),
+              read && { ...read, variable },
             );
-            if (current) open.given.set(variable, read.setAt);
+            if (read) open.given.set(variable, read.setAt);
             else open.given.delete(variable);
           }
-        }),
-      ),
-      Effect.flatMap((secrets) =>
-        open.named !== named &&
-        open.named.some(({ variable, setAt }) => setAt !== null && !open.given.has(variable))
-          ? this.#give(jobId, open)
-          : Effect.succeed(secrets),
-      ),
-      Effect.ensuring(
-        Effect.sync(() => {
-          open.reading = false;
         }),
       ),
     );

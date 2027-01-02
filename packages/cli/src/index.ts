@@ -1643,8 +1643,7 @@ function setSecretCommand() {
               new Error("Pipe the value in, so that your shell's history does not keep it"),
             );
           }
-          // A file or `echo` ends it with a line break, which no credential has.
-          const value = (yield* Effect.promise(() => text(process.stdin))).trim();
+          const value = yield* Effect.promise(() => text(process.stdin));
           const client = yield* apiClient;
           yield* printStep(
             yield* hubCall((signal) => client.secrets.set({ ...input, value }, { signal })),

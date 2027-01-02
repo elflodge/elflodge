@@ -189,3 +189,15 @@ export const GIVEN_NAME = {
   pattern: String.raw`[\s\S]*\S[\s\S]*`,
   title: "At least one character that is not a space",
 } as const;
+
+/** Has the browser refuse each of `inputs` whose value an earlier one has, saying `message`. */
+export function markRepeated(
+  inputs: Iterable<HTMLInputElement> | undefined,
+  message: string,
+): void {
+  const seen = new Set<string>();
+  for (const input of inputs ?? []) {
+    input.setCustomValidity(input.value !== "" && seen.has(input.value) ? message : "");
+    seen.add(input.value);
+  }
+}

@@ -65,7 +65,7 @@ function Secrets() {
         hosts: fieldText(data, "hosts")
           .split(/[\s,]+/)
           .filter(Boolean),
-        header: fieldText(data, "header").toLowerCase(),
+        header: fieldText(data, "header"),
       });
     } finally {
       void reread();
@@ -243,7 +243,7 @@ function Secrets() {
             </Field>
             <Field
               label="Hosts"
-              hint="Where it may be sent, over HTTPS. One exact name a line, such as api.github.com."
+              hint="Where it may be sent, over HTTPS on any port. One exact name a line, such as api.github.com."
               error={fields.refused("hosts")}
             >
               <FieldControl

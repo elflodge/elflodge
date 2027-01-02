@@ -157,7 +157,7 @@ describe.runIf(process.platform === "linux")("with a Runner", () => {
     const name = "GITHUB_TOKEN_STAGING";
     await system.owner().secrets.set({ name, value: VALUE, hosts: [service.host] });
     // The service answers with the headers it was sent, whose length says which it got.
-    const sent = `curl -sS -H "Authorization: Bearer $${GITHUB.name}" https://${service.host}/`;
+    const sent = `curl -sS -H "Authorization: Bearer $${GITHUB.name}" ${service.url}`;
     const length = `node -pe 'JSON.parse(fs.readFileSync(0)).authorization.length'`;
     const command = `export NO_PROXY= no_proxy=; echo "$${GITHUB.name}"; ${sent} | ${length}`;
     system.model.setResponses([
