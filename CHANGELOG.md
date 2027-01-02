@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.16.0](https://github.com/elflodge/elflodge/compare/v0.15.1...v0.16.0) (2027-01-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* Upgrade the hub and its Runners together. Their protocol now carries each job's Secrets.
+
+### Features
+
+* **adapter:** support provider objects, agent_before_settle and full session reads ([#390](https://github.com/elflodge/elflodge/issues/390)) ([ea6d829](https://github.com/elflodge/elflodge/commit/ea6d82907217a3906395712bbb5e857e3cf7ba02))
+* let jobs use secrets they never hold ([#388](https://github.com/elflodge/elflodge/issues/388)) ([f35b67c](https://github.com/elflodge/elflodge/commit/f35b67cd03aa1c7e2b05b3e74b601f66b33b81a6))
+
+
+### Bug Fixes
+
+* **adapter:** send what an extension adds in a returned system prompt ([#387](https://github.com/elflodge/elflodge/issues/387)) ([608023e](https://github.com/elflodge/elflodge/commit/608023e2eb725339dc11aa3d60c6616391af7d95))
+
 ## [0.15.1](https://github.com/elflodge/elflodge/compare/v0.15.0...v0.15.1) (2027-01-02)
 
 
