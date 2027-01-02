@@ -48,6 +48,7 @@ export function secretsUnsupportedBecause(
 export class SecretsUnavailable extends Data.TaggedError("SecretsUnavailable")<{
   reason: string;
   transient: boolean;
+  cause?: unknown;
 }> {}
 
 /** The running thread's calls. Once it has ended, `release` and `grant` do nothing. */
@@ -128,6 +129,7 @@ function startWorker(network: NetworkSettings, ended: () => void) {
         new SecretsUnavailable({
           reason: `The proxy for the job's Secrets could not start: ${ensureError(defect).message}`,
           transient: false,
+          cause: defect,
         }),
       ),
     ),
@@ -297,10 +299,11 @@ export class JobSecrets {
       notFound: "the job is no longer placed on this Runner",
     }).pipe(
       Effect.mapError(
-        ({ reason, transient }) =>
+        (failed) =>
           new SecretsUnavailable({
-            reason: `The job's Secrets could not be read: ${reason}`,
-            transient,
+            reason: `The job's Secrets could not be read: ${failed.reason}`,
+            transient: failed.transient,
+            cause: failed,
           }),
       ),
       Effect.tap((secrets) =>
