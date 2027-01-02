@@ -52,7 +52,7 @@ await host.close(); // when your app stops, before the Harness
 
 `prepared.failures` and `extensions.errors` list anything that didn't load. After a restart, attach again and the extensions pick up what they saved.
 
-Next: [let extensions run commands](https://github.com/elflodge/elflodge/blob/main/packages/pi-durable-extension-adapter/docs/guide.md#let-extensions-run-commands), [see prompts](https://github.com/elflodge/elflodge/blob/main/packages/pi-durable-extension-adapter/docs/guide.md#let-extensions-see-prompts) or [add models](https://github.com/elflodge/elflodge/blob/main/packages/pi-durable-extension-adapter/docs/guide.md#let-extensions-add-models). The [guide](https://github.com/elflodge/elflodge/blob/main/packages/pi-durable-extension-adapter/docs/guide.md) covers the rest, and your editor shows every option.
+Next: [let extensions run commands](https://github.com/elflodge/elflodge/blob/main/packages/pi-durable-extension-adapter/docs/guide.md#let-extensions-run-commands), [see prompts](https://github.com/elflodge/elflodge/blob/main/packages/pi-durable-extension-adapter/docs/guide.md#let-extensions-see-prompts), [add models](https://github.com/elflodge/elflodge/blob/main/packages/pi-durable-extension-adapter/docs/guide.md#let-extensions-add-models), or [use MCP servers](https://github.com/elflodge/elflodge/blob/main/packages/pi-durable-extension-adapter/docs/guide.md#use-mcp-servers). The [guide](https://github.com/elflodge/elflodge/blob/main/packages/pi-durable-extension-adapter/docs/guide.md) covers the rest, and your editor shows every option.
 
 ## Will my extension work?
 
@@ -60,6 +60,7 @@ Tools, event handlers and saved state work, with [a few exceptions](https://gith
 
 - **Web:** [`pi-web-access`](https://www.npmjs.com/package/pi-web-access), [`pi-web-search`](https://www.npmjs.com/package/pi-web-search)
 - **MCP:** [`pi-mcp-adapter`](https://www.npmjs.com/package/pi-mcp-adapter), [`pi-mcp-extension`](https://www.npmjs.com/package/pi-mcp-extension)
+- **Memory:** [`pi-memory`](https://www.npmjs.com/package/pi-memory)
 - **Models:** [`pi-claude-bridge`](https://www.npmjs.com/package/pi-claude-bridge), [`pi-lmstudio`](https://www.npmjs.com/package/pi-lmstudio)
 - **Code:** [`pi-lens`](https://www.npmjs.com/package/pi-lens), [`context-mode`](https://www.npmjs.com/package/context-mode)
 - **Guardrails:** [`cc-safety-net`](https://www.npmjs.com/package/cc-safety-net)

@@ -137,7 +137,7 @@ Anything not listed does nothing or throws an error.
 - **Tools:** `registerTool`, `getActiveTools`, `setActiveTools`, `getAllTools`, and `registerMcpServer` with [Pi's MCP extension](#use-mcp-servers)
 - **Tool events:** `tool_call` and `tool_result`, which can block or change any tool call, your app's own included, and `tool_execution_start`, `tool_execution_update`, `tool_execution_end`
 - **Requests:** `context`, `context_with_system`, `before_provider_request`
-- **Runs:** `input`, `before_agent_start`, `agent_start`, `turn_start`, `message_end`, `turn_end`, `agent_end`, `agent_settled`
+- **Runs:** `before_agent_start`, which can add messages and system prompt text, and `input`, `agent_start`, `turn_start`, `message_end`, `turn_end`, `agent_end`, `agent_settled`
 - **Sessions:** `session_start`, `session_shutdown`, `session_before_compact`, `session_compact`, `session_compact_failed`
 - **State and messages:** `appendEntry`, `sendMessage`, `sendUserMessage`, and `ctx.sessionManager`'s `getBranch`, `getEntries`, `getEntry`, `getLeafId`, `getSessionId` and `getCwd`
 - **Models:** `registerProvider(name, config)`, `unregisterProvider`, `ctx.model`, `ctx.thinkingLevel`, `setModel`, `getThinkingLevel`, `setThinkingLevel`, `model_select`, `thinking_level_select`, and `ctx.modelRegistry` to look up models and credentials, but not to call models
@@ -145,7 +145,7 @@ Anything not listed does nothing or throws an error.
 
 ### What differs from Pi
 
-- **System prompt:** an extension that returns a `systemPrompt` can add text before or after the prompt it was shown, but not change that prompt. Anything else is ignored and reported to `onError`.
+- **System prompt:** a returned `systemPrompt` can add to your app's prompt, but not replace it.
 - **Tools changed in `before_agent_start`** are offered from the next request.
 - **`prepareArguments`** runs after the arguments are validated, so it can't supply a missing required field.
 - **Module-level state** is shared by the conversations on a worker. Keep a conversation's state inside the extension's factory.

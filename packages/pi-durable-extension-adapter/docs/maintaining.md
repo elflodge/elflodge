@@ -20,7 +20,7 @@ The adapter uses files of `pi-coding-agent` that Pi doesn't export, so it pins o
 
 ## Load real extensions
 
-The tests use small extensions of their own. This installs 13 published ones and opens each in a conversation:
+The tests use small extensions of their own. This installs published ones and opens each in a conversation:
 
 ```sh
 vp run load-extensions
