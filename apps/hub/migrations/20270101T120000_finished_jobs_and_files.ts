@@ -35,6 +35,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn("prunedAt", "timestamptz")
     // The blob that holds a closed job's input text and events, which then leave the database
     // (ADR 0059). Null while they are here: until the job is closed, and where files are in a folder.
+    // Null again once the job is pruned.
     .addColumn("archiveSha256", "bytea", (column) =>
       column.references("elflodge.blob.sha256").onDelete("restrict"),
     )
