@@ -1,9 +1,7 @@
 export * from "./api.ts";
 export {
   BATCH_ID_PATTERN,
-  LABEL_KEY_PATTERN,
   MAX_BATCH_ID_LENGTH,
-  MAX_LABEL_NAME_LENGTH,
   type Artifact,
   artifactPathSchema,
   type AvailableModels,

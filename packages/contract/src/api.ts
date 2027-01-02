@@ -35,6 +35,7 @@ import {
   uniqueBy,
   uploadRequestShape,
 } from "./job.ts";
+import { YEAR_MONTH } from "./patterns.ts";
 import { byAnyone, byKeyOrMember, byMember, forAnyone, forMembers, NotFound } from "./procedure.ts";
 import {
   failureSchema,
@@ -835,8 +836,6 @@ export type JobEventsPage = z.infer<typeof jobEventsPageSchema>;
 export const MAX_USAGE_DAYS = 400;
 
 const usageDaysPattern = new RegExp(`^([1-9][0-9]{0,${String(MAX_USAGE_DAYS).length - 1}})d$`);
-const usageMonthPattern =
-  /^(?:000[1-9]|00[1-9][0-9]|0[1-9][0-9]{2}|[1-9][0-9]{3})-(?:0[1-9]|1[0-2])$/;
 
 /** Read a rolling number of UTC days or a calendar month in the wire format of `period`. */
 export function parseUsagePeriod(value: string) {
@@ -844,7 +843,7 @@ export function parseUsagePeriod(value: string) {
   if (days) {
     const count = Number(days[1]);
     if (count <= MAX_USAGE_DAYS) return { kind: "days" as const, days: count };
-  } else if (usageMonthPattern.test(value)) {
+  } else if (YEAR_MONTH.test(value)) {
     return { kind: "month" as const, month: value };
   }
   return undefined;
@@ -856,7 +855,7 @@ export const usagePeriodSchema = z.string().check(
   z.refine((value) => parseUsagePeriod(value) !== undefined, {
     error: USAGE_PERIOD_ERROR,
   }),
-  z.meta({ anyOf: [{ pattern: usageDaysPattern.source }, { pattern: usageMonthPattern.source }] }),
+  z.meta({ anyOf: [{ pattern: usageDaysPattern.source }, { pattern: YEAR_MONTH.source }] }),
 );
 
 /** A calendar day, as `YYYY-MM-DD`. */

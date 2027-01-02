@@ -3,6 +3,8 @@ import { MODEL_THINKING_LEVELS } from "@earendil-works/pi-ai/providers/model-sch
 import isValidFilename from "valid-filename";
 import * as z from "zod/mini";
 
+import { LABEL_KEY, MAX_LABEL_NAME_LENGTH, SHA256_DIGEST } from "./patterns.ts";
+
 // What a job is made of, as a caller submits it and as a Runner receives it: the same schemas on
 // both sides, so neither can drift from the other.
 
@@ -136,7 +138,7 @@ export const MAX_FILE_BYTES = 100 * 1024 * 1024;
  */
 export const digestSchema = z
   .string()
-  .check(z.regex(/^sha256:[0-9a-f]{64}$/, "Must be `sha256:` and 64 lowercase hexadecimal digits"));
+  .check(z.regex(SHA256_DIGEST, "Must be `sha256:` and 64 lowercase hexadecimal digits"));
 
 /** How many bytes a file holds: at most `MAX_FILE_BYTES`, refused in the unit a person reads. */
 export const fileSizeBytesSchema = z
@@ -343,16 +345,6 @@ export const batchIdSchema = z
     z.regex(BATCH_ID_PATTERN, "Must be letters, digits, `_` and `-`, not beginning with `-`"),
   );
 
-/** The longest name a label key has after its optional prefix, as in Kubernetes. */
-export const MAX_LABEL_NAME_LENGTH = 63;
-
-// Shared with the dashboard input, whose HTML pattern uses Unicode sets. The name's first and last
-// characters are outside its repeated middle.
-export const LABEL_KEY_PATTERN = new RegExp(
-  String.raw`^(?:(?=.{1,253}\/)[a-z0-9](?:[\-a-z0-9]*[a-z0-9])?(?:\.[a-z0-9](?:[\-a-z0-9]*[a-z0-9])?)*\/)?[A-Za-z0-9](?:[\-_.A-Za-z0-9]{0,${MAX_LABEL_NAME_LENGTH - 2}}[A-Za-z0-9])?$`,
-  "v",
-);
-
 /**
  * A label's key, in Kubernetes's syntax, so it reads as one parameter of a list's
  * `labels[key]=value` filter: a name of at most 63 characters, beginning and ending with a letter or
@@ -363,7 +355,7 @@ export const labelKeySchema = z
   .string()
   .check(
     z.regex(
-      LABEL_KEY_PATTERN,
+      LABEL_KEY,
       `Must be a name of at most ${MAX_LABEL_NAME_LENGTH} letters, digits, \`-\`, \`_\` and \`.\`, beginning and ending with a letter or digit, optionally behind a DNS subdomain and \`/\``,
     ),
   );
