@@ -22,6 +22,7 @@ import { Route as SignedInMemberBatchesRouteImport } from './routes/_signed-in/_
 import { Route as SignedInMemberJobsRouteImport } from './routes/_signed-in/_member/jobs'
 import { Route as SignedInMemberOrganizationRouteImport } from './routes/_signed-in/_member/organization'
 import { Route as SignedInMemberRunnersRouteImport } from './routes/_signed-in/_member/runners'
+import { Route as SignedInMemberSecretsRouteImport } from './routes/_signed-in/_member/secrets'
 import { Route as SignedInMemberUsageRouteImport } from './routes/_signed-in/_member/usage'
 import { Route as SignedInMemberBatchesIndexRouteImport } from './routes/_signed-in/_member/batches.index'
 import { Route as SignedInMemberBatchesIdRouteImport } from './routes/_signed-in/_member/batches_.$id'
@@ -95,6 +96,11 @@ const SignedInMemberRunnersRoute = SignedInMemberRunnersRouteImport.update({
   path: '/runners',
   getParentRoute: () => SignedInMemberRoute,
 } as any)
+const SignedInMemberSecretsRoute = SignedInMemberSecretsRouteImport.update({
+  id: '/secrets',
+  path: '/secrets',
+  getParentRoute: () => SignedInMemberRoute,
+} as any)
 const SignedInMemberUsageRoute = SignedInMemberUsageRouteImport.update({
   id: '/usage',
   path: '/usage',
@@ -151,6 +157,7 @@ export interface FileRoutesByFullPath {
   '/jobs': typeof SignedInMemberJobsRouteWithChildren
   '/organization': typeof SignedInMemberOrganizationRoute
   '/runners': typeof SignedInMemberRunnersRoute
+  '/secrets': typeof SignedInMemberSecretsRoute
   '/usage': typeof SignedInMemberUsageRouteWithChildren
   '/batches/$id': typeof SignedInMemberBatchesIdRoute
   '/jobs/$id': typeof SignedInMemberJobsIdRoute
@@ -170,6 +177,7 @@ export interface FileRoutesByTo {
   '/api-keys': typeof SignedInMemberApiKeysRoute
   '/organization': typeof SignedInMemberOrganizationRoute
   '/runners': typeof SignedInMemberRunnersRoute
+  '/secrets': typeof SignedInMemberSecretsRoute
   '/batches/$id': typeof SignedInMemberBatchesIdRoute
   '/jobs/$id': typeof SignedInMemberJobsIdRoute
   '/jobs/new': typeof SignedInMemberJobsNewRoute
@@ -193,6 +201,7 @@ export interface FileRoutesById {
   '/_signed-in/_member/jobs': typeof SignedInMemberJobsRouteWithChildren
   '/_signed-in/_member/organization': typeof SignedInMemberOrganizationRoute
   '/_signed-in/_member/runners': typeof SignedInMemberRunnersRoute
+  '/_signed-in/_member/secrets': typeof SignedInMemberSecretsRoute
   '/_signed-in/_member/usage': typeof SignedInMemberUsageRouteWithChildren
   '/_signed-in/_member/batches_/$id': typeof SignedInMemberBatchesIdRoute
   '/_signed-in/_member/jobs_/$id': typeof SignedInMemberJobsIdRoute
@@ -216,6 +225,7 @@ export interface FileRouteTypes {
     | '/jobs'
     | '/organization'
     | '/runners'
+    | '/secrets'
     | '/usage'
     | '/batches/$id'
     | '/jobs/$id'
@@ -235,6 +245,7 @@ export interface FileRouteTypes {
     | '/api-keys'
     | '/organization'
     | '/runners'
+    | '/secrets'
     | '/batches/$id'
     | '/jobs/$id'
     | '/jobs/new'
@@ -257,6 +268,7 @@ export interface FileRouteTypes {
     | '/_signed-in/_member/jobs'
     | '/_signed-in/_member/organization'
     | '/_signed-in/_member/runners'
+    | '/_signed-in/_member/secrets'
     | '/_signed-in/_member/usage'
     | '/_signed-in/_member/batches_/$id'
     | '/_signed-in/_member/jobs_/$id'
@@ -368,6 +380,13 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof SignedInMemberRunnersRouteImport
       parentRoute: typeof SignedInMemberRoute
     }
+    '/_signed-in/_member/secrets': {
+      id: '/_signed-in/_member/secrets'
+      path: '/secrets'
+      fullPath: '/secrets'
+      preLoaderRoute: typeof SignedInMemberSecretsRouteImport
+      parentRoute: typeof SignedInMemberRoute
+    }
     '/_signed-in/_member/usage': {
       id: '/_signed-in/_member/usage'
       path: '/usage'
@@ -468,6 +487,7 @@ interface SignedInMemberRouteChildren {
   SignedInMemberJobsRoute: typeof SignedInMemberJobsRouteWithChildren
   SignedInMemberOrganizationRoute: typeof SignedInMemberOrganizationRoute
   SignedInMemberRunnersRoute: typeof SignedInMemberRunnersRoute
+  SignedInMemberSecretsRoute: typeof SignedInMemberSecretsRoute
   SignedInMemberUsageRoute: typeof SignedInMemberUsageRouteWithChildren
   SignedInMemberBatchesIdRoute: typeof SignedInMemberBatchesIdRoute
   SignedInMemberJobsIdRoute: typeof SignedInMemberJobsIdRoute
@@ -481,6 +501,7 @@ const SignedInMemberRouteChildren: SignedInMemberRouteChildren = {
   SignedInMemberJobsRoute: SignedInMemberJobsRouteWithChildren,
   SignedInMemberOrganizationRoute: SignedInMemberOrganizationRoute,
   SignedInMemberRunnersRoute: SignedInMemberRunnersRoute,
+  SignedInMemberSecretsRoute: SignedInMemberSecretsRoute,
   SignedInMemberUsageRoute: SignedInMemberUsageRouteWithChildren,
   SignedInMemberBatchesIdRoute: SignedInMemberBatchesIdRoute,
   SignedInMemberJobsIdRoute: SignedInMemberJobsIdRoute,

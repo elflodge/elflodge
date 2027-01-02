@@ -35,6 +35,7 @@ import { preloadJobLimits } from "../../../job-limits.ts";
 import { preloadModels } from "../../../models.ts";
 import { memberPageHead } from "../../../page-title.ts";
 import { orpc } from "../../../query.ts";
+import { preloadSecrets } from "../../../secrets.ts";
 
 // Under /jobs/, where the bar marks Jobs: job IDs are UUIDs, so "new" cannot name a job.
 export const Route = createFileRoute("/_signed-in/_member/jobs_/new")({
@@ -42,6 +43,7 @@ export const Route = createFileRoute("/_signed-in/_member/jobs_/new")({
   loader: ({ context }) => {
     preloadJobLimits(context);
     preloadModels(context);
+    preloadSecrets(context);
   },
   component: SubmitJob,
 });

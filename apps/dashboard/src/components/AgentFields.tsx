@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { FieldControl } from "@ui-sdk/solid/field";
 import { asError } from "contract";
+import { For, Show } from "solid-js";
 
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
@@ -10,7 +11,8 @@ import { duration } from "../duration.ts";
 import { fieldText } from "../form.ts";
 import { USD_THRESHOLD, formatCount } from "../format.ts";
 import { useJobLimits } from "../job-limits.ts";
-import { Field } from "./Field.tsx";
+import { useSecrets } from "../secrets.ts";
+import { Field, FieldGroup } from "./Field.tsx";
 import { ModelFields, modelSettingsIn } from "./ModelFields.tsx";
 
 /** The names of the agent's fields, which are the paths of the creation's input they edit. */
@@ -21,6 +23,7 @@ export const agentFields = {
   thinkingLevel: "agent[thinkingLevel]",
   modelBudgetUsd: "agent[modelBudgetUsd]",
   runTimeoutSeconds: "agent[runTimeoutSeconds]",
+  secrets: "agent[secrets]",
 } as const;
 
 /**
@@ -28,7 +31,8 @@ export const agentFields = {
  * locate a bad Output schema at the schema itself.
  */
 export const agentControls = Object.fromEntries(
-  Object.values(agentFields).map((name) => [name, [name]]),
+  // The hub locates a Secret it does not have at its place among those chosen.
+  Object.values(agentFields).map((name) => [name, [name, `${name}[]`]]),
 );
 
 const startingSchema = `{
@@ -77,9 +81,52 @@ export function agentOf(
       ...modelSettingsIn(data, agentFields),
       modelBudgetUsd: figureIn(form, agentFields.modelBudgetUsd),
       runTimeoutSeconds: figureIn(form, agentFields.runTimeoutSeconds),
+      secrets: secretsIn(data),
     },
     schemaRefusal,
   };
+}
+
+function secretsIn(data: FormData) {
+  const names = data.getAll(agentFields.secrets).map(String);
+  return names.length > 0 ? names : undefined;
+}
+
+/** The Secrets jobs may use, a checkbox each. An Organization without any sees nothing of them. */
+function SecretsField(props: { error: string | undefined; pending: boolean; whose: string }) {
+  const secrets = useSecrets();
+  return (
+    <Show when={secrets.held()?.length || secrets.query.isError || props.error}>
+      <FieldGroup
+        name={agentFields.secrets}
+        label="Secrets"
+        hint={
+          secrets.held()
+            ? `Optional. Those ${props.whose} programs may use, each as an environment variable of its name.`
+            : "The Secrets could not be read."
+        }
+        error={props.error}
+      >
+        <div class="flex flex-wrap gap-x-4">
+          <For each={secrets.held()} keyed={(secret) => secret.name}>
+            {(secret) => (
+              <label class="check">
+                <input
+                  type="checkbox"
+                  name={agentFields.secrets}
+                  value={secret().name}
+                  onClick={(event) => {
+                    if (props.pending) event.preventDefault();
+                  }}
+                />
+                <span class="font-mono wrap-anywhere">{secret().name}</span>
+              </label>
+            )}
+          </For>
+        </div>
+      </FieldGroup>
+    </Show>
+  );
 }
 
 function formatSeconds(value: number) {
@@ -87,8 +134,8 @@ function formatSeconds(value: number) {
 }
 
 /**
- * The agent a job runs, or every job of a Batch: its Instructions, Output schema, model, Model budget
- * and Run timeout, with the hub's limits in the hints. Submit a job and Submit a Batch send these alike.
+ * The agent a job runs, or every job of a Batch: its Instructions, Output schema, model, Secrets,
+ * Model budget and Run timeout, with the hub's limits in the hints. Submit a job and Submit a Batch send these alike.
  */
 export function AgentFields(props: {
   /** Whose agent it is: one job's, or that of each job of a Batch. */
@@ -151,6 +198,11 @@ export function AgentFields(props: {
       </Field>
       {props.afterSchema}
       <ModelFields names={agentFields} pending={props.pending} refused={props.refused} />
+      <SecretsField
+        whose={words().output}
+        pending={props.pending}
+        error={props.refused(agentFields.secrets)}
+      />
       <Field
         label="Model budget"
         unit={words().budget}

@@ -25,10 +25,10 @@ import {
 import type { TimedEvent } from "../job-runs.ts";
 import { orpc } from "../query.ts";
 import { shortIds } from "../short-ids.ts";
+import { AgentFacts } from "./AgentFacts.tsx";
 import { CopyButton } from "./CopyButton.tsx";
 import { Instant, LastContact } from "./Instant.tsx";
 import { JobSubmitter, RunnerReference } from "./JobReferences.tsx";
-import { ModelFacts } from "./ModelFacts.tsx";
 import { RecordLabels } from "./RecordDetails.tsx";
 import { TextPreview } from "./TextPreview.tsx";
 import { ToolCallsLedger } from "./ToolCallsLedger.tsx";
@@ -85,7 +85,7 @@ export function JobFacts(props: { job: Job; readAt: number; class?: string }) {
         </Show>
         <RecordLabels labels={props.job.labels} />
         <Show when={props.job.batchId} keyed>
-          {(batch) => <ModelFacts batchId={batch} />}
+          {(batch) => <AgentFacts batchId={batch} />}
         </Show>
         <Show when={!props.job.deletedAt}>
           <dt>Runner</dt>

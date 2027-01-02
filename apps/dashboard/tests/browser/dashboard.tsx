@@ -69,6 +69,7 @@ export const test = base
     standIn.hub.batches.agent.answers(AN_AGENT);
     // What the forms that choose a model read, and the Organization page.
     standIn.hub.models.list.answers(MODELS);
+    standIn.hub.secrets.list.answers([]);
     return standIn;
   })
   .extend("hub", async ({ standIn }) => standIn.hub)

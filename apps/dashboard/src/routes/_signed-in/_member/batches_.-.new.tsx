@@ -70,6 +70,7 @@ import { preloadJobLimits, useJobLimits } from "../../../job-limits.ts";
 import { preloadModels } from "../../../models.ts";
 import { memberPageHead } from "../../../page-title.ts";
 import { orpc } from "../../../query.ts";
+import { preloadSecrets } from "../../../secrets.ts";
 
 // Not /batches/new, which is the page of a Batch named "new". "-" is a segment no Batch ID can be,
 // so no Batch's page has this address, and the bar marks Batches. The router ignores a file name's
@@ -79,6 +80,7 @@ export const Route = createFileRoute("/_signed-in/_member/batches_/-/new")({
   loader: ({ context }) => {
     preloadJobLimits(context);
     preloadModels(context);
+    preloadSecrets(context);
   },
   component: SubmitBatch,
 });
