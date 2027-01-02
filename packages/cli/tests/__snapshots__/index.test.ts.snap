@@ -44,7 +44,7 @@ exports[`the commands and their flags 1`] = `
         {
           "arguments": [],
           "commands": [],
-          "description": "Lists the Organization's Secrets by name: the credentials its jobs may use without seeing them, each with the hosts it may be sent to. No call returns a Secret's value.",
+          "description": "Lists the Organization's Secrets by name: the credentials its jobs may use without holding them, each with the hosts it may be sent to. No call returns a Secret's value.",
           "name": "list",
           "options": [],
           "usage": "[options]",

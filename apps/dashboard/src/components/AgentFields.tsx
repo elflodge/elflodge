@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { Field as UIField, FieldControl } from "@ui-sdk/solid/field";
-import { asError } from "contract";
-import { For, Show, createSignal, flush } from "solid-js";
+import { SECRET_VARIABLE_PATTERN, asError } from "contract";
+import { For, Show, createMemo, createSignal, flush } from "solid-js";
 
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
@@ -116,17 +116,23 @@ function SecretsField(props: {
   whose: string;
 }) {
   const secrets = useSecrets();
+  const [chosen, setChosen] = createSignal<readonly string[]>([]);
+  // One chosen and then deleted stays, so the hub refuses it rather than the job running without it.
+  const names = createMemo(() => [
+    ...new Set([...(secrets.held() ?? []).map(({ name }) => name), ...chosen()]),
+  ]);
   let list: HTMLDivElement | undefined;
   function markRepeatedVariables() {
     const seen = new Set<string>();
     for (const input of list?.querySelectorAll<HTMLInputElement>("input[data-variable]") ?? []) {
-      input.setCustomValidity(seen.has(input.value) ? "Another Secret has this variable" : "");
+      const repeated = input.value !== "" && seen.has(input.value);
+      input.setCustomValidity(repeated ? "Another Secret has this variable" : "");
       seen.add(input.value);
     }
   }
   const error = () => props.refused(agentFields.secrets);
   return (
-    <Show when={secrets.held()?.length || secrets.query.isError || error()}>
+    <Show when={names().length || secrets.query.isError || error()}>
       <FieldGroup
         name={agentFields.secrets}
         label="Secrets"
@@ -144,42 +150,47 @@ function SecretsField(props: {
           }}
           onInput={markRepeatedVariables}
         >
-          <For each={secrets.held()} keyed={(secret) => secret.name}>
-            {(secret) => {
-              const [chosen, setChosen] = createSignal(false);
-              const refusal = () => props.refused(variableName(secret().name));
+          <For each={names()}>
+            {(name) => {
+              const isChosen = () => chosen().includes(name);
+              const refusal = () => props.refused(variableName(name));
               return (
-                <div class={["flex flex-wrap items-center gap-x-3", { "basis-full": chosen() }]}>
+                <div class={["flex flex-wrap items-center gap-x-3", { "basis-full": isChosen() }]}>
                   <label class="check">
                     <input
                       type="checkbox"
                       name={agentFields.secrets}
-                      value={secret().name}
+                      value={name}
                       onClick={(event) => {
                         if (props.pending) event.preventDefault();
                       }}
                       onInput={(event) => {
-                        setChosen(event.currentTarget.checked);
+                        const { checked } = event.currentTarget;
+                        setChosen((others) =>
+                          checked ? [...others, name] : others.filter((other) => other !== name),
+                        );
                         // Its variable is in the form before the form's own handlers read it.
                         flush();
                       }}
                     />
-                    <span class="font-mono wrap-anywhere">{secret().name}</span>
+                    <span class="font-mono wrap-anywhere">{name}</span>
                   </label>
-                  <Show when={chosen()}>
+                  <Show when={isChosen()}>
                     <UIField invalid={refusal() !== undefined} class="min-w-0 space-y-1">
                       <label class="flex items-center gap-2">
                         as
                         <Input
-                          name={variableName(secret().name)}
-                          aria-label={`Variable of ${secret().name}`}
+                          name={variableName(name)}
+                          aria-label={`Variable of ${name}`}
                           class="font-mono"
                           required
+                          pattern={SECRET_VARIABLE_PATTERN.source}
+                          title="Capital letters, digits and _, a letter first"
                           autocomplete="off"
                           autocapitalize="characters"
                           spellcheck={false}
                           readonly={props.pending}
-                          defaultValue={secret().name}
+                          defaultValue={name}
                           data-variable
                         />
                       </label>

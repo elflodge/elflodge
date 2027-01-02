@@ -62,6 +62,11 @@ export function substituteSecrets(grants: ReadonlyMap<string, Grant>): FilterReq
       }
       const value = sent.replace(PLACEHOLDERS, (each) => grants.get(each)?.value ?? each);
       if (value === sent) continue;
+      // sandbox-runtime sends `x-api-key` and `x_api_key` as one header, with both values.
+      const merged = setHeaders.find(
+        ([set]) => set.replaceAll("_", "-") === name.replaceAll("_", "-"),
+      );
+      if (merged) return refuse(`Secrets cannot be sent in both ${merged[0]} and ${name}.`);
       setHeaders.push([
         name,
         basic === undefined ? value : `Basic ${Buffer.from(value, "latin1").toString("base64")}`,

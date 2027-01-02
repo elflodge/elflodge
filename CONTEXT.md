@@ -19,7 +19,7 @@ A one-use, expiring offer to join the Organization at a particular email address
 A named, revocable credential owned by the organization that a service uses to call the hub, limited to the actions it is granted. Each key is an identity of its own, as a service account is elsewhere; the member who created it is recorded but does not act through it.
 
 **Secret**:
-A named credential the Organization stores, with the hosts it may be sent to, which a job may use without its agent ever seeing the value.
+A named credential the Organization stores, with the hosts it may be sent to, which a job may use without holding the value.
 _Avoid_: API key (which calls the hub), credential (for the stored thing)
 
 **Submitter**:

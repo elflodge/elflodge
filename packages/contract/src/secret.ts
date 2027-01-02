@@ -1,6 +1,6 @@
 import * as z from "zod/mini";
 
-// Secrets: credentials the Organization stores for jobs to use without seeing them (ADR 0060).
+// Secrets: credentials the Organization stores for jobs to use without holding them (ADR 0060).
 
 export const MAX_SECRET_NAME_LENGTH = 128;
 /** Servers commonly take 8 KiB of headers, and a signed token fits well within it. */
@@ -16,9 +16,11 @@ export const MAX_BATCH_SECRETS = 50;
 const RESERVED_NAMES =
   /^(?:PATH|(?:OLD)?PWD|SHLVL|IFS|HOME|SHELL|USER|LOGNAME|LANG|LANGUAGE|TZ|TMPDIR|SANDBOX_RUNTIME|LC_.*|LD_.*|DYLD_.*|NODE_OPTIONS|(?:.*_)?CA_(?:BUNDLE|CERTS|FILE)|(?:.*_)?SSL_CERT_(?:FILE|DIR)|GIT_CONFIG_.*|PIP_CERT|DENO_CERT|(?:GIT_SSL|CARGO_HTTP)_CAINFO|CLOUDSDK_(?:PROXY_.*|CORE_CUSTOM_CA_CERTS_FILE)|GIT_SSH_COMMAND|JAVA_TOOL_OPTIONS|(?:.*_)?PROXY|ELFLODGE_.*|PI_ENV_.*)$/;
 
+export const SECRET_VARIABLE_PATTERN = /^[A-Z][A-Z0-9_]*$/;
+
 /** The environment variable a job finds a Secret under. */
 export const secretVariableSchema = z.string().check(
-  z.regex(/^[A-Z][A-Z0-9_]*$/, "Expected capital letters, digits and `_`, a letter first"),
+  z.regex(SECRET_VARIABLE_PATTERN, "Expected capital letters, digits and `_`, a letter first"),
   z.maxLength(MAX_SECRET_NAME_LENGTH),
   z.refine((name) => !RESERVED_NAMES.test(name), "This variable is the sandbox's own"),
 );
@@ -111,7 +113,8 @@ export const secretSettingSchema = z.strictObject({
 
 /**
  * The Secrets a Batch's jobs may use: each one's name, by the variable jobs find it under. The two
- * are apart so that one of several credentials for a tool can have the variable the tool reads.
+ * are apart so that one of several credentials for a tool can have the variable the tool reads. The
+ * limit is a refinement, which JSON Schema cannot carry, so `maxProperties` states it there.
  */
 export const batchSecretsSchema = z
   .record(secretVariableSchema, secretNameSchema, {
@@ -123,6 +126,7 @@ export const batchSecretsSchema = z
       (secrets) => Object.keys(secrets).length <= MAX_BATCH_SECRETS,
       `At most ${MAX_BATCH_SECRETS} Secrets`,
     ),
+    z.meta({ maxProperties: MAX_BATCH_SECRETS }),
   );
 export type BatchSecrets = z.infer<typeof batchSecretsSchema>;
 

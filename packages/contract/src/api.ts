@@ -1260,7 +1260,7 @@ export const apiContract = oc.errors({ BAD_REQUEST: {} }).router({
           method: "GET",
           path: "/secrets",
           description:
-            "Lists the Organization's Secrets by name: the credentials its jobs may use without seeing them, each with the hosts it may be sent to. No call returns a Secret's value.",
+            "Lists the Organization's Secrets by name: the credentials its jobs may use without holding them, each with the hosts it may be sent to. No call returns a Secret's value.",
         }),
         ...byKeyOrMember({ secret: ["use"] }),
       )

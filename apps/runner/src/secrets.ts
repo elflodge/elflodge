@@ -58,6 +58,13 @@ interface SecretWorker {
   grant(...args: Parameters<SecretWorkerFunctions["grant"]>): void;
 }
 
+const couldNotStart = (cause: unknown) =>
+  new SecretsUnavailable({
+    reason: `The proxy for the job's Secrets could not start: ${ensureError(cause).message}`,
+    transient: false,
+    cause,
+  });
+
 /**
  * The worker thread with `network`'s policy, once its proxy is up. `ended` is called when the thread
  * ends by itself.
@@ -83,14 +90,15 @@ function startWorker(network: NetworkSettings, ended: () => void) {
     );
     // An uncaught error ends the thread; without a listener it would end the Runner instead.
     worker.on("error", (error) => console.error("The proxy of jobs with Secrets failed:", error));
-    yield* Effect.promise(
-      () =>
+    yield* Effect.tryPromise({
+      try: () =>
         new Promise<void>((resolve, reject) => {
           worker.once("message", () => resolve());
           worker.once("error", reject);
           worker.once("exit", (code) => reject(new Error(`The thread exited with code ${code}`)));
         }),
-    );
+      catch: couldNotStart,
+    });
     // The Runner's jobs keep the process, not this.
     worker.unref();
     const rpc = createBirpc<SecretWorkerFunctions, Record<string, never>>(
@@ -124,15 +132,7 @@ function startWorker(network: NetworkSettings, ended: () => void) {
       },
     } satisfies SecretWorker;
   }).pipe(
-    Effect.catchDefect((defect) =>
-      Effect.fail(
-        new SecretsUnavailable({
-          reason: `The proxy for the job's Secrets could not start: ${ensureError(defect).message}`,
-          transient: false,
-          cause: defect,
-        }),
-      ),
-    ),
+    Effect.catchDefect((defect) => Effect.fail(couldNotStart(defect))),
     // Once begun it finishes, also for a job cancelled meanwhile: stopped halfway, sandbox-runtime
     // would leave a helper process behind.
     Effect.uninterruptible,
@@ -288,10 +288,12 @@ export class JobSecrets {
 
   /**
    * Reads the job's Secrets from the hub and gives the proxy the values of those there still are,
-   * except for one set again since the read, which the hub's latest answer shows.
+   * except for one set again since the read, which the hub's latest answer shows and which is then
+   * read anew.
    */
   #give(jobId: string, open: OpenRun): Effect.Effect<readonly JobSecret[], SecretsUnavailable> {
     const { hubHttp } = this.#options;
+    const { named } = open;
     // One read at a time, so that an older answer never comes after a newer one.
     open.reading = true;
     return requestHub((signal) => hubHttp.readJobSecrets({ id: jobId }, { signal }), {
@@ -319,6 +321,12 @@ export class JobSecrets {
             else open.given.delete(variable);
           }
         }),
+      ),
+      Effect.flatMap((secrets) =>
+        open.named !== named &&
+        open.named.some(({ variable, setAt }) => setAt !== null && !open.given.has(variable))
+          ? this.#give(jobId, open)
+          : Effect.succeed(secrets),
       ),
       Effect.ensuring(
         Effect.sync(() => {
