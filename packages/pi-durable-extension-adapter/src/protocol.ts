@@ -141,12 +141,10 @@ export interface AgentStarted {
   /** The messages they return, sent after the prompt. */
   readonly messages: Awaited<ReturnType<Runner["emitBeforeAgentStart"]>>["messages"];
   /**
-   * What they add to the system prompt (`sections`, `appendSystemPrompt`, `promptGuidelines`),
-   * rendered as Pi renders those parts and keyed by section name.
+   * What they add to the system prompt (`sections`, `appendSystemPrompt`, `promptGuidelines`, or a
+   * returned `systemPrompt`), rendered as Pi renders those parts and keyed by section name.
    */
   readonly sections: Readonly<Record<string, string>>;
-  /** The whole system prompt, when a handler returned one: it replaces the request's. */
-  readonly systemPrompt?: string;
   /** The tools they selected, when they changed the selection, and the tools registered now. */
   readonly selection?: { readonly names: readonly string[]; readonly registrations: Registrations };
 }

@@ -767,10 +767,14 @@ test("closing a conversation's extensions releases what providers keep for its s
   expect(released.split("\n").filter(Boolean)).toEqual([provider?.sessionId]);
 });
 
-test("a system prompt an extension returns replaces the app's in every request of the run, and keeps its tools", async () => {
+test("a system prompt an extension returns adds to the app's in every request of the run, and cannot replace it", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "pi-durable-extension-adapter-"));
   onTestFinished(() => rm(dir, { recursive: true, force: true }));
-  const host = startExtensionHost({ prepared: preparedWith("system-prompt.ts") });
+  const errors: string[] = [];
+  const host = startExtensionHost({
+    prepared: preparedWith("system-prompt.ts"),
+    onError: (error) => errors.push(error.message),
+  });
   onTestFinished(() => host.close());
 
   const faux = fauxProvider();
@@ -782,6 +786,10 @@ test("a system prompt an extension returns replaces the app's in every request o
     (request) => {
       requests.push(request.messages);
       return fauxAssistantMessage([fauxToolCall("stock", {})], { stopReason: "toolUse" });
+    },
+    (request) => {
+      requests.push(request.messages);
+      return fauxAssistantMessage([fauxText("Done.")]);
     },
     (request) => {
       requests.push(request.messages);
@@ -812,15 +820,19 @@ test("a system prompt an extension returns replaces the app's in every request o
   await host.attach({ harness, conversation, registry, models, cwd: dir }, context);
 
   await (await conversation.submit({ type: "input", content: "hi" }, context)).wait(context);
+  expect(errors).toEqual([]);
+  await (await conversation.submit({ type: "input", content: "replace" }, context)).wait(context);
 
-  expect(requests).toHaveLength(2);
-  for (const messages of requests) {
-    // The app's own prompt and the extension's text, with nothing of Pi's coding prompt.
-    expect(getCurrentSystemPrompt(messages)).toBe(
-      "<instructions>\nYou keep a shop.\n</instructions>\n\nThe user likes milk.\n\n<rules>\n- Be kind.\n</rules>",
-    );
-    expect(offeredTools(messages)).toEqual(["stock"]);
-  }
+  // The app's own prompt and what the extension adds, with nothing of Pi's coding prompt.
+  const instructions = "<instructions>\nYou keep a shop.\n</instructions>";
+  const rules = "<rules>\n- Be kind.\n</rules>";
+  const added = [instructions, rules, "The user likes milk."].join("\n\n");
+  expect(requests.map(getCurrentSystemPrompt)).toEqual([
+    added,
+    added,
+    [instructions, rules].join("\n\n"),
+  ]);
+  expect(errors).toEqual([expect.stringContaining("Ignored a returned systemPrompt")]);
 });
 
 test("a run's prompt additions reach its later rounds after the host restarts", async () => {

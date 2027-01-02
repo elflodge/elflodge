@@ -1296,14 +1296,13 @@ class AttachedConversation {
     await this.#awaitQueued(context);
     if (!this.#running) return undefined;
     let messages = [...request.messages];
-    let systemPrompt: string | undefined;
     if (this.#listens("before_agent_start", "agent_start", "turn_start")) {
       const live = await api.snapshot(LiveDoc, api.conversationId, context);
       const run = live?.run;
       if (run?.turns === 0 && this.#listens("before_agent_start", "agent_start")) {
         const started = await this.#startRun(run, messages, api, context);
         if (started) {
-          await this.#keepPrompt(run, started, api, context);
+          await this.#keepSections(run, started.sections, api, context);
           messages = [...messages, ...started.sent.map(sentMessage)];
         }
       }
@@ -1319,14 +1318,11 @@ class AttachedConversation {
       const kept = await api.snapshot(RunSections, api.conversationId, context);
       if (run?.first !== undefined && kept?.run === run.first) {
         messages = withSections(messages, kept.sections);
-        systemPrompt = kept.systemPrompt;
       }
     }
     if (this.#listens("context", "context_with_system")) {
       messages = await this.#rpc.context(this.#route, messages);
     }
-    // After the `context` handlers, as in Pi.
-    if (systemPrompt !== undefined) messages = withSystemPrompt(messages, systemPrompt);
     return { messages };
   }
 
@@ -1371,7 +1367,6 @@ class AttachedConversation {
     );
     const recorded: RunStart = {
       sections: started.sections,
-      ...(started.systemPrompt !== undefined && { systemPrompt: started.systemPrompt }),
       sent: started.messages.map((message) => message.content),
     };
     // The first value recorded wins, should two attempts ever run the handlers at once.
@@ -1383,27 +1378,24 @@ class AttachedConversation {
   }
 
   /**
-   * Stores what a run's start made of the system prompt, for its later rounds, which are
-   * generation tasks of their own that a host restarted meanwhile runs too. Before the request, so
-   * that a crash after it cannot lose it: an attempt after the crash reads the memo and stores it
-   * then; storing the same value again changes nothing, and pi-durable stores no empty commit.
+   * Stores the sections a run's start added, for its later rounds, which are generation tasks of
+   * their own that a host restarted meanwhile runs too. Before the request, so that a crash after
+   * it cannot lose them: an attempt after the crash reads the memo and stores them then; storing
+   * the same value again changes nothing, and pi-durable stores no empty commit.
    *
    * A hook's `api` only reads, so it commits through the conversation, as the host does from
    * outside its tasks; the commit does not wait for the generation task the hook runs in.
    */
-  async #keepPrompt(
+  async #keepSections(
     run: LiveRun,
-    { sections, systemPrompt }: RunStart,
+    sections: Readonly<Record<string, string>>,
     api: HookApi,
     context: Context,
   ) {
     if (run.first === undefined) return;
     const value = { run: run.first, sections: { ...sections } };
     await this.#options.conversation.commit(async (tx) => {
-      const kept = await tx.doc(RunSections, api.conversationId);
-      Object.assign(kept, value);
-      if (systemPrompt === undefined) delete kept.systemPrompt;
-      else kept.systemPrompt = systemPrompt;
+      Object.assign(await tx.doc(RunSections, api.conversationId), value);
     }, context);
   }
 
@@ -2642,28 +2634,22 @@ const REQUEST_EVENTS = [
 
 /**
  * What a run's `before_agent_start` returned that each attempt of its first request applies: the
- * system prompt sections, the prompt that replaces the request's, if any, and the content of the
- * messages, which the request carries.
+ * system prompt sections, and the content of the messages, which the request carries.
  */
 type RunStart = Static<typeof RunStart>;
 const RunStart = Type.Object({
   sections: Type.Record(Type.String(), Type.String()),
-  systemPrompt: Type.Optional(Type.String()),
   sent: Type.Array(Type.Union([Type.String(), Type.Array(ContentPart)])),
 });
 
 /**
- * The system prompt sections the conversation's latest run start added, and the whole prompt it
- * returned, if any, which each request of that run sends, by the run's first entry. An `onYield`
- * continuation is the same run, and a `continue` after a failure has the failed run's first entry,
- * so both keep them, as neither starts the run again, see `#runTrigger`. A run that lacks a first
- * entry, started before pi-durable recorded it, keeps none.
+ * The system prompt sections the conversation's latest run start added, which each request of
+ * that run sends, by the run's first entry. An `onYield` continuation is the same run, and a
+ * `continue` after a failure has the failed run's first entry, so both keep them, as neither
+ * starts the run again, see `#runTrigger`. A run that lacks a first entry, started before
+ * pi-durable recorded it, keeps none.
  */
-const RunSections = defineDoc<{
-  run?: EntryId;
-  sections: Record<string, string>;
-  systemPrompt?: string;
-}>({
+const RunSections = defineDoc<{ run?: EntryId; sections: Record<string, string> }>({
   kind: "pi-durable-extension-adapter.runSections",
   version: 1,
   scope: "conversation",
@@ -2671,7 +2657,7 @@ const RunSections = defineDoc<{
   // A fork has no run under way.
   fork: "initial",
   initial: () => ({ sections: {} }),
-  // Changed once a run at most.
+  // Small, and changed once a run at most.
   checkpointWhen: () => true,
 });
 
@@ -2994,21 +2980,4 @@ function withSections(messages: Message[], sections: Readonly<Record<string, str
   }
   const system: Message = { role: "system", content: "", sections: { ...sections }, timestamp: 0 };
   return [system, ...messages];
-}
-
-/**
- * `messages` with `systemPrompt` in place of their own, for this request only, as Pi sends a prompt
- * a handler returned (`_installAgentForcedPromptProjection` in `core/agent-session.js`): one
- * leading system message with that text and the current tools. Later system messages go, as they
- * change a prompt that is no longer there.
- */
-function withSystemPrompt(messages: readonly Message[], systemPrompt: string): Message[] {
-  const current = getCurrentSystemMessage(messages);
-  const system: SystemMessage = {
-    role: "system",
-    content: systemPrompt,
-    ...(current?.toolsAdded && { toolsAdded: current.toolsAdded }),
-    timestamp: current?.timestamp ?? 0,
-  };
-  return [system, ...messages.filter((message) => message.role !== "system")];
 }
