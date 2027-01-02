@@ -146,7 +146,8 @@ catalog:
 catalogs:
   # pi-durable-extension-adapter relies on the coding agent's internal files (its loader, its
   # extension view of pi-ai, the modules whose import registers providers, its path helpers), which
-  # any release may move or change, so it takes only the version its tests ran on.
+  # any release may move or change, so it takes only the version its tests ran on. Updating it takes
+  # a few checks of its own: packages/pi-durable-extension-adapter/docs/maintaining.md.
   pi-durable-extension-adapter:
     "@earendil-works/pi-coding-agent": 1.12.0
 
