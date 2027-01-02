@@ -74,7 +74,7 @@ All jobs of a Batch run on one model, which the Batch names as Pi does, by provi
 
 ## Secrets
 
-A Secret is a credential jobs can use but never see, such as a GitHub token. Say which hosts it may be sent to, and name it in a Batch:
+A Secret is a credential jobs can use without holding it, such as a GitHub token. Say which hosts it may be sent to, and name it in a Batch:
 
 ```sh
 printf %s "$MY_TOKEN" | elflodge secrets set --name GITHUB_TOKEN --hosts github.com api.github.com

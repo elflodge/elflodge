@@ -82,19 +82,14 @@ function startWorker(network: NetworkSettings, ended: () => void) {
     );
     // An uncaught error ends the thread; without a listener it would end the Runner instead.
     worker.on("error", (error) => console.error("The proxy of jobs with Secrets failed:", error));
-    yield* Effect.tryPromise({
-      try: () =>
+    yield* Effect.promise(
+      () =>
         new Promise<void>((resolve, reject) => {
           worker.once("message", () => resolve());
           worker.once("error", reject);
           worker.once("exit", (code) => reject(new Error(`The thread exited with code ${code}`)));
         }),
-      catch: (error) =>
-        new SecretsUnavailable({
-          reason: `The proxy for the job's Secrets could not start: ${ensureError(error).message}`,
-          transient: false,
-        }),
-    });
+    );
     // The Runner's jobs keep the process, not this.
     worker.unref();
     const rpc = createBirpc<SecretWorkerFunctions, Record<string, never>>(
@@ -127,7 +122,19 @@ function startWorker(network: NetworkSettings, ended: () => void) {
         if (!rpc.$closed) void rpc.grant(placeholder, grant);
       },
     } satisfies SecretWorker;
-  });
+  }).pipe(
+    Effect.catchDefect((defect) =>
+      Effect.fail(
+        new SecretsUnavailable({
+          reason: `The proxy for the job's Secrets could not start: ${ensureError(defect).message}`,
+          transient: false,
+        }),
+      ),
+    ),
+    // Once begun it finishes, also for a job cancelled meanwhile: stopped halfway, sandbox-runtime
+    // would leave a helper process behind.
+    Effect.uninterruptible,
+  );
 }
 
 /** What a run with Secrets is opened with. */
@@ -185,7 +192,7 @@ export class JobSecrets {
       const worker: RcRef.RcRef<SecretWorker, SecretsUnavailable> = yield* RcRef.make({
         acquire: startWorker(options.network, () => {
           // The runs that start anew get another.
-          Effect.runSync(RcRef.invalidate(worker));
+          Effect.runFork(RcRef.invalidate(worker));
           for (const { drop } of open.values()) drop();
         }),
         idleTimeToLive: Duration.infinity,
@@ -269,26 +276,22 @@ export class JobSecrets {
       open.worker.grant(this.#placeholder(run.jobId, name), undefined);
     }
     if (open.reading || changed.every(({ setAt }) => setAt === null)) return;
-    open.reading = true;
     const reading = this.#give(run.jobId, open).pipe(
       Effect.catchTag("SecretsUnavailable", ({ reason }) =>
         Effect.logWarning("A job's changed Secrets could not be read", reason),
-      ),
-      Effect.ensuring(
-        Effect.sync(() => {
-          open.reading = false;
-        }),
       ),
     );
     Effect.runSync(Effect.forkIn(reading, open.scope));
   }
 
   /**
-   * Reads the job's Secrets from the hub and gives the proxy their values, except for one deleted or
-   * set again since the read, which the hub's latest answer shows.
+   * Reads the job's Secrets from the hub and gives the proxy the values of those there still are,
+   * except for one set again since the read, which the hub's latest answer shows.
    */
   #give(jobId: string, open: OpenRun): Effect.Effect<readonly JobSecret[], SecretsUnavailable> {
     const { hubHttp } = this.#options;
+    // One read at a time, so that an older answer never comes after a newer one.
+    open.reading = true;
     return requestHub((signal) => hubHttp.readJobSecrets({ id: jobId }, { signal }), {
       timeout: Duration.seconds(30),
       notFound: "the job is no longer placed on this Runner",
@@ -302,12 +305,18 @@ export class JobSecrets {
       ),
       Effect.tap((secrets) =>
         Effect.sync(() => {
-          for (const secret of secrets) {
-            const named = open.named.find(({ name }) => name === secret.name);
-            if (!named?.setAt || Date.parse(secret.setAt) < Date.parse(named.setAt)) continue;
-            open.worker.grant(this.#placeholder(jobId, secret.name), secret);
-            open.given.set(secret.name, secret.setAt);
+          for (const { name, setAt } of open.named) {
+            const read = secrets.find((secret) => secret.name === name);
+            const current = read && setAt && Date.parse(read.setAt) >= Date.parse(setAt);
+            open.worker.grant(this.#placeholder(jobId, name), current ? read : undefined);
+            if (current) open.given.set(name, read.setAt);
+            else open.given.delete(name);
           }
+        }),
+      ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          open.reading = false;
         }),
       ),
     );

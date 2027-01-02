@@ -36,7 +36,7 @@ A queued job waits, and says why, while one of its Secrets is missing or no Runn
 - A service that repeats the credential in its answer shows it to the job, whether as the header it came in or as Basic sign-in's user name.
 - A job that obtains another running job's placeholder, on the same Runner, can use it until that job has ended and its Runner let go of it, and again if it is resumed there.
 - Databases, SSH, signed requests such as AWS's, query strings, request bodies and WebSocket are not served.
-- Replacing `BETTER_AUTH_SECRET` makes stored Secrets unreadable. Jobs that use one fail and say so, until it is set again.
+- Replacing `BETTER_AUTH_SECRET` makes stored Secrets unreadable. Jobs that start or are picked up then fail and say so, until it is set again.
 
 ## When to reconsider
 

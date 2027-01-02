@@ -103,7 +103,7 @@ function Secrets() {
         </Show>
       </PageHeader>
       <p class="intro">
-        Credentials jobs can use but never see. A job finds a placeholder in the environment
+        Credentials jobs can use without holding them. A job finds a placeholder in the environment
         variable of the Secret's name, and its Runner puts in the real value on the way to the hosts
         you list.
         <Show when={!canSet()}> Only owners and admins add, replace and delete them.</Show>
