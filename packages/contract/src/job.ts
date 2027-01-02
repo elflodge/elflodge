@@ -130,14 +130,13 @@ function foldersOf(path: string): string[] {
 /** The most bytes an Input file may hold, as one upload's request carries it whole. */
 export const MAX_FILE_BYTES = 100 * 1024 * 1024;
 
-const DIGEST_ERROR = "Must be `sha256:` and 64 lowercase hexadecimal digits";
 /**
  * Stored content's identity: `sha256:` and the SHA-256 of its bytes as lowercase hex, the algorithm
  * written in the value, as OCI's digests and Git LFS's pointers write it.
  */
-export const digestSchema = z
-  .templateLiteral(["sha256:", z.hash("sha256")], DIGEST_ERROR)
-  .check(z.lowercase(DIGEST_ERROR));
+export const digestSchema: z.ZodMiniType<string, string> = z
+  .templateLiteral(["sha256:", z.hash("sha256")], "Must be `sha256:` and 64 hexadecimal digits")
+  .check(z.toLowerCase());
 
 /** How many bytes a file holds: at most `MAX_FILE_BYTES`, refused in the unit a person reads. */
 export const fileSizeBytesSchema = z
