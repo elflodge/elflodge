@@ -36,6 +36,7 @@ import {
   uniqueBy,
   uploadRequestShape,
 } from "./job.ts";
+import { LABEL_KEY } from "./patterns.ts";
 import { byAnyone, byKeyOrMember, byMember, forAnyone, forMembers, NotFound } from "./procedure.ts";
 import {
   failureSchema,
@@ -858,9 +859,9 @@ export const usagePeriodSchema = z
   .string()
   .check(z.refine((value) => parseUsagePeriod(value) !== undefined, USAGE_PERIOD_ERROR));
 
-// Checked apart, as a template literal keeps only some of its parts' checks.
+// The whole key is checked apart, as a template literal keeps only its parts' patterns.
 const usageLabelGroupingSchema = z
-  .templateLiteral(["label:", z.string()])
+  .templateLiteral(["label:", z.string().check(z.regex(LABEL_KEY))])
   .check(
     z.refine(
       (value) => z.safeParse(labelKeySchema, value.slice("label:".length)).success,
