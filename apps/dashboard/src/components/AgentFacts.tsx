@@ -8,10 +8,9 @@ import { ModelAvailability, ModelName } from "./Model.tsx";
 
 /**
  * The model a Batch's jobs run on, how hard it thinks and the Secrets they may use, if any, as
- * facts of a record's list. While
- * jobs of it are `waiting` to start, it also says when no connected Runner offers the model, or no
- * Runner at that level. Nothing until the hub has answered; when it could not give them, the Model
- * fact says so.
+ * facts of a record's list. While jobs of it are `waiting` to start, it also says when no connected
+ * Runner offers the model, or no Runner at that level. Nothing until the hub has answered; when it
+ * could not give them, the Model fact says so.
  */
 export function AgentFacts(props: { batchId: string; waiting?: boolean }) {
   // A Batch keeps the model it was created with, so it is read once and not again.

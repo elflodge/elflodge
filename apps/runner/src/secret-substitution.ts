@@ -20,7 +20,7 @@ const refuse = (reason: string): RequestDecision => ({ action: "deny", reason })
 
 /**
  * Decides a request that came through the proxy of the jobs with Secrets: each placeholder in its
- * headers, also inside Basic sign-in's encoding, gives way to its Secret's value where the Secret may
+ * headers, also in the name or password of Basic sign-in's encoding, gives way to its Secret's value where the Secret may
  * go, in its own header, over HTTPS, to one of its hosts. Anywhere else the request is refused and
  * says why, as it could only fail with a sign-in error that names no cause. Bodies and addresses are
  * left as they are: a service may show those to others, as it does an issue's text.

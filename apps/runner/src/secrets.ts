@@ -1,19 +1,17 @@
 import { createHmac } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 
 import { createBirpc } from "birpc";
 import type { JobSecret, Run } from "contract";
-import { Data, Duration, Effect, FiberHandle, RcRef, type Scope } from "effect";
+import { Data, Duration, Effect, FiberHandle, FileSystem, RcRef, type Scope } from "effect";
 import ensureError from "ensure-error";
 
 import type { HubHttpClient } from "./agent.ts";
 import { requestHub } from "./hub-requests.ts";
 import { type NetworkSettings, parentProxy } from "./network.ts";
-import type { JobSandbox } from "./sandbox.ts";
+import { type JobSandbox, NodeServices } from "./sandbox.ts";
 import { placeholderOf } from "./secret-substitution.ts";
 import type { SecretWorkerFunctions } from "./secret-worker.ts";
 
@@ -74,10 +72,9 @@ function startWorker(network: NetworkSettings, ended: () => void) {
     // sandbox-runtime names a socket in the temp directory for the process's ID alone, so two copies
     // in one process would answer each other's requests. A short path: a socket's has about 100
     // characters.
-    const temp = yield* Effect.acquireRelease(
-      Effect.sync(() => mkdtempSync(path.join(tmpdir(), "elflodge-secrets-"))),
-      (folder) => Effect.sync(() => rmSync(folder, { recursive: true, force: true })),
-    );
+    const temp = yield* FileSystem.FileSystem.use((fs) =>
+      fs.makeTempDirectoryScoped({ prefix: "elflodge-secrets-" }),
+    ).pipe(Effect.provide(NodeServices), Effect.mapError(couldNotStart));
     const worker = yield* Effect.acquireRelease(
       Effect.sync(
         () =>

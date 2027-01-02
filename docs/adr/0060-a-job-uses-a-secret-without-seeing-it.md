@@ -4,7 +4,7 @@ Jobs need credentials to open a pull request, install a private package or call 
 
 ## Why it works as it does
 
-- **A Secret is sent in one header**, `authorization` unless it names another. Services repeat other headers in their answers, a request's ID or its origin among them, and a job could read the value there. Within the header the placeholder may stand anywhere, also inside Basic sign-in's encoding, as services have forms of their own.
+- **A Secret is sent in one header**, `authorization` unless it names another. Services repeat other headers in their answers, a request's ID or its origin among them, and a job could read the value there. Within the header the placeholder may stand anywhere, also as the name or the password in Basic sign-in's encoding, as services have forms of their own.
 - **A Batch says which variable holds which Secret**, by default the one of its name. The stored name says which credential it is, and the variable is the one a tool reads, so a staging and a production token can each be the `GITHUB_TOKEN` of some Batch. The API takes them as one map, which cannot hold a variable twice.
 - **Hosts are exact, over HTTPS only, on any port.** A wildcard would include hosts nobody thought of, and plain HTTP shows the value to everyone on the way. A port is left out, as most services of one host are one operator's, and self-hosted ones often use a port of their own.
 - **Any variable and any header may be named.** The sandbox's own variables, such as `PATH`, keep their values, and sandbox-runtime sets `Host` itself, whatever a request says. A list of names to refuse would repeat what sandbox-runtime does and fall behind it.
@@ -26,7 +26,7 @@ A queued job waits, and says why, while one of its Secrets is missing or no Runn
 
 - **The value in the job's environment**, masked in its events. Simple, and every protocol works, but masking catches only the exact text, and nothing stops the job from sending it on.
 - **Opening every job's HTTPS in the one proxy.** One copy of sandbox-runtime, but jobs without Secrets would lose WebSocket and HTTP/2.
-- **A process of its own for the second copy.** It works alike, at about three times the worker thread's memory, and needs care to end with the Runner.
+- **A process of its own for the second copy.** It works alike, at about twice the worker thread's memory, itself about 60 MB, and needs care to end with the Runner.
 - **sandbox-runtime's own masked credentials** (`credentials`, with `mode: "mask"`). They fill every header and the body, where a job could publish the value, as in an issue's text, and miss Basic sign-in's encoding. They are also set for the whole proxy, not for each job.
 - **Any header, or several.** Fewer settings, but a repeated header shows the job the value.
 - **The stored name as the variable.** One name less, but of two credentials for one tool only one could have the variable the tool reads.

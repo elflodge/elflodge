@@ -4,6 +4,10 @@ import { catchORPCErrorCode, middlewareGen, type WithEffectContext } from "@orpc
 import "@orpc/effect/extensions/effect";
 import { OpenAPIReferenceHandlerPlugin } from "@orpc/openapi/plugins";
 import { implement } from "@orpc/server";
+import {
+  ResponseHeadersHandlerPlugin,
+  type ResponseHeadersHandlerPluginContext,
+} from "@orpc/server/plugins";
 import { matchesHttpPath } from "@orpc/shared";
 import { generateContentDisposition } from "@standard-server/core";
 import {
@@ -87,7 +91,7 @@ import { JobLimitSettings } from "./settings.ts";
 import { createOwnerAndOrganization } from "./setup.ts";
 import { readSpendLimit, readUsage, setSpendLimit } from "./usage.ts";
 
-interface ApiContext extends WithEffectContext<HubServices> {
+interface ApiContext extends WithEffectContext<HubServices>, ResponseHeadersHandlerPluginContext {
   headers: Headers;
 }
 
@@ -503,6 +507,8 @@ const router = implement<typeof hubContract, ApiContext>(hubContract)
         const key = yield* callerKey(context.caller);
         const runnerId = yield* findRunnerByKey(key.id);
         if (!runnerId) return yield* Effect.fail(new NotFound());
+        // The values, which no cache on the way may keep.
+        context.resHeaders?.set("cache-control", "no-store");
         // The ID enters the hub here.
         return yield* readJobSecrets(runnerId, JobId(input.id));
       }),
@@ -540,6 +546,7 @@ const OPENAPI_SPEC_PATH = "/spec.json";
 
 const api = createApiHandler<ApiContext>(router, {
   plugins: [
+    new ResponseHeadersHandlerPlugin(),
     new OpenAPIReferenceHandlerPlugin({
       specPath: OPENAPI_SPEC_PATH,
       // oRPC has no spec-only mode. Without this guard, moving the dashboard redirect would
@@ -769,12 +776,6 @@ export function createApp<Bindings extends object>(platform: HubPlatform<Binding
     }),
     (c) => serveDownload(c),
   );
-  // The Secrets' values, which no cache on the way may keep.
-  app.on("GET", ["/jobs/:id/secrets", "/jobs/:id/secrets/"], async (c) => {
-    const response = await serve(c, api);
-    response.headers.set("cache-control", "no-store");
-    return response;
-  });
   app.all("*", (c) => serve(c, api));
 
   return app;

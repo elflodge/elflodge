@@ -331,10 +331,11 @@ const THROUGH_PROXIES = { allowedDomains: [], deniedDomains: [] };
 let configuredNetwork: NetworkSettings | undefined;
 
 /**
- * Configures sandbox-runtime once per process: it keeps its configuration and network proxies in
- * module state. Every job's sandbox gets its own filesystem policy, so the one given here applies
- * to none of them; its network policy, made from `network`, applies to all of them, as do its
- * proxies.
+ * Configures this thread's copy of sandbox-runtime once: it keeps its configuration and network
+ * proxies in module state. Every job's sandbox gets its own filesystem policy, so the one given here
+ * applies to none of them; its network policy, made from `network`, applies to all that this copy
+ * wraps, as do its proxies. With `filterRequest`, its proxy opens those jobs' HTTPS to ask it about
+ * each request, as the copy for jobs with Secrets does (ADR 0060).
  *
  * Initializing also adds sandbox-runtime's one-time `SIGINT` and `SIGTERM` listeners, which reset
  * the sandbox but do not exit, and a listener on a signal turns off Node's exit on it. So the
@@ -343,10 +344,6 @@ let configuredNetwork: NetworkSettings | undefined;
  * sandbox-runtime yet (`registerCleanup` in 0.0.80).
  */
 let initialized: Promise<void> | undefined;
-/**
- * With `filterRequest`, its proxy opens every job's HTTPS to ask it about each request, as the copy
- * for jobs with Secrets does (ADR 0060).
- */
 export function initializeSandboxRuntime(
   network: NetworkSettings,
   filterRequest?: FilterRequestCallback,

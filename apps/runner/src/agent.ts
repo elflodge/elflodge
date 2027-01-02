@@ -552,12 +552,11 @@ export function openJob(
         }, context),
       ));
     // Why the job fails before its agent starts. It cannot have its Secrets, or the Runner does not
-    // offer its model, though
-    // it did when the hub sent the job or the job started: Pi could still find a key for it in the
-    // environment, which the operator did not offer. Or an extension failed as it loaded, or called
-    // what the adapter refuses, such as registering the Runner's own provider while its model URL is
-    // replaced: its agent would run without what the operator gave it, as a Runner that cannot
-    // prepare one refuses to start.
+    // offer its model, though it did when the hub sent the job or the job started: Pi could still
+    // find a key for it in the environment, which the operator did not offer. Or an extension
+    // failed as it loaded, or called what the adapter refuses, such as registering the Runner's own
+    // provider while its model URL is replaced: its agent would run without what the operator gave
+    // it, as a Runner that cannot prepare one refuses to start.
     let cannotRun: Failure | undefined =
       options.secretsRefused === undefined
         ? modelNotOffered(job.model, yield* options.availableModels)

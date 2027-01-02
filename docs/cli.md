@@ -82,7 +82,7 @@ printf %s "$MY_KEY" | elflodge secrets set --name LINEAR_KEY --hosts api.linear.
 elflodge batches submit jobs.jsonl --output-schema schema.json --secrets GITHUB_TOKEN LINEAR_KEY
 ```
 
-Each job finds a placeholder in the environment variable `GITHUB_TOKEN` and uses it as it would the token, as in `curl -H "Authorization: Bearer $GITHUB_TOKEN" https://api.github.com/user`. The Runner puts the real value in on the way out, only over HTTPS, only to those hosts, on any port, and only in the `authorization` header, or the one `--header` names, such as `x-api-key`.
+Each job finds a placeholder in the environment variable `GITHUB_TOKEN` and uses it as it would the token, as in `curl -H "Authorization: Bearer $GITHUB_TOKEN" https://api.github.com/user`. The Runner puts the real value in on the way out, only over HTTPS, only to those hosts, on any port, and only in the `authorization` header, or the one `--header` names, such as `x-api-key`. For a name and password, store the password alone and use it as in `curl -u "name:$PASSWORD"`.
 
 With several credentials for one tool, say which one takes the variable the tool reads: `--secrets GITHUB_TOKEN=GITHUB_TOKEN_STAGING` puts the Secret `GITHUB_TOKEN_STAGING` in `GITHUB_TOKEN`. In JSON, for `jobs submit` too, the agent's `secrets` always gives both, variable first: `{"GITHUB_TOKEN": "GITHUB_TOKEN_STAGING", "LINEAR_KEY": "LINEAR_KEY"}`.
 
