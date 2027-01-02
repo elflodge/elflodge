@@ -30,6 +30,8 @@ test("a runner that connects is listed under its host's name with its capabiliti
       connected: true,
       capabilities: {
         runnerVersion: expect.any(String),
+        // On Linux alone.
+        secrets: process.platform === "linux",
         extensions: [],
         webSearch: { enabled: false },
       },

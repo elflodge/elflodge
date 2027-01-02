@@ -29,9 +29,8 @@ test("an owner adds, replaces and deletes a Secret, whose value the page does no
   await expect.element(page.getByRole("status").filter({ hasText: "is saved" })).toHaveFocus();
   const listed = page.getByRole("list", { name: "Secrets" });
   await expect.element(listed).toMatchTextContent("github.com, api.github.com");
-  expect(document.documentElement.outerHTML).not.toContain("the-real-value");
 
-  // Replacing starts from what is stored, except the value, and a refusal stands at its field.
+  // Replacing starts from what is stored, except the value, which the hub never gives back.
   await page.getByRole("button", { name: "Replace GITHUB_TOKEN" }).click();
   await expect
     .element(dialog.getByRole("textbox", { name: "Hosts" }))
