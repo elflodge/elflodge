@@ -43,7 +43,8 @@ export function folderStoreLayer(root: string): Layer.Layer<FileStore, Error> {
       await mkdir(root, { recursive: true });
       const probe = path.join(root, ".writable");
       await (await open(probe, "w")).close();
-      await rm(probe);
+      // Another hub starting on the same folder may have removed it already.
+      await rm(probe, { force: true });
     },
     catch: (error) =>
       new Error(
