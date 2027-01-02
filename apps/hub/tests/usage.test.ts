@@ -347,6 +347,7 @@ test("refused periods and future starts name the conflicting field", async () =>
     [{ period: "2024-02", to: "2024-02-29" }, "period"],
     [{ period: "9999-01" }, "period"],
     [{ period: "401d" }, "period"],
+    [{ period: "0000-12" }, "period"],
     [{ from: "9999-12-31" }, "from"],
   ] as const) {
     await expect(system.owner().usage.get(input)).rejects.toMatchObject({

@@ -3,7 +3,7 @@ import { MODEL_THINKING_LEVELS } from "@earendil-works/pi-ai/providers/model-sch
 import isValidFilename from "valid-filename";
 import * as z from "zod/mini";
 
-import { LABEL_KEY, MAX_LABEL_NAME_LENGTH, SHA256_DIGEST } from "./patterns.ts";
+import { LABEL_KEY, MAX_LABEL_NAME_LENGTH } from "./patterns.ts";
 
 // What a job is made of, as a caller submits it and as a Runner receives it: the same schemas on
 // both sides, so neither can drift from the other.
@@ -132,13 +132,14 @@ function foldersOf(path: string): string[] {
 /** The most bytes an Input file may hold, as one upload's request carries it whole. */
 export const MAX_FILE_BYTES = 100 * 1024 * 1024;
 
+const DIGEST_ERROR = "Must be `sha256:` and 64 lowercase hexadecimal digits";
 /**
  * Stored content's identity: `sha256:` and the SHA-256 of its bytes as lowercase hex, the algorithm
  * written in the value, as OCI's digests and Git LFS's pointers write it.
  */
 export const digestSchema = z
-  .string()
-  .check(z.regex(SHA256_DIGEST, "Must be `sha256:` and 64 lowercase hexadecimal digits"));
+  .templateLiteral(["sha256:", z.hash("sha256")], DIGEST_ERROR)
+  .check(z.lowercase(DIGEST_ERROR));
 
 /** How many bytes a file holds: at most `MAX_FILE_BYTES`, refused in the unit a person reads. */
 export const fileSizeBytesSchema = z
