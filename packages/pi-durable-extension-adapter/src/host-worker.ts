@@ -6,6 +6,7 @@ import type {
   ExecOptions,
   ProviderConfig,
   SessionBeforeCompactEvent,
+  SessionBoundaryDraft,
   SessionHeader,
   ToolInfo,
 } from "@earendil-works/pi-coding-agent";
@@ -19,6 +20,7 @@ import {
   toJson,
   unsupportedProviderFields,
   type Action,
+  type BoundaryEntry,
   type ExtensionError,
   type HandlerError,
   type HostFunctions,
@@ -423,6 +425,52 @@ const functions: WorkerFunctions = {
       canContinue: false,
     }));
   },
+  async beforeSettle(key) {
+    const runner = runnerFor(key);
+    // As Pi's `_buildBoundaryContext`: the session with what the handlers added so far. Pi's runner
+    // reports what throws here against the handler that added it, and leaves its additions out.
+    const preview = (entries: readonly SessionBoundaryDraft[]) => {
+      const { cwd, sessionManager: current } = runner.createContext();
+      const header = current.getHeader();
+      const session = runtime.SessionManager.inMemory(cwd, undefined, [
+        ...(header ? [header] : []),
+        ...current.getBranch(),
+      ]);
+      for (const entry of entries.map(supportedEntry)) {
+        if (entry.type === "custom") session.appendCustomEntry(entry.customType, entry.data);
+        else {
+          const { customType, content, display, details } = entry;
+          session.appendCustomMessageEntry(customType, content, display, details);
+        }
+      }
+      const { entries: contextEntries, messages: contextMessages } =
+        session.buildSessionProjection();
+      const llmMessages = runtime.convertToLlm(contextMessages);
+      return {
+        contextEntries,
+        contextMessages,
+        llmMessages,
+        pendingMessages: [],
+        canContinue: llmMessages.at(-1)?.role === "user",
+      };
+    };
+    const settled = await runner.emitBoundary(
+      { type: "agent_before_settle", outcome: "completed" },
+      preview,
+    );
+    if (settled.continue && !settled.context.canContinue) {
+      // As Pi reports it, and ends the run.
+      void host.error(key, {
+        source: "<boundary>",
+        event: "agent_before_settle",
+        message: "agent_before_settle requested continuation without runnable model context",
+      });
+    }
+    return {
+      entries: settled.entries.map(supportedEntry),
+      continues: settled.continue && settled.context.canContinue,
+    };
+  },
   async beforeCompact(key, compaction) {
     const { reason, instructions, firstKept, messages, entries, tokensBefore, willRetry } =
       compaction;
@@ -714,6 +762,12 @@ function toolResult(result: {
     details: result.details,
     ...(result.isError === undefined ? {} : { isError: result.isError }),
   };
+}
+
+/** `entry`, unless it edits or compacts the context, which pi-durable takes no part of at a run's end. */
+function supportedEntry(entry: SessionBoundaryDraft): BoundaryEntry {
+  if (entry.type === "custom" || entry.type === "custom_message") return entry;
+  throw new Error(`A ${entry.type} entry is not supported by pi-durable-extension-adapter`);
 }
 
 function sessionManager(key: string, sessionId: string, cwd: string): ReadonlySessionManager {

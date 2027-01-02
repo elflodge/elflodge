@@ -15,7 +15,7 @@ The adapter uses files of `pi-coding-agent` that Pi doesn't export, so it pins o
 4. Compare by hand what they can miss:
    - **Files read at run time.** A new dependency of `pi-coding-agent` that reads files beside its own code goes in `LEFT_INSTALLED` in `src/prepare-process.ts`.
    - **Work done at import.** The build drops a Pi module that is only imported for what it does at import, unless it is in `initializers` in the same file.
-   - **Repeated code.** `promptSections` in `src/host-worker.ts` follows Pi's `core/system-prompt.js`. In `src/host.ts`, `DEFAULT_MAX_BUFFER` follows `core/exec.js`, and `SUMMARY_PREFIX` and `SUMMARY_SUFFIX` follow pi-durable's `harness/compaction.js`.
+   - **Repeated code.** `promptSections` in `src/host-worker.ts` follows Pi's `core/system-prompt.js`. `beforeSettle` there follows `core/agent-session.js`. In `src/host.ts`, `DEFAULT_MAX_BUFFER` follows `core/exec.js`, and `SUMMARY_PREFIX` and `SUMMARY_SUFFIX` follow pi-durable's `harness/compaction.js`.
 5. Load real extensions, as below.
 
 ## Load real extensions

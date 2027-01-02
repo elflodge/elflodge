@@ -59,6 +59,7 @@ import {
   type EntryRecord,
   type Cursor,
   defineDoc,
+  defineTask,
   type GenerationCheckpoint,
   type SubmissionId,
   type Page,
@@ -70,6 +71,7 @@ import {
   hook,
   type HookApi,
   type HookRegistration,
+  hookTask,
   LiveDoc,
   type LiveRun,
   type LiveState,
@@ -87,6 +89,7 @@ import {
   type TaskId,
   type ToolRegistration,
   type TypedEntry,
+  type YieldDecision,
 } from "@earendil-works/pi-durable";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 import { createBirpc, type BirpcReturn } from "birpc";
@@ -101,6 +104,7 @@ import { serializedFailure, toJson } from "./protocol.ts";
 import type {
   Action,
   AgentStartTrigger,
+  BoundaryEntry,
   ExtensionError,
   Flags,
   HandlerError,
@@ -799,6 +803,7 @@ class Installation {
         tools: tools.flatMap((tool) => this.#tool(id, tool)),
         sections: this.#sections(id),
         hooks: this.#hooks(id, new Set(events)),
+        tasks: events.includes("agent_before_settle") ? [this.#settleTask(id)] : [],
       }),
     );
     this.#observeCompactions();
@@ -916,6 +921,12 @@ class Installation {
           return undefined;
         },
       }),
+      ...(has("agent_before_settle") && {
+        onYield: (_answer, api) =>
+          this.#for(owner, api)
+            ? { kind: "tasks", tasks: [hookTask(this.#settleTask(owner), null)] }
+            : undefined,
+      }),
       ...(has(...RUN_END_EVENTS, "session_compact_failed") && {
         onRunEnd: (end, api) => this.#for(owner, api)?.runEnd(end),
       }),
@@ -929,6 +940,37 @@ class Installation {
       }),
     );
     return hooks;
+  }
+
+  /**
+   * Runs `agent_before_settle` for an answer, as a task its run waits for, rather than in the
+   * `onYield` hook that asks for it: pi-durable stores the answer first, so the handlers find it in
+   * the session, as in Pi, and a crash while they check the work does not ask the model again. What
+   * they add is stored with their decision, so neither is made twice.
+   */
+  #settleTask(owner: ConversationId) {
+    return defineTask<null, { phase: "settle" }, YieldDecision>({
+      // A name belongs to one extension of the registry, and each conversation has its own.
+      name: `${extensionName(owner)}.settle`,
+      version: 1,
+      initial: () => ({ phase: "settle" }),
+      phases: {
+        settle: async (_task, runtime, context) => {
+          const { entries, continues } = (await this.#conversations
+            .get(owner)
+            ?.beforeSettle(context)) ?? { entries: [], continues: false };
+          await runtime.commit(async (tx) => {
+            for (const entry of entries) await tx.appendEntry(owner, entry);
+            // pi-durable continues a run with a user message. What the agent is to do is in the
+            // messages above, which keep their type for the extension that reads them back.
+            const result = continues ? { continue: "Continue." } : {};
+            return { status: "terminal", outcome: { status: "completed", result } };
+          }, context);
+        },
+      },
+      abort: (_task, runtime, context) =>
+        runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), context),
+    });
   }
 
   /**
@@ -1025,8 +1067,15 @@ class AttachedConversation {
    * failed recovery at the run's end, as Pi does.
    */
   #recovered: { taskId: TaskId; message: AssistantMessage; since: EntryId | undefined } | undefined;
-  /** The latest run end told, by its generation, and the last entry whose messages it gave. */
-  #runEnded: { taskId: TaskId; last: EntryId | undefined } | undefined;
+  /**
+   * The latest run end told, by its generation once it has ended, and the last entry whose messages
+   * it gave.
+   */
+  #runEnded: { taskId: TaskId | undefined; last: EntryId | undefined } | undefined;
+  /** The answer `agent_end` was told for before its run ended, for `agent_before_settle`. */
+  #answered: EntryId | undefined;
+  /** Whether `agent_before_settle` continued the run, until `agent_start` tells it. */
+  #continues = false;
   /** The `continue` whose run `agent_start` was last sent for. */
   #continued: SubmissionId | undefined;
   /** Whether a run's end is told, up to `agent_settled`: the conversation is not idle yet, as in Pi. */
@@ -1346,7 +1395,13 @@ class AttachedConversation {
       return done;
     }
     const trigger = await this.#runTrigger(run, messages, api, context);
-    if (!trigger) return undefined;
+    const continues = this.#continues;
+    this.#continues = false;
+    if (!trigger) {
+      // As Pi's agent goes on from `agent_before_settle`: `agent_start` alone.
+      if (continues) await this.#rpc.emit(this.#route, { type: "agent_start" });
+      return undefined;
+    }
     if (trigger === "continue") {
       // As Pi's agent goes on from a failure: `agent_start` alone, and the failed run's sections stay.
       // Once for the run: an `onYield` continuation of it, in a generation of its own, comes here too.
@@ -1503,6 +1558,40 @@ class AttachedConversation {
   }
 
   /**
+   * `agent_end` for an answer that may not be the run's last, then `agent_before_settle`: in Pi's
+   * order, as extensions decide in the first what they do in the second. Returns what the handlers
+   * add to the conversation and whether the run goes on.
+   */
+  async beforeSettle(context: Context) {
+    await awaitWithContext(this.#ready, context);
+    const { harness, conversation } = this.#options;
+    const run = (await harness.snapshot(LiveDoc, conversation.id, context))?.run;
+    if (!this.#running || !run?.yield) return undefined;
+    const last = run.yield.answer;
+    if (this.#answered !== last) {
+      const given = this.#runEnded?.last ?? 0;
+      this.#answered = last;
+      this.#runEnded = { taskId: undefined, last };
+      if (this.#listens("agent_end")) {
+        const messages = await this.#runMessages(
+          { kind: "answered", first: run.first ?? last, last },
+          given,
+          false,
+        );
+        this.#queueEvents((emit) => emit({ type: "agent_end", messages }));
+      }
+    }
+    await this.#awaitQueued(context);
+    // A check can take minutes, such as a test run, and ends here with the run or the Harness.
+    const { entries, continues } = await awaitWithContext(
+      this.#rpc.beforeSettle(this.#route),
+      context,
+    );
+    this.#continues = continues;
+    return { entries: entries.map(boundaryEntry), continues };
+  }
+
+  /**
    * `agent_end` with the run's messages, then `agent_settled`, as Pi ends a run, however it ended.
    * pi-durable does not wait for its `onRunEnd` hook, which calls this before `abort()`, or the
    * `submission.wait()` of a run no `afterRun` hook holds, goes on, so the events are queued here
@@ -1515,6 +1604,8 @@ class AttachedConversation {
     this.#runEnded = { taskId: end.taskId, last: end.last };
     const recovered = this.#recovered?.taskId === end.taskId ? this.#recovered : undefined;
     this.#recovered = undefined;
+    // A message that came meanwhile ended the run instead of continuing it.
+    this.#continues = false;
     // Pi aborts a run before it replaces the session, which a reset stands for.
     const aborted =
       end.kind === "answered"
@@ -1522,11 +1613,13 @@ class AttachedConversation {
         : end.reason === "aborted" || end.reason === "reset";
     // Read from now on, as the app may close the Harness next, which also ends the hook's context;
     // what cannot be read is reported, and the other events still go out.
-    const reading = this.#listens("agent_end")
-      ? this.#runMessages(end, given, aborted).catch((error: unknown) => {
-          this.#reportFailure("agent_end", error);
-        })
-      : undefined;
+    const told = end.kind === "answered" && end.last === this.#answered;
+    const reading =
+      !told && this.#listens("agent_end")
+        ? this.#runMessages(end, given, aborted).catch((error: unknown) => {
+            this.#reportFailure("agent_end", error);
+          })
+        : undefined;
     this.#queueEvents(async (emit) => {
       this.#ending = true;
       try {
@@ -1551,7 +1644,13 @@ class AttachedConversation {
   }
 
   /** The messages of a run that ended, from after the entry `given`, as Pi's `agent_end` has them. */
-  async #runMessages(end: RunEnd, given: number, aborted: boolean): Promise<Message[]> {
+  async #runMessages(
+    end:
+      | Pick<Extract<RunEnd, { kind: "answered" }>, "kind" | "first" | "last">
+      | Extract<RunEnd, { kind: "unanswered" }>,
+    given: number,
+    aborted: boolean,
+  ): Promise<Message[]> {
     const { conversation, models } = this.#options;
     const [range, { model }] = await Promise.all([
       end.first === undefined || end.last === undefined
@@ -2559,6 +2658,18 @@ function withDetails(details: unknown): { details?: JsonValue } {
 function withData(data: unknown): { data?: JsonValue } {
   const json = toJson(data);
   return json === undefined ? {} : { data: json };
+}
+
+/** What an extension adds at a run's end, as the entry `sendMessage` or `appendEntry` writes. */
+function boundaryEntry(entry: BoundaryEntry) {
+  const kind = `piext.${entry.customType}`;
+  if (entry.type === "custom") return { kind, ...withData(entry.data) };
+  const { content, display, details } = entry;
+  return {
+    kind,
+    ...withData({ display, details }),
+    model: [{ role: "user" as const, content, timestamp: Date.now() }],
+  };
 }
 
 function toolOutput(result: ToolResult) {

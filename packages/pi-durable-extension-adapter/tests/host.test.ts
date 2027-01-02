@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -980,6 +980,126 @@ test("a run that fails or is aborted ends for the extensions with its error, and
       "settled, aborted",
     ],
   });
+});
+
+test("an extension sends the agent back to work from agent_before_settle, and the caller's wait ends with the run", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "pi-durable-extension-adapter-"));
+  onTestFinished(() => rm(dir, { recursive: true, force: true }));
+  const errors: string[] = [];
+  const host = startExtensionHost({
+    prepared: preparedWith("settle.ts"),
+    onError: (error) => errors.push(error.message),
+  });
+  onTestFinished(() => host.close());
+  const faux = fauxProvider();
+  const models = createModels();
+  models.setProvider(faux.provider);
+  const model = faux.getModel();
+  const asked: unknown[] = [];
+  const reply = (text: string) => (request: { messages: readonly Message[] }) => {
+    asked.push(request.messages.flatMap((each) => (each.role === "user" ? [each.content] : [])));
+    return fauxAssistantMessage([fauxText(text)]);
+  };
+  faux.setResponses([reply("Done."), reply("The tests passed."), reply("Done.")]);
+  const registry = createRegistry();
+  const harness = await Harness.open(new MemoryStorage(), { models, registry, settings }, context);
+  onTestFinished(() => harness.close(context));
+  const conversation = await harness.root(context, {
+    agent: { model: { provider: model.provider, modelId: model.id } },
+  });
+  const extensions = await host.attach(
+    { harness, conversation, registry, models, cwd: dir },
+    context,
+  );
+  const ask = async (content: string) =>
+    (await conversation.submit({ type: "input", content }, context)).wait(context);
+
+  const settled = await ask("Fix the bug.");
+  // The second answer, as the first did not stand.
+  const answer = settled.status === "done" && "answer" in settled ? settled.answer : undefined;
+  const { items: answered } = await conversation.entries(
+    { order: "ascending", ...(answer !== undefined && { minEntryId: answer }) },
+    1,
+    undefined,
+    context,
+  );
+  expect(answered[0]?.model).toMatchObject([
+    { content: [{ type: "text", text: "The tests passed." }] },
+  ]);
+  // Its extension returns a compaction, which is reported, and the answer stands.
+  await ask("compact");
+  await extensions.close();
+
+  expect(asked.slice(0, 2)).toEqual([
+    ["Fix the bug."],
+    ["Fix the bug.", "Run the tests.", "Continue."],
+  ]);
+  expect(asked).toHaveLength(3);
+  expect(errors).toEqual([expect.stringContaining("A compaction entry is not supported")]);
+  const { items } = await conversation.entries({ order: "descending" }, 1, undefined, context);
+  expect(items[0]?.data).toEqual({
+    seen: [
+      "start",
+      "end: 2",
+      "settle: completed, assistant",
+      "start",
+      expect.stringMatching(/^end: /),
+      "settle: completed, assistant",
+      "settled",
+      "start",
+      "end: 2",
+      "settle: completed, assistant",
+      "settled",
+    ],
+    shown: [{ customType: "check", content: "Run the tests." }],
+  });
+});
+
+test("an app that stops while an extension checks an answer goes on from that answer after it restarts", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "pi-durable-extension-adapter-"));
+  onTestFinished(() => rm(dir, { recursive: true, force: true }));
+  const faux = fauxProvider();
+  const models = createModels();
+  models.setProvider(faux.provider);
+  const model = faux.getModel();
+  faux.setResponses([
+    fauxAssistantMessage([fauxText("Done.")]),
+    fauxAssistantMessage([fauxText("The tests passed.")]),
+  ]);
+  const start = async () => {
+    const registry = createRegistry();
+    const host = startExtensionHost({ prepared: preparedWith("settle.ts") });
+    const storage = await openNodeSqliteStorage(path.join(dir, "session.db"));
+    const harness = await Harness.open(storage, { models, registry, settings }, context);
+    const conversation = await harness.root(context, {
+      agent: { model: { provider: model.provider, modelId: model.id } },
+    });
+    await host.attach({ harness, conversation, registry, models, cwd: dir }, context);
+    return { host, harness, conversation };
+  };
+
+  await writeFile(path.join(dir, "hold"), "");
+  const before = await start();
+  const submission = await before.conversation.submit({ type: "input", content: "hi" }, context);
+  await expect.poll(async () => readdir(dir)).toContain("checking");
+  await before.harness.close(context);
+  await before.host.close();
+  await rm(path.join(dir, "hold"));
+  const after = await start();
+  onTestFinished(() => after.harness.close(context));
+  onTestFinished(() => after.host.close());
+  await (await after.harness.submission(submission.id, context))?.wait(context);
+
+  const { items } = await after.conversation.entries(
+    { order: "ascending" },
+    20,
+    undefined,
+    context,
+  );
+  const texts = items
+    .flatMap((entry) => entry.model ?? [])
+    .flatMap((message) => (message.role === "assistant" ? message.content : []));
+  expect(texts).toEqual([fauxText("Done."), fauxText("The tests passed.")]);
 });
 
 test("a run the application continues starts once for the extensions", async () => {

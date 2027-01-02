@@ -21,6 +21,7 @@ import type {
   MessageEndEvent,
   ModelRegistry,
   ProviderConfig,
+  SessionBoundaryDraft,
   SessionEntry,
   ToolInfo,
   TurnEndEvent,
@@ -129,9 +130,22 @@ export interface DispatchFunctions {
     key: string,
     event: Omit<TurnEndEvent, "entries" | "continue" | "context">,
   ): Promise<void>;
+  /** `agent_before_settle` for the answer the conversation ends with. */
+  beforeSettle(key: string): Promise<Settlement>;
   /** `session_before_compact`: whether a handler cancels it, or the compaction one wrote. */
   beforeCompact(key: string, compaction: Compaction): Promise<CompactDecision>;
 }
+
+/** What `agent_before_settle` handlers decide. */
+export interface Settlement {
+  /** What they add to the conversation. */
+  readonly entries: readonly BoundaryEntry[];
+  /** Whether the run goes on instead of ending with its answer. */
+  readonly continues: boolean;
+}
+
+/** What handlers may add at a run's end: Pi's also take a context edit or a compaction. */
+export type BoundaryEntry = Extract<SessionBoundaryDraft, { type: "custom" | "custom_message" }>;
 
 /** What starts a run, as Pi's `before_agent_start` gets it. */
 export type AgentStartTrigger = Parameters<Runner["emitBeforeAgentStart"]>[0];
