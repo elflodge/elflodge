@@ -43,6 +43,7 @@
     "dev": "vp pack --watch",
     "test": "vp test",
     "check": "vp check",
+    "load-extensions": "node scripts/load-extensions.ts",
     "prepack": "vp run build"
   },
   "dependencies": {
