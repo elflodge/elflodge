@@ -6,6 +6,7 @@ import type {
   ExecOptions,
   ProviderConfig,
   SessionBeforeCompactEvent,
+  SessionHeader,
   ToolInfo,
 } from "@earendil-works/pi-coding-agent";
 import { createBirpc } from "birpc";
@@ -715,28 +716,36 @@ function toolResult(result: {
   };
 }
 
-function unsupported(name: string) {
-  return () => {
-    throw new Error(`ctx.sessionManager.${name} is not supported by pi-durable-extension-adapter`);
-  };
-}
-
 function sessionManager(key: string, sessionId: string, cwd: string): ReadonlySessionManager {
+  // pi-durable gives a conversation a UUIDv7, as Pi does a session: its first 48 bits are when it
+  // was made, in milliseconds.
+  const started = Number.parseInt(sessionId.replaceAll("-", "").slice(0, 12), 16);
+  const header: SessionHeader = {
+    type: "session",
+    version: runtime.CURRENT_SESSION_VERSION,
+    id: sessionId,
+    timestamp: new Date(started).toISOString(),
+    cwd,
+  };
+  // What Pi works out from a session's entries, by a session of Pi's own that holds them now.
+  const session = () =>
+    runtime.SessionManager.inMemory(cwd, undefined, [header, ...read(key, "getEntries")]);
   return {
     getCwd: () => cwd,
-    getSessionDir: unsupported("getSessionDir"),
+    // As Pi gives it for a session it keeps in memory, which has no file either.
+    getSessionDir: () => "",
     getSessionId: () => sessionId,
     getSessionFile: () => undefined,
+    getHeader: () => header,
     getLeafId: () => read(key, "getLeafId"),
-    getLeafEntry: unsupported("getLeafEntry"),
+    getLeafEntry: () => session().getLeafEntry(),
     getEntry: (id) => read(key, "getEntry", id),
     getLabel: () => undefined,
     getBranch: (fromId) => read(key, "getBranch", fromId),
-    buildContextEntries: unsupported("buildContextEntries"),
-    buildSessionProjection: unsupported("buildSessionProjection"),
-    getHeader: unsupported("getHeader"),
+    buildContextEntries: () => session().buildContextEntries(),
+    buildSessionProjection: () => session().buildSessionProjection(),
     getEntries: () => read(key, "getEntries"),
-    getTree: unsupported("getTree"),
+    getTree: () => session().getTree(),
     getSessionName: () => undefined,
   };
 }

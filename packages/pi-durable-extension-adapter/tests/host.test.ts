@@ -615,6 +615,18 @@ test("an extension's session shows every compaction as Pi stores it, its own sum
   expect(savedInFork?.data).toStrictEqual(saved?.data);
 });
 
+test("an extension reads its session's header, and its context as a compaction left it", async () => {
+  const before = Date.now();
+  const { items, harness, conversation, dir } = await compactTwice("session.ts");
+  const id = (await harness.snapshot(ProviderDoc, conversation.id, context))?.sessionId;
+  const during = (time: string) => Date.parse(time) >= before && Date.parse(time) <= Date.now();
+  expect(items.find((entry) => entry.kind === "piext.session")?.data).toMatchObject({
+    header: { type: "session", id, timestamp: expect.toSatisfy(during), cwd: dir },
+    leaf: true,
+    messages: expect.arrayContaining(["compactionSummary"]),
+  });
+});
+
 /**
  * A response made at the request, a few milliseconds in as a real one, since Pi tells a failed
  * recovery only for a response newer than the compaction.
