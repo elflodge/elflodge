@@ -50,3 +50,4 @@ export {
   Unauthorized,
 } from "./procedure.ts";
 export * from "./runner-protocol.ts";
+export * from "./secret.ts";

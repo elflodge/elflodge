@@ -66,6 +66,8 @@ export default interface BatchTable {
   modelId: ColumnType<string, string, string>;
 
   thinkingLevel: ColumnType<ThinkingLevel, ThinkingLevel, ThinkingLevel>;
+
+  secrets: ColumnType<string[], string[] | undefined, string[]>;
 }
 
 export type Batch = Selectable<BatchTable>;

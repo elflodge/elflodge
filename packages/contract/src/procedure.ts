@@ -12,18 +12,20 @@ z.config(en());
 /**
  * The permissions a call can require of an API key, by resource: `register` for a registration key
  * a Runner starts with, `actAs` for a Runner's own key, acting as that Runner over the socket and its
- * HTTP calls, `read` for the Runner listing, and the job calls. The hub's access control holds them
- * among its statements.
+ * HTTP calls, `read` for the Runner listing, the job calls, and for Secrets `use` to submit jobs that
+ * use them and `set` to set and delete them. The hub's access control holds them among its statements.
  */
 export const KEY_PERMISSIONS = {
   runner: ["register", "actAs", "read"],
   job: ["create", "read", "pause", "resume", "cancel", "delete"],
+  secret: ["use", "set"],
 } as const;
 
 /** The actions a member can grant. Only the hub issues a Runner's own actAs key. */
 export const GRANTABLE_KEY_PERMISSIONS = {
   job: KEY_PERMISSIONS.job,
   runner: ["register", "read"],
+  secret: KEY_PERMISSIONS.secret,
 } as const satisfies {
   [K in keyof typeof KEY_PERMISSIONS]: readonly (typeof KEY_PERMISSIONS)[K][number][];
 };

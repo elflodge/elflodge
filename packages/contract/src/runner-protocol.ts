@@ -22,6 +22,7 @@ import {
   uploadRequestShape,
 } from "./job.ts";
 import { api, byKey, forOrganization, NotFound } from "./procedure.ts";
+import { jobSecretSchema, secretNamesSchema } from "./secret.ts";
 
 // The protocol between a Runner and the hub (ADR 0026): the Runner's WebSocket and its HTTP
 // calls, `runnerHttpContract`. The socket carries JSON-RPC 2.0, one object per text message, with
@@ -96,6 +97,11 @@ export const jobContentSchema = z.object({
   instructions: z.nullable(instructionsSchema),
   input: z.nullable(inputSchema),
   files: z.array(listedInputFileSchema),
+  /**
+   * The names of the Secrets the job may use, never their values, which the Runner asks for apart
+   * (`runnerHttpContract.readJobSecrets`), so that no answer the Runner logs or keeps holds one.
+   */
+  secrets: secretNamesSchema,
   outputContract: outputContractSchema,
 });
 export type JobContent = z.infer<typeof jobContentSchema>;
@@ -463,6 +469,8 @@ export const runnerCapabilitiesSchema = z
     runnerVersion: z.string(),
     /** The extension packages every job's agent runs with, at their installed versions. */
     extensions: z.array(z.object({ name: z.string(), version: z.optional(z.string()) })),
+    /** Whether jobs may use Secrets; absent for no. */
+    secrets: z.optional(z.boolean()),
     /**
      * Whether jobs may search the web, through pi-web-access. Absent when the Runner cannot tell, as
      * when the operator's own extensions search without it. Each field is a bound, not a prediction
@@ -604,6 +612,19 @@ export const runnerHttpContract = {
       }),
     )
     .output(fileDownloadSchema),
+  readJobSecrets: api
+    .errors({ [NotFound.code]: NotFound })
+    .meta(
+      openapi({
+        method: "GET",
+        path: "/jobs/{id}/secrets",
+        description:
+          "Reads the Secrets a job may use, with their values, for the Runner the job is placed on, called with that Runner's own key. One deleted since its Batch was created is left out. Not found when the job is not placed on the calling Runner.",
+      }),
+      ...byKey({ runner: ["actAs"] }),
+    )
+    .input(jobRefSchema)
+    .output(z.array(jobSecretSchema)),
   uploadArtifact: api
     .errors({ BAD_REQUEST: {}, [NotFound.code]: NotFound })
     .meta(
