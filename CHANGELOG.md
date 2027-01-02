@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.15.0](https://github.com/elflodge/elflodge/compare/v0.14.0...v0.15.0) (2027-01-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* The hub needs `DATA_DIR`, a folder on a volume, or `S3_BUCKET` and the bucket's other settings; the new `compose.yaml` and `elflodge stack` set the folder. On Cloudflare Workers it must be a bucket. Files stored before this release are not taken over. The migration deletes every Input file and artifact. Download what you need, and let jobs with files finish, before upgrading. Upgrade the hub and its Runners together, as Runners now download files differently. Back up the files along with the database from now on.
+* With files in a folder, the hub deletes a finished job's input, Input files, events and artifacts 30 days after the job ended. The job and its output stay. Jobs that ended longer ago lose theirs within an hour of the upgrade. To keep them longer, set `JOB_DATA_RETENTION_DAYS` before upgrading; `0` keeps them until the job is deleted. `elflodge stack` cannot change the 30 days, so save what you need first. With files in a bucket, everything is kept unless you set a number of days.
+* a failed or cancelled job can be resumed only for seven days after it ended. Older ones can no longer be resumed after the upgrade, and their Runners remove their files.
+* a job's files are removed from its Runner's disk once it succeeds or can no longer be resumed, those of jobs that finished before the upgrade included. Copy anything you still want from `jobs` in `RUNNER_DATA_DIR` before upgrading.
+
+### Features
+
+* delete a finished job's input, files and events after 30 days ([#380](https://github.com/elflodge/elflodge/issues/380)) ([43cabea](https://github.com/elflodge/elflodge/commit/43cabea16d64164cfd660e1d392e203c247b73ca))
+* keep files in a folder or a bucket ([#381](https://github.com/elflodge/elflodge/issues/381)) ([baae22f](https://github.com/elflodge/elflodge/commit/baae22fcf1feb99d8a3b8c5f511aaf964e8a82ac))
+* keep finished jobs in the bucket ([#382](https://github.com/elflodge/elflodge/issues/382)) ([83fb579](https://github.com/elflodge/elflodge/commit/83fb579fd14e2e1fe981905841b490cc7ec64929))
+* limit resuming a finished job to seven days ([#378](https://github.com/elflodge/elflodge/issues/378)) ([896ff7e](https://github.com/elflodge/elflodge/commit/896ff7eb611fee2d8f436a18ccbbda5bddd195a1))
+* remove a job's files from its Runner once it can never be resumed ([#377](https://github.com/elflodge/elflodge/issues/377)) ([6e2641c](https://github.com/elflodge/elflodge/commit/6e2641c5b9aab4fef43d57460806e1b288e2fdd4))
+* set how long finished jobs keep their data ([#383](https://github.com/elflodge/elflodge/issues/383)) ([ed3e235](https://github.com/elflodge/elflodge/commit/ed3e23546826c5ddc09c64e5ed7cec9fbaef960e))
+
 ## [0.14.0](https://github.com/elflodge/elflodge/compare/v0.13.0...v0.14.0) (2027-01-01)
 
 
