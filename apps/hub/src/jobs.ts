@@ -2229,6 +2229,7 @@ export const archiveJobs = Effect.gen(function* () {
       .select(["j.id", "j.runId"])
       .where("j.status", "in", FINAL_STATUSES)
       .where("j.archiveSha256", "is", null)
+      // Pruning beside another sweep's archiving can leave a pruned job a row of events.
       .where("j.prunedAt", "is", null)
       // An hour after the deadline, as the instance that allows a resume may have a slower clock.
       .where((eb) => eb(resumableUntilOf(resumableJobOf(eb), hourAgo()), "is", null))

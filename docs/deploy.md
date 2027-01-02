@@ -125,7 +125,7 @@ Once the local Runner's jobs have finished, upgrade it with `docker compose up -
 
 Releases after 0.14 do not take over files from the database. An upgrade from 0.14 or earlier deletes every Input file and artifact; jobs keep everything else. Download the ones you need first, and let jobs that have files finish, as one that has not started would run without them. Upgrade every Runner before submitting more jobs with files: one from 0.14 cannot take them from the new hub.
 
-With files in a folder, the new hub also deletes the input and events of every job that ended over 30 days ago, within an hour of starting. To keep them, set [`JOB_DATA_RETENTION_DAYS`](../apps/hub/README.md) before the upgrade.
+With files in a folder, the new hub also deletes the input and events of every job that ended over 30 days ago, within an hour of starting. To keep them, set [`JOB_DATA_RETENTION_DAYS`](../apps/hub/README.md) before the upgrade; with `elflodge stack`, which cannot set it, save what you need first.
 
 ## Upgrading on a rolling platform
 
