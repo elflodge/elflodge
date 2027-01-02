@@ -1,0 +1,224 @@
+import { createHmac } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { Worker } from "node:worker_threads";
+
+import { createBirpc, type BirpcReturn } from "birpc";
+import type { JobSecret, Run } from "contract";
+import { Duration, Effect } from "effect";
+
+import type { HubHttpClient } from "./agent.ts";
+import { type HubRequestFailed, requestHub } from "./hub-requests.ts";
+import { type NetworkSettings, parentProxy } from "./network.ts";
+import type { JobSandbox } from "./sandbox.ts";
+import { placeholderOf } from "./secret-substitution.ts";
+import type { SecretWorkerFunctions } from "./secret-worker.ts";
+
+// The Secrets of this Runner's jobs (ADR 0060). A job finds a placeholder in the variable a Secret
+// is named for, and the proxy the job reaches the network through puts the value in its place on the
+// way out. sandbox-runtime opens HTTPS for every job its proxy serves or for none, and opened HTTPS
+// carries no WebSocket or HTTP/2, so the jobs with Secrets get a copy of it of their own, in a
+// worker thread started for the first of them.
+
+const WORKER = fileURLToPath(
+  new URL(`./secret-worker${path.extname(fileURLToPath(import.meta.url))}`, import.meta.url),
+);
+
+/** Why this Runner cannot give jobs Secrets, or `undefined` when it can. */
+export function secretsUnsupportedBecause(
+  network: NetworkSettings,
+  sandboxed: boolean,
+): string | undefined {
+  if (!sandboxed) return "jobs run without a sandbox, whose proxy puts a Secret's value in";
+  if (network.mode === "none") return "jobs have no network (RUNNER_NETWORK=none)";
+  // sandbox-runtime opens the HTTPS it puts a value into, and dials on past the operator's proxy
+  // (anthropics/sandbox-runtime#744).
+  if (parentProxy() !== undefined)
+    return "the Runner is behind a proxy (HTTPS_PROXY or HTTP_PROXY)";
+  // Not tried on macOS yet.
+  if (process.platform !== "linux") return `it is not supported on ${process.platform} yet`;
+  return undefined;
+}
+
+interface SecretWorker {
+  readonly rpc: BirpcReturn<SecretWorkerFunctions, Record<string, never>>;
+  stop(): Promise<void>;
+}
+
+/** Starts the worker thread with `network`'s policy, and resolves once its proxy is up. */
+async function startWorker(network: NetworkSettings): Promise<SecretWorker> {
+  // sandbox-runtime names a socket in the temp directory for the process's ID alone, so two copies
+  // in one process would answer each other's requests. A short path: a socket's has about 100
+  // characters.
+  const temp = mkdtempSync(path.join(tmpdir(), "elflodge-secrets-"));
+  const worker = new Worker(WORKER, {
+    workerData: { network },
+    env: { ...process.env, TMPDIR: temp },
+  });
+  // Its error is left unhandled once it runs: like one in the copy on the main thread, it ends the
+  // Runner, which carries its jobs on when it starts again.
+  await new Promise<void>((resolve, reject) => {
+    worker.once("message", () => {
+      worker.off("error", reject);
+      resolve();
+    });
+    worker.once("error", reject);
+  });
+  // The Runner's jobs keep the process, not this.
+  worker.unref();
+  const rpc = createBirpc<SecretWorkerFunctions, Record<string, never>>(
+    {},
+    {
+      // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a worker, not a window
+      post: (message) => worker.postMessage(message),
+      on: (handler) => worker.on("message", handler),
+      eventNames: ["release"],
+    },
+  );
+  return {
+    rpc,
+    async stop() {
+      await rpc.reset();
+      await worker.terminate();
+      rmSync(temp, { recursive: true, force: true });
+    },
+  };
+}
+
+/** What a run with Secrets is opened with. */
+export interface RunSecrets {
+  /** The job's variables, each holding a Secret's placeholder. */
+  variables: Record<string, string>;
+  /** What the agent is told of them; the same for every job of its Batch. */
+  note: string;
+  sandbox: JobSandbox;
+}
+
+/** The Secrets of this Runner's jobs, from the hub to the proxy that uses them. */
+export class JobSecrets {
+  readonly #network: NetworkSettings;
+  readonly #hubHttp: HubHttpClient;
+  /** The Runner's own key, which makes placeholders nobody else can guess. */
+  readonly #key: string;
+  #worker: Promise<SecretWorker> | undefined;
+  /** When each Secret a run was given was set, by run and name. */
+  readonly #given = new Map<string, Map<string, string>>();
+  readonly #reading = new Set<string>();
+
+  constructor(network: NetworkSettings, hubHttp: HubHttpClient, key: string) {
+    this.#network = network;
+    this.#hubHttp = hubHttp;
+    this.#key = key;
+  }
+
+  /**
+   * The placeholder a job finds under `name`: the same whenever it runs on this Runner, as a
+   * program may have saved it in the Workspace, such as in an `.npmrc`.
+   */
+  #placeholder(jobId: string, name: string) {
+    return placeholderOf(createHmac("sha256", this.#key).update(`${jobId}:${name}`).digest("hex"));
+  }
+
+  /** Reads the values of `run`'s Secrets and opens the way for them; nothing for a run with none. */
+  open(run: Run): Effect.Effect<RunSecrets | undefined, HubRequestFailed> {
+    if (run.secrets.length === 0) return Effect.succeed(undefined);
+    return this.#give(run).pipe(
+      Effect.map((secrets) => ({
+        variables: Object.fromEntries(
+          secrets.map(({ name }) => [name, this.#placeholder(run.jobId, name)]),
+        ),
+        note: noteOn(secrets),
+        sandbox: {
+          wrap: async (dirs, readable, signal) => {
+            const { rpc } = await this.#started();
+            const wrapped = await rpc.wrap(dirs, readable);
+            if (signal.aborted) {
+              void rpc.release();
+              signal.throwIfAborted();
+            }
+            return wrapped;
+          },
+          release: () => void this.#worker?.then(({ rpc }) => rpc.release()),
+        },
+      })),
+    );
+  }
+
+  /**
+   * Brings a held run's Secrets to what the hub's answer says: one deleted is forgotten at once, and
+   * one set again is read again. A read that fails is tried again at the next answer, and the value
+   * before it serves until then.
+   */
+  update(run: Run): void {
+    const given = this.#given.get(run.runId);
+    if (!given) return;
+    const now = new Map(run.secrets.map(({ name, setAt }) => [name, setAt]));
+    for (const name of given.keys()) {
+      if (now.has(name)) continue;
+      given.delete(name);
+      this.#forget(run.jobId, name);
+    }
+    const changed = run.secrets.some(({ name, setAt }) => given.get(name) !== setAt);
+    if (!changed || this.#reading.has(run.runId)) return;
+    this.#reading.add(run.runId);
+    Effect.runFork(
+      this.#give(run).pipe(
+        Effect.catchTag("HubRequestFailed", ({ reason }) =>
+          Effect.logWarning("A job's changed Secrets could not be read", reason),
+        ),
+        Effect.ensuring(Effect.sync(() => this.#reading.delete(run.runId))),
+      ),
+    );
+  }
+
+  /** Forgets the Secrets of a run that has closed. */
+  close(run: { jobId: string; runId: string }): void {
+    for (const name of this.#given.get(run.runId)?.keys() ?? []) this.#forget(run.jobId, name);
+    this.#given.delete(run.runId);
+  }
+
+  /** Stops the worker, once the jobs have closed. */
+  readonly stop = Effect.promise(async () => {
+    const worker = this.#worker;
+    this.#worker = undefined;
+    await (await worker)?.stop();
+  });
+
+  #started() {
+    this.#worker ??= startWorker(this.#network);
+    return this.#worker;
+  }
+
+  #forget(jobId: string, name: string) {
+    void this.#worker?.then(({ rpc }) => rpc.grant(this.#placeholder(jobId, name), undefined));
+  }
+
+  /** Reads the run's Secrets from the hub and gives the proxy their values. */
+  #give({ jobId, runId }: Run): Effect.Effect<readonly JobSecret[], HubRequestFailed> {
+    return requestHub((signal) => this.#hubHttp.readJobSecrets({ id: jobId }, { signal }), {
+      timeout: Duration.seconds(30),
+      notFound: "the job is no longer placed on this Runner",
+    }).pipe(
+      Effect.tap((secrets) =>
+        Effect.promise(async () => {
+          const { rpc } = await this.#started();
+          for (const { name, value, hosts, header } of secrets) {
+            await rpc.grant(this.#placeholder(jobId, name), { name, value, hosts, header });
+          }
+          this.#given.set(runId, new Map(secrets.map(({ name, setAt }) => [name, setAt])));
+        }),
+      ),
+    );
+  }
+}
+
+/** What the agent is told of its Secrets: how each is used, and never its placeholder. */
+function noteOn(secrets: readonly JobSecret[]) {
+  const each = secrets.map(
+    ({ name, hosts, header }) =>
+      `\`$${name}\` for ${hosts.join(" and ")}, in the \`${header}\` header`,
+  );
+  return `You have credentials, each in an environment variable that holds a placeholder: ${each.join("; ")}. Use the variable as you would the credential itself, in a command or a tool's own settings. The real one takes its place on the way out, only over HTTPS, only to those hosts and only in that header. Elsewhere the request is refused.`;
+}

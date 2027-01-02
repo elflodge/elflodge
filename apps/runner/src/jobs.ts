@@ -288,6 +288,7 @@ export class JobRunner {
       const job = this.#held.get(run.runId);
       if (!job) continue;
       job.position = run.position;
+      this.#agent.secrets.update(run);
       // A job that has ended keeps its end, which reaches the hub with its events. A cancel that
       // follows a pause the Runner has not yet recorded replaces it.
       if (isStop(run.intent) && !job.ended) {
@@ -398,6 +399,12 @@ export class JobRunner {
     const forget = () => {
       if (this.#held.get(key) === held) this.#held.delete(key);
     };
+    /** Lets go of the run, so that the hub's next answer, which lists it again, starts it anew. */
+    const dropRun = () => {
+      held.ended = true;
+      forget();
+      held.dropped.openUnsafe();
+    };
     const opened = this.#opened;
     const settings = this.#agent;
     const fibers = this.#fibers;
@@ -451,13 +458,7 @@ export class JobRunner {
                   // Opening `dropped` ends this run, which the next one waits for.
                   PlatformError: (error) =>
                     Effect.logError("A job's journal could not be looked up", error).pipe(
-                      Effect.andThen(
-                        Effect.sync(() => {
-                          held.ended = true;
-                          forget();
-                          held.dropped.openUnsafe();
-                        }),
-                      ),
+                      Effect.andThen(Effect.sync(dropRun)),
                       Effect.as(undefined),
                     ),
                 }),
@@ -488,9 +489,26 @@ export class JobRunner {
               // Waiting before opening the journal records no start and consumes none of the
               // run's timeout, and the same stop race interrupts a waiting job as a running one.
               yield* ready;
+              // The values are held in memory alone, so a restarted Runner reads them again too.
+              const runSecrets = yield* settings.secrets.open(run).pipe(
+                Effect.tap(() =>
+                  Effect.addFinalizer(() => Effect.sync(() => settings.secrets.close(ref))),
+                ),
+                Effect.map(Option.some),
+                // The job may be carrying on, so it is not failed: the run is dropped, and the hub's
+                // next answer, which lists it again, tries again.
+                Effect.catchTag("HubRequestFailed", ({ reason }) =>
+                  Effect.logError("A job's Secrets could not be read", reason).pipe(
+                    Effect.andThen(Effect.sync(dropRun)),
+                    Effect.as(Option.none()),
+                  ),
+                ),
+              );
+              if (Option.isNone(runSecrets)) return;
               const runAgent = yield* openJob(ref.jobId, content, {
                 ...settings,
                 runId: ref.runId,
+                runSecrets: runSecrets.value,
                 runTimeoutSeconds: run.runTimeoutSeconds,
                 modelBudgetUsd: run.modelBudgetUsd,
                 openedBefore,

@@ -36,6 +36,7 @@
     "@orpc/openapi": "catalog:",
     "@standard-schema/utils": "catalog:",
     "atomically": "catalog:",
+    "birpc": "catalog:",
     "cidr-tools": "catalog:",
     "effect": "catalog:",
     "ensure-error": "catalog:",

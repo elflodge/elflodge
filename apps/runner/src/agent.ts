@@ -75,6 +75,7 @@ import {
   submitClosing,
 } from "./journal.ts";
 import { type JobEnvironments, NodeServices, runCommand } from "./sandbox.ts";
+import type { JobSecrets, RunSecrets } from "./secrets.ts";
 import { type WebSearchCapability, withheldTools } from "./web-search.ts";
 
 // Runs a job's agent with pi-durable: one Harness and SQLite journal per job, so purging a job
@@ -96,6 +97,8 @@ export interface AgentSettings {
   /** The Runner's HTTP calls, made with its own key, which jobs' files are downloaded and uploaded with. */
   hubHttp: HubHttpClient;
   environments: JobEnvironments;
+  /** The Secrets the Runner's jobs use. */
+  secrets: JobSecrets;
   /** Makes the models a job's journal is opened with, kept until the scope closes (`RunnerOptions`). */
   jobModels: Effect.Effect<Models, never, Scope.Scope>;
   /** The models the Runner offers now, which a job's must be among to run (ADR 0013). */
@@ -251,8 +254,13 @@ export function openAndCheckJournal(
  * Linux the sandbox's `/tmp` is the job's own but held in memory, which counts against the job's memory
  * limit. The note on the network, from the Runner's settings, is the same for all of a Runner's jobs too.
  */
-function instructions(job: JobContent, networkNote: string | undefined) {
-  const runner = runnerInstructions(networkNote);
+function instructions(
+  job: JobContent,
+  networkNote: string | undefined,
+  secretsNote: string | undefined,
+) {
+  const notes = [networkNote, secretsNote].filter((note) => note !== undefined);
+  const runner = runnerInstructions(notes.length === 0 ? undefined : notes.join(" "));
   return job.instructions === null ? runner : `${runner}\n\n${job.instructions}`;
 }
 
@@ -374,6 +382,8 @@ export function openJob(
   options: AgentSettings &
     Pick<Run, "runTimeoutSeconds" | "modelBudgetUsd"> & {
       runId: string;
+      /** The run's Secrets, if it has any. */
+      runSecrets: RunSecrets | undefined;
       openedBefore: boolean;
       journalOpened: (journal: Harness) => void;
       modelResponded: (message: AssistantMessage) => void;
@@ -444,7 +454,7 @@ export function openJob(
     // sandbox after it, so no tool call is left on a stopped daemon.
     const sandbox = yield* Scope.fork(yield* Effect.scope);
     const { env } = yield* Effect.acquireRelease(
-      Effect.sync(() => options.environments.open(jobId, paths)),
+      Effect.sync(() => options.environments.open(jobId, paths, options.runSecrets)),
       (opened) => Effect.promise(() => opened.close()),
     ).pipe(Scope.provide(sandbox));
     // The scope of the job's Pi extensions, attached once its conversation is open. Forked before
@@ -489,7 +499,11 @@ export function openJob(
       runnerVersion: RUNNER_VERSION,
     });
     let created = false;
-    const jobInstructions = instructions(job, options.environments.networkNote);
+    const jobInstructions = instructions(
+      job,
+      options.environments.networkNote,
+      options.runSecrets?.note,
+    );
     const root = yield* Effect.promise(() =>
       harness.root(context, {
         agent: {
