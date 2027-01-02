@@ -136,7 +136,8 @@ export interface ExtensionHostOptions {
    * Called when an extension's handler fails after it loaded, which Pi catches so the conversation
    * goes on, and when a registration fails as its extensions open again after a worker exit, when
    * nobody reads the attachment's errors. Default: written to standard error, as Pi's print mode
-   * writes it.
+   * writes it. Failures of the adapter's own have the source `<runtime>`, as when releasing a
+   * session's resources at `close` fails.
    */
   readonly onError?: (error: HandlerError, conversation: ConversationId) => void;
   /**
@@ -171,13 +172,19 @@ export interface WorkerExit {
 
 /** What `attach` binds a conversation's extensions to. */
 export interface AttachOptions {
+  /** The Harness the conversation belongs to, opened with `settings.extensions` set. */
   readonly harness: Harness;
+  /** The conversation the extensions act for, which can be attached once at a time. */
   readonly conversation: Conversation;
-  /** The registry the conversation's agent takes its extensions from; attaching installs one in it. */
+  /**
+   * The registry the Harness was opened with, where attaching installs an extension for the
+   * conversation. It serves one Harness and one host.
+   */
   readonly registry: Registry;
   /**
    * The models the Harness was opened with, which extensions read and switch between and get
-   * credentials from. `Harness` does not expose its own.
+   * credentials from. `Harness` does not expose its own. Extensions can register model providers
+   * only when this is a Pi `ModelRuntime`.
    */
   readonly models: Models;
   /** The environment `pi.exec` runs commands in; without one, `pi.exec` throws. */
@@ -225,7 +232,10 @@ export interface AttachedExtensions {
   input(text: string, options?: InputOptions): Promise<InputEventResult>;
   /**
    * Ends the extensions' session: `session_shutdown` runs, and what they do later, such as a
-   * background message, is dropped. Call it when the conversation's work is decided.
+   * background message, is dropped. Call it when the conversation's work is decided, and before
+   * closing the Harness. It does not wait for a run still under way or for queued input, which go
+   * on without the extensions; `conversation.waitForIdle` before it does. It gives up on handlers
+   * that take longer than 10 s.
    */
   close(): Promise<void>;
 }
@@ -235,7 +245,8 @@ export interface ExtensionHost {
    * Starts the extensions for `conversation` on a worker, and installs a pi-durable extension for
    * it in `registry`, `pi-durable-extension-adapter:<conversation ID>`, with their tools and only the
    * hooks they listen to, which the conversation's stored selection gets. Fails when it finds the
-   * default selection selecting such extensions, as without the Harness's `settings.extensions`.
+   * default selection selecting such extensions, as without the Harness's `settings.extensions`,
+   * or when they take longer than 10 s to start.
    */
   attach(options: AttachOptions, context: Context): Promise<AttachedExtensions>;
   /** Closes every attached conversation's extensions and stops the workers. */
@@ -859,7 +870,8 @@ class Installation {
 
   /**
    * Hooks for the Pi events the conversation's extensions listen to, and only those, besides the
-   * compaction hook, which notes what the session shows of each compaction.
+   * compaction hook, which notes what the session shows of each compaction. pi-durable has no hook
+   * where a run starts, so a run's first `beforeRequest` stands for it.
    */
   #hooks(owner: ConversationId, events: Set<string>): HookRegistration[] {
     const has = (...names: string[]) => names.some((name) => events.has(name));

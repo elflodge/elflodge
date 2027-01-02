@@ -63,6 +63,9 @@ export type PrepareReply = PreparedExtensions | Static<typeof PrepareFailure>;
  * bundles their extensions and this package's runtime with Rolldown into one build that keeps only
  * the parts of Pi's packages they use.
  *
+ * Call it once per process: each call builds the bundle again, so a second one would replace the
+ * files a running host's workers load.
+ *
  * It runs in a child process of its own, which exits when it is done: installing loads the whole
  * coding agent and bundling loads Rolldown, several hundred MiB for a few extensions. A worker
  * thread would leave most of it in the host's memory after it exits, as Rolldown's native runtime,
