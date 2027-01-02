@@ -8,7 +8,7 @@ On Workers, use the paid plan: the free plan's 10 ms of CPU a request is too lit
 
 On Workers, set them in `wrangler.jsonc` and as Wrangler secrets; for `wrangler dev`, copy `.dev.vars.example` to `.dev.vars`. In Docker, set them as environment variables.
 
-- `BETTER_AUTH_SECRET` (required): signs members' sessions. Generate one with `openssl rand -base64 32`.
+- `BETTER_AUTH_SECRET` (required): signs members' sessions and encrypts Secrets. Generate one with `openssl rand -base64 32`, and keep a copy apart from the database's backups: without it, stored Secrets cannot be read. To change it, keep it and add `BETTER_AUTH_SECRETS=2:<new one>`, which then signs and encrypts, while what the old one encrypted stays readable.
 - `HUB_URL` (required): the hub's public URL, the same setting a Runner dials. Better Auth uses it as its base URL, for its links, its trusted origin and whether session cookies are `Secure`; the hub also refuses a member's request that a form on another site could send unless it comes from this origin. Without either, or a place for files, the hub logs what to set: in Docker it exits, and on Workers it answers 503 to every request that needs them, while `/healthz`, the dashboard's files and the redirect from `/` still answer.
 - `DATA_DIR` or `S3_BUCKET` (one required): the folder or the bucket where the hub keeps jobs' files; see [Files](#files).
 - `JOB_DATA_RETENTION_DAYS`: how many days after a job ends the hub deletes its input, files and events, at least 8; `0` keeps them. The job stays, with its output, status and cost, until you delete it. A change also applies to jobs that have already ended. By default, 30 when files are in a folder and 0 when they are in a bucket.

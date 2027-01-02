@@ -129,6 +129,14 @@ GitHub cloning and pi-web-access's `gh` lookups of issues and pull requests are 
 
 To search with SearXNG or Firecrawl you run yourself, make it reachable at the Runner's own `localhost`: run it on the same machine, or, with the Runner in Docker, in a container that shares the Runner's network (`network_mode: service:runner` in Compose), or forward a port to it. This works with either network setting, while jobs still cannot fetch pages there. degoog at `localhost` does not work this way. With the network open, an engine elsewhere can instead be opened with an exception for its address and port, such as `RUNNER_NETWORK_EXCEPTIONS=10.0.0.5:8080`, which also opens that port to jobs' commands.
 
+### Secrets
+
+A job whose Batch names [Secrets](../../docs/cli.md#secrets) finds a placeholder for each in its environment, and the proxy that holds it to jobs' network puts the real value in on the way out. Nothing needs turning on. The Runner keeps the values in memory, never on disk.
+
+To do so, the proxy opens these jobs' HTTPS, with a certificate the sandbox tells `curl`, `git`, Python, Node and most other programs to trust. A program that trusts only certificates of its own fails to connect, and WebSocket and HTTP/2-only services cannot be reached from these jobs. Jobs without Secrets are not affected.
+
+A Runner takes these jobs only on Linux, with the sandbox and the network on, and without an `HTTP_PROXY` or `HTTPS_PROXY` of its own. Otherwise it says why as it starts, and they wait for another Runner with `blockedBy: "secretsUnsupported"`.
+
 ### Before you rely on it
 
 - Run the Runner on a machine without sensitive services. The refusals go by address, so a way to the host that is not one of its own addresses, such as a cloud instance's public address under 1:1 NAT or a router's port forward, is not refused.
