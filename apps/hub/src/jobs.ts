@@ -74,6 +74,7 @@ import { FileStore } from "./file-store.ts";
 import { lockJobBlobs } from "./input-files.ts";
 import { modelUnavailable } from "./models.ts";
 import { connectedOf, GONE_AFTER_MS } from "./runners.ts";
+import { JobDataRetention } from "./settings.ts";
 import { budgetLeft, exceedsLimitLeft } from "./spend-limit.ts";
 
 /** The statuses a job ends in (`FINAL_JOB_STATUSES`), as the hub's database types them. */
@@ -449,33 +450,21 @@ function endRecordedAtOf(jobId: Expression<JobId>) {
 }
 
 /**
- * How long after its latest end the hub prunes a finished job (ADR 0058). Longer than a job
- * can be resumed, so no job that can still run loses what it needs.
- */
-const PRUNE_DELAY = Duration.days(30);
-
-/**
  * From when the hub prunes an ended job, by the sweep after it, or null when the job has not ended, is
- * pruned or archived, or never will be pruned, as `prunes` says of the hub.
+ * pruned, or never will be, as `retention` says of the hub.
  */
 function pruneAfterOf(
   job: {
-    [Column in "id" | "status" | "prunedAt" | "archiveSha256"]: Expression<JobRow[Column]>;
+    [Column in "id" | "status" | "prunedAt"]: Expression<JobRow[Column]>;
   },
-  prunes: boolean,
+  retention: Duration.Duration | null,
 ) {
   const eb = expressionBuilder<Database>();
+  if (!retention) return eb.cast<Date | null>(eb.val(null), "timestamptz");
   return eb
     .case()
-    .when(
-      eb.and([
-        eb.val(prunes),
-        eb(job.status, "in", FINAL_STATUSES),
-        eb(job.prunedAt, "is", null),
-        eb(job.archiveSha256, "is", null),
-      ]),
-    )
-    .then(plusDuration(endRecordedAtOf(job.id), PRUNE_DELAY))
+    .when(eb.and([eb(job.status, "in", FINAL_STATUSES), eb(job.prunedAt, "is", null)]))
+    .then(plusDuration(endRecordedAtOf(job.id), retention))
     .end();
 }
 
@@ -525,13 +514,10 @@ function resumableUntilOf(
     .end();
 }
 
-/** Whether the hub prunes finished jobs, rather than archiving them. */
-export const hubPrunes = FileStore.useSync(({ prunes }) => prunes);
-
 /** The statuses of a job that has not ended. */
 export const UNFINISHED = ["queued", "running", "paused"] as const satisfies readonly JobStatus[];
 
-function selectJobs(db: Kysely<Database>, prunes: boolean, now = new Date()) {
+function selectJobs(db: Kysely<Database>, retention: Duration.Duration | null, now = new Date()) {
   return db
     .selectFrom("job as j")
     .innerJoin("jobProgress as p", "p.jobId", "j.id")
@@ -554,7 +540,7 @@ function selectJobs(db: Kysely<Database>, prunes: boolean, now = new Date()) {
       runnerOf(eb.ref("j.runnerId"), now).as("runner"),
       artifactsOf(eb.ref("j.id"), eb.ref("j.status")).as("artifacts"),
       resumableUntilOf(resumableJobOf(eb), now).as("resumableUntil"),
-      pruneAfterOf(endedJobOf(eb), prunes).as("pruneAfter"),
+      pruneAfterOf(endedJobOf(eb), retention).as("pruneAfter"),
       statusUnknownOf(
         {
           status: eb.ref("j.status"),
@@ -573,7 +559,6 @@ function endedJobOf(eb: ExpressionBuilder<Database & { j: JobRow }, "j">) {
     id: eb.ref("j.id"),
     status: eb.ref("j.status"),
     prunedAt: eb.ref("j.prunedAt"),
-    archiveSha256: eb.ref("j.archiveSha256"),
   };
 }
 
@@ -590,8 +575,8 @@ function resumableJobOf(eb: ExpressionBuilder<Database & { j: JobRow }, "j">) {
 }
 
 /** The job `id`, read whole. */
-function jobById(db: Kysely<Database>, prunes: boolean, id: JobId, now: Date) {
-  return selectJobs(db, prunes, now).where("j.id", "=", id);
+function jobById(db: Kysely<Database>, retention: Duration.Duration | null, id: JobId, now: Date) {
+  return selectJobs(db, retention, now).where("j.id", "=", id);
 }
 
 /** What every job reports whatever its status. */
@@ -760,9 +745,9 @@ export function contentHashOf(content: object) {
 export function getJob(jobId: JobId) {
   return Effect.gen(function* () {
     const database = yield* Db;
-    const prunes = yield* hubPrunes;
+    const retention = yield* JobDataRetention;
     const job = yield* database.query((db) =>
-      jobById(db, prunes, jobId, new Date()).executeTakeFirst(),
+      jobById(db, retention, jobId, new Date()).executeTakeFirst(),
     );
     if (job) return toApiJob(job);
     const deleted = yield* database.query((db) => readDeletedJob(db, jobId));
@@ -956,7 +941,7 @@ export function controlJob(jobId: JobId, control: Control, given: GivenLimits = 
     eb.cast<number>(eb.val(given.modelBudgetUsd ?? null), "numeric");
   return Effect.gen(function* () {
     const database = yield* Db;
-    const prunes = yield* hubPrunes;
+    const retention = yield* JobDataRetention;
     const controlled = yield* database.query((db) =>
       db.transaction().execute(async (trx) => {
         // A resume is decided on its Batch's cancel, which waits for this resume or comes first,
@@ -1033,7 +1018,7 @@ export function controlJob(jobId: JobId, control: Control, given: GivenLimits = 
         const now = new Date();
         // A statement of its own: the one that waits for the job's lock would miss the Usage record of
         // an end that came meanwhile, and count from the end before it.
-        const shown = await jobById(trx, prunes, jobId, now).executeTakeFirstOrThrow();
+        const shown = await jobById(trx, retention, jobId, now).executeTakeFirstOrThrow();
         const { resumableUntil } = shown;
         const decision = decide(control, { ...job, resumableUntil }, now, given);
         if (decision.kind !== "changed") return { decision, job: toApiJob(shown) };
@@ -1060,7 +1045,7 @@ export function controlJob(jobId: JobId, control: Control, given: GivenLimits = 
           await withdrawCountedFailure(trx, job.batchUid, jobId);
         }
         // The job as the control left it.
-        const left = await jobById(trx, prunes, jobId, now).executeTakeFirstOrThrow();
+        const left = await jobById(trx, retention, jobId, now).executeTakeFirstOrThrow();
         return { decision, job: toApiJob(left) };
       }),
     );
@@ -1600,15 +1585,18 @@ export const sweepRunnerFiles = Db.use((database) =>
 const PRUNE_BATCH = 1000;
 
 /**
- * Prunes the jobs that ended `PRUNE_DELAY` ago (`pruneAfterOf`): deletes their input,
+ * Prunes the jobs that are due (`pruneAfterOf`), archived ones too: deletes their input,
  * Input files, events and artifacts. The Blob sweep then deletes the files nothing else uses. The
  * job stays, with its output or failure message, so a repeated submission still finds it. A job
  * being changed meanwhile is left to the next sweep.
  */
-export const pruneJobs = Db.use((database) =>
-  database.query(async (db) => {
+export const pruneJobs = Effect.gen(function* () {
+  const retention = yield* JobDataRetention;
+  if (!retention) return;
+  const database = yield* Db;
+  yield* database.query(async (db) => {
     const now = new Date();
-    const cutoff = new Date(now.getTime() - Duration.toMillis(PRUNE_DELAY));
+    const cutoff = new Date(now.getTime() - Duration.toMillis(retention));
     for (;;) {
       const { numUpdatedRows } = await db
         .with("expired", (qb) =>
@@ -1617,8 +1605,6 @@ export const pruneJobs = Db.use((database) =>
             .select("job.id")
             .where("job.status", "in", FINAL_STATUSES)
             .where("job.prunedAt", "is", null)
-            // Archived in a bucket the hub has since left: it was kept for good.
-            .where("job.archiveSha256", "is", null)
             .where((eb) => eb(endRecordedAtOf(eb.ref("job.id")), "<=", cutoff))
             .limit(PRUNE_BATCH)
             .forUpdate()
@@ -1651,13 +1637,13 @@ export const pruneJobs = Db.use((database) =>
         )
         .updateTable("job")
         .from("expired")
-        .set({ input: null, prunedAt: now })
+        .set({ input: null, archiveSha256: null, prunedAt: now })
         .whereRef("job.id", "=", "expired.id")
         .executeTakeFirst();
       if (numUpdatedRows < PRUNE_BATCH) return;
     }
-  }),
-);
+  });
+});
 
 /** What a deleted job reads from: the snapshot the deletion its Runner owes keeps. */
 const DELETED_JOB_COLUMNS = [
@@ -1901,7 +1887,7 @@ function lastReportedAtOf(jobId: Expression<JobId>) {
 export function listJobs(query: JobListQuery) {
   return Effect.gen(function* () {
     const database = yield* Db;
-    const prunes = yield* hubPrunes;
+    const retention = yield* JobDataRetention;
     return yield* database.query(async (db) => {
       const { statuses, labels, batchId, customId, runnerId, statusUnknown, after, limit } = query;
       const now = new Date();
@@ -1967,7 +1953,7 @@ export function listJobs(query: JobListQuery) {
           runnerOf(eb.ref("j.runnerId"), now).as("runner"),
           statusUnknownOf(listedJobOf(eb), now).as("statusUnknown"),
           resumableUntilOf(resumableJobOf(eb), now).as("resumableUntil"),
-          pruneAfterOf(endedJobOf(eb), prunes).as("pruneAfter"),
+          pruneAfterOf(endedJobOf(eb), retention).as("pruneAfter"),
         ])
         .orderBy("page.id", "desc")
         .execute();
@@ -2081,7 +2067,7 @@ export function readJobEvents(
   return Effect.gen(function* () {
     const database = yield* Db;
     const descending = order === "desc";
-    const prunes = yield* hubPrunes;
+    const retention = yield* JobDataRetention;
     const row = yield* database.query((db) => {
       const chunks = db.selectFrom("jobEventChunk").where("jobId", "=", jobId);
       const next = chunks
@@ -2140,7 +2126,7 @@ export function readJobEvents(
           // Workers WebSocket message. Activity has no smaller byte cap, and names come from
           // separate writes. Read the job only when the page can reach the newest end. Splitting
           // its chunks into Events below can still exhaust the page's count or byte budget.
-          .leftJoin(selectJobs(db, prunes).as("shown"), (join) =>
+          .leftJoin(selectJobs(db, retention).as("shown"), (join) =>
             join.onRef("shown.id", "=", "journal.id").on((eb) => {
               if (descending) return eb.lit(after === 0);
               const ids = eb.selectFrom("pageChunks").select("lastId");
@@ -2232,9 +2218,10 @@ const ARCHIVE_BATCH = 4000;
 
 /**
  * Archives jobs once they are closed: ended, and no longer resumable (`resumableUntilOf`), so that
- * nothing adds to their events.
+ * nothing adds to their events. Only where files have room of their own.
  */
 export const archiveJobs = Effect.gen(function* () {
+  if (!(yield* FileStore).archives) return;
   const database = yield* Db;
   const closed = yield* database.query((db) =>
     db

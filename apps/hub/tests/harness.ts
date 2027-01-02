@@ -43,7 +43,7 @@ import { JobId, RunnerId } from "../src/db/types.ts";
 import { FileStore } from "../src/file-store.ts";
 import { fileStoreLayer } from "../src/node/layers.ts";
 import { GONE_AFTER_MS } from "../src/runners.ts";
-import { hubSettings, readConfig } from "../src/settings.ts";
+import { hubSettings, jobDataRetentionLayer, readConfig } from "../src/settings.ts";
 import { setUpOrganization } from "../src/setup.ts";
 import { sweep } from "../src/sweep.ts";
 import { SCRIPTED_MODEL, SCRIPTED_MODELS, scriptedModel } from "./scripted-model.ts";
@@ -249,22 +249,24 @@ export async function storedOf(contents: readonly string[]) {
 }
 
 /** Runs the hub's hourly sweep now, on the test run's database. */
-export async function runSweep() {
+export async function runSweep(hubVars: Record<string, string> = {}) {
   await using db = openDatabase(inject("databaseUrl"));
   await withFiles(
     Effect.gen(function* () {
       return yield* Effect.provideService(sweep, Db, yield* Db.make(db));
-    }),
+    }).pipe(Effect.provide(jobDataRetentionLayer(testHubSettings(hubVars)))),
   );
+}
+
+/** The test hub's settings, with `hubVars`. */
+function testHubSettings(hubVars: Record<string, string> = {}) {
+  const env = { ...HUB_SETTINGS, ...inject("fileStores")[inject("hub")], ...hubVars };
+  return readConfig(hubSettings, ConfigProvider.fromEnv({ env }));
 }
 
 /** Runs `effect` on the store the test hub keeps files in. */
 export function withFiles<A, E>(effect: Effect.Effect<A, E, FileStore>) {
-  const { fileStore } = readConfig(
-    hubSettings,
-    ConfigProvider.fromEnv({ env: { ...HUB_SETTINGS, ...inject("fileStores")[inject("hub")] } }),
-  );
-  return Effect.runPromise(Effect.provide(effect, fileStoreLayer(fileStore)));
+  return Effect.runPromise(Effect.provide(effect, fileStoreLayer(testHubSettings().fileStore)));
 }
 
 /** Whether the hub's file store has a file under `key`. */

@@ -13,7 +13,7 @@ For a Batch that already exists, or a wait that ended with an exit code other th
 
 ## Collect the results
 
-Before a job's `pruneAfter`, 30 days after its end, download the files its agent returned: the hub then deletes them with the job's input and events, and the job shows `prunedAt`. A job without `pruneAfter` keeps them. Outputs stay.
+Before a job's `pruneAfter`, download the files its agent returned: the hub then deletes them with the job's input and events, and the job shows `prunedAt`. A job without `pruneAfter` keeps them. Outputs stay.
 
 **With the original command and its files at hand**, repeat the command exactly: the same ID, inputs, instructions, schema and limits, with `--wait` and a fresh `--output-dir`. With `--each`, give the same paths too: a job's `customId` is its path, so the same file at another path is submitted as a new job. A directory that already holds `output.jsonl`, `error.jsonl` or `artifacts` is refused, including after a partial save; keep those files as evidence.
 

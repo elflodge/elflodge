@@ -6,7 +6,13 @@ import { createApp } from "./app.ts";
 import { databaseAndAuthLayer } from "./auth/auth.ts";
 import { bucketStoreLayer } from "./file-store.ts";
 import { RunnerConnections } from "./platform.ts";
-import { authSettings, hubSettings, jobLimitSettingsLayer, readConfig } from "./settings.ts";
+import {
+  authSettings,
+  hubSettings,
+  jobDataRetentionLayer,
+  jobLimitSettingsLayer,
+  readConfig,
+} from "./settings.ts";
 import { sweep } from "./sweep.ts";
 
 export { RunnerConnection } from "./runner-connection.ts";
@@ -49,6 +55,7 @@ function workersLayer(env: Env) {
     databaseAndAuthLayer(env.HYPERDRIVE.connectionString, authSettings(settings)),
     bucketStoreLayer(settings.fileStore, fixedLengthStream),
     jobLimitSettingsLayer(settings),
+    jobDataRetentionLayer(settings),
     Layer.succeed(RunnerConnections, {
       drop: (runnerId) =>
         Effect.orDie(

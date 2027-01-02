@@ -4,7 +4,7 @@ import type { Auth } from "./auth/auth.ts";
 import type { Db } from "./db/database.ts";
 import type { RunnerId } from "./db/types.ts";
 import type { FileStore } from "./file-store.ts";
-import type { JobLimitSettings } from "./settings.ts";
+import type { JobDataRetention, JobLimitSettings } from "./settings.ts";
 
 // The hub runs on Workers and in Docker alike (ADR 0014). What differs between the two is a service
 // with one Layer per platform (ADR 0022); everything else is shared.
@@ -31,4 +31,10 @@ export class RunnerConnections extends Context.Service<
  * Docker and per request on Workers, where files' bytes are, its Runners' connections, and the limits
  * it gives jobs.
  */
-export type HubServices = Db | Auth | FileStore | RunnerConnections | JobLimitSettings;
+export type HubServices =
+  | Db
+  | Auth
+  | FileStore
+  | RunnerConnections
+  | JobLimitSettings
+  | JobDataRetention;

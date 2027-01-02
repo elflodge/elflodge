@@ -190,3 +190,13 @@ test("the hub refuses settings whose default limit is above its maximum", () => 
     "JOB_MODEL_BUDGET_USD_DEFAULT: Expected a value less than or equal to JOB_MODEL_BUDGET_USD_MAX (0.5), got 1",
   );
 });
+
+test("the hub refuses a retention within the days a job can be resumed", () => {
+  const env = { BETTER_AUTH_SECRET: "secret", HUB_URL: "http://localhost", FILE_STORE: "/data" };
+  expect(() =>
+    readConfig(
+      hubSettings,
+      ConfigProvider.fromEnv({ env: { ...env, JOB_DATA_RETENTION_DAYS: "7" } }),
+    ),
+  ).toThrow("JOB_DATA_RETENTION_DAYS: Expected 0, to keep everything, or from 8 to 36500 days");
+});
