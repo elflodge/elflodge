@@ -1,4 +1,10 @@
-import { S3 } from "@effect-aws/client-s3";
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+  S3ServiceException,
+} from "@aws-sdk/client-s3";
 import { FetchHttpHandler } from "@smithy/fetch-http-handler";
 import { Context, Effect, Layer, Redacted } from "effect";
 
@@ -52,63 +58,54 @@ export function bucketStoreLayer(
   settings: S3Settings,
   fixedLengthStream?: (sizeBytes: number) => TransformStream<Uint8Array, Uint8Array>,
 ): Layer.Layer<FileStore> {
-  const { bucket: Bucket } = settings;
-  return Layer.effect(
-    FileStore,
-    Effect.gen(function* () {
-      const s3 = yield* S3;
-      return {
-        archives: true,
-        put: (Key, sizeBytes, body) =>
-          s3
-            .putObject({
-              Bucket,
-              Key,
-              Body: fixedLengthStream ? body.pipeThrough(fixedLengthStream(sizeBytes)) : body,
-              ContentLength: sizeBytes,
-            })
-            .pipe(Effect.asVoid, Effect.orDie),
-        get: (Key, range) =>
-          s3
-            .getObject({ Bucket, Key, Range: range && `bytes=${range.start}-${range.end - 1}` })
-            .pipe(
-              Effect.map(({ Body }) => {
-                if (!Body) throw new Error(`The bucket answered without the file ${Key}`);
-                const body: ReadableStream<Uint8Array> = Body.transformToWebStream();
-                return body;
-              }),
-              Effect.orDie,
-            ),
-        // Google's store answers 404 for a file already deleted, where S3 answers as for any other,
-        // so the client's types leave that error out.
-        delete: (Key) =>
-          s3.deleteObject({ Bucket, Key }).pipe(
-            Effect.catchIf(
-              ({ _tag }: { _tag: string }) => _tag === "NoSuchKey",
-              () => Effect.void,
-            ),
-            Effect.asVoid,
-            Effect.orDie,
-          ),
-      };
-    }),
-  ).pipe(
-    Layer.provide(
-      S3.layer({
-        region: settings.region,
-        endpoint: settings.endpoint,
-        forcePathStyle: settings.forcePathStyle,
-        credentials: {
-          accessKeyId: Redacted.value(settings.accessKeyId),
-          secretAccessKey: Redacted.value(settings.secretAccessKey),
-        },
-        // The same on both platforms: Node's default handler takes no web stream.
-        requestHandler: new FetchHttpHandler(),
-        // Not every S3-compatible store knows the checksums the client adds by default. The hub
-        // checks the SHA-256 of what it stores, and a Runner of what it downloads.
-        requestChecksumCalculation: "WHEN_REQUIRED",
-        responseChecksumValidation: "WHEN_REQUIRED",
+  const { bucket: Bucket, region, endpoint, forcePathStyle } = settings;
+  const s3 = new S3Client({
+    region,
+    endpoint,
+    forcePathStyle,
+    credentials: {
+      accessKeyId: Redacted.value(settings.accessKeyId),
+      secretAccessKey: Redacted.value(settings.secretAccessKey),
+    },
+    // The same on both platforms: Node's default handler takes no web stream.
+    requestHandler: new FetchHttpHandler(),
+    // Not every S3-compatible store knows the checksums the client adds by default. The hub
+    // checks the SHA-256 of what it stores, and a Runner of what it downloads.
+    requestChecksumCalculation: "WHEN_REQUIRED",
+    responseChecksumValidation: "WHEN_REQUIRED",
+  });
+  return Layer.succeed(FileStore, {
+    archives: true,
+    put: (Key, ContentLength, body) =>
+      Effect.promise((abortSignal) =>
+        s3.send(
+          new PutObjectCommand({
+            Bucket,
+            Key,
+            Body: fixedLengthStream ? body.pipeThrough(fixedLengthStream(ContentLength)) : body,
+            ContentLength,
+          }),
+          { abortSignal },
+        ),
+      ).pipe(Effect.asVoid),
+    get: (Key, range) =>
+      Effect.promise(async (abortSignal) => {
+        const Range = range && `bytes=${range.start}-${range.end - 1}`;
+        const { Body } = await s3.send(new GetObjectCommand({ Bucket, Key, Range }), {
+          abortSignal,
+        });
+        if (!Body) throw new Error(`The bucket answered without the file ${Key}`);
+        const body: ReadableStream<Uint8Array> = Body.transformToWebStream();
+        return body;
       }),
-    ),
-  );
+    // Google's store answers 404 for a file already deleted, where S3 answers as for any other.
+    delete: (Key) =>
+      Effect.promise(async (abortSignal) => {
+        try {
+          await s3.send(new DeleteObjectCommand({ Bucket, Key }), { abortSignal });
+        } catch (error) {
+          if (!(error instanceof S3ServiceException && error.name === "NoSuchKey")) throw error;
+        }
+      }),
+  });
 }

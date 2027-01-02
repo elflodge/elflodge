@@ -13,8 +13,8 @@
     "notices": "generate-license-file --overwrite"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "catalog:",
     "@better-auth/api-key": "catalog:",
-    "@effect-aws/client-s3": "catalog:",
     "@effect/platform-node-shared": "catalog:",
     "@hono/node-server": "catalog:",
     "@orpc/effect": "catalog:",
